@@ -2,7 +2,7 @@
 
 ### 拓扑与部署范围
 
-Windows 从 WLAN 新建 TCP 连接到 VIP `192.168.3.210:80`。vm1（.211）运行 Keepalived、IPVS、PostgreSQL 14、Redis 与 NFSv4；vm2（.212）和 vm3（.213）分别运行系统级 Nginx 与 API，通过本机回环上的 VIP 接收 DR 请求。ARP 抑制先于 VIP 配置生效。API 使用应用账号执行 PostgreSQL 和 Redis 的认证探测，只有两者可用才返回 200。课程数据和测试点通过限定客户端 IP 的 NFSv4 导出，Nginx 对相应目录使用 internal location。
+Windows 通过 VMnet1（Host-only，宿主机地址为 192.168.3.209/29）新建 TCP 连接到 VIP `192.168.3.210:80`。三台虚拟机的 ens37 使用实验网段 192.168.3.208/29，桥接网卡 ens33 通过 DHCP 获取外网地址和默认路由。vm1（.211）运行 Keepalived、IPVS、PostgreSQL 14、Redis 与 NFSv4；vm2（.212）和 vm3（.213）分别运行系统级 Nginx 与 API，通过本机回环上的 VIP 接收 DR 请求。ARP 抑制先于 VIP 配置生效。API 使用应用账号执行 PostgreSQL 和 Redis 的认证探测，只有两者可用才返回 200。课程数据和测试点通过限定客户端 IP 的 NFSv4 导出，Nginx 对相应目录使用 internal location。
 
 ### 在 vm1 准备
 

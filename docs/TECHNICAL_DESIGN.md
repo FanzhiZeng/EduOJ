@@ -34,7 +34,7 @@
 ### 1.2 已对齐的核心技术栈选型
 | 领域 | 最终选型 | 选型理由 |
 | :--- | :--- | :--- |
-| **四层负载均衡** | **LVS-DR + Keepalived**（VIP `192.168.3.210`） | 同二层网段单网卡最佳实践，响应直回客户端不压 `vm1`；Keepalived 自动健康检查与故障摘除 |
+| **四层负载均衡** | **LVS-DR + Keepalived**（VIP `192.168.3.210`） | 三台主机通过 VMnet1 共享二层实验网，响应直回客户端不压 `vm1`；Keepalived 自动健康检查与故障摘除 |
 | **自动化运维** | **Ansible**（控制节点在 `vm1`） | 无 Agent、SSH 推送、幂等编排；`vm1` 已具备到 `vm2/vm3` 的免密 SSH |
 | **Web 层** | **Nginx**（部署在 `vm2/vm3`） | 托管前端 SPA 静态产物、反向代理 Go API、SSE 转发、`X-Accel-Redirect` 鉴权文件下发 |
 | **后端服务** | **Go**（Gin + `pgx`/sqlc 或 GORM + `go-redis`） | 单二进制编译部署简单、内存占用低（~25 MB）、天然无状态适配水平扩展 |
@@ -51,12 +51,12 @@
 
 | 节点 | 主机名 | 虚拟化 / OS / 内核 | CPU / 内存 / 磁盘 | 网卡与 IP | 防火墙 / cgroup | 现状备注 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **vm1** | `lily-vm` | VMware / Ubuntu 22.04.5 LTS / `6.8.0-149` | 2C / 3.8 GiB（可用 ~2.6 GiB）+ 2G Swap / 59G（可用 43G） | `ens33`: `192.168.3.211/24`（gw `192.168.3.1`） | UFW `active` / `cgroup2fs` | 带桌面环境（`graphical.target`）；已装 `docker 29.10`、`nginx 1.18`（已确认停用释放 `:80`）；已配好阿里云源与到 `vm2/vm3` 免密 SSH |
-| **vm2** | `vm2` | VMware / Ubuntu 22.04.5 LTS / `5.15.0-208` | 1C / 1.9 GiB（可用 ~1.4 GiB）+ 2G Swap / 28G（可用 21G） | `ens33`: `192.168.3.212/24`（gw `192.168.3.1`） | UFW `active` / `cgroup2fs` | 极简干净环境，仅基础 `python3`；内置 `ip_vs.ko` |
-| **vm3** | `vm3` | VMware / Ubuntu 22.04.5 LTS / `5.15.0-208` | 1C / 1.9 GiB（可用 ~1.4 GiB）+ 2G Swap / 28G（可用 21G） | `ens33`: `192.168.3.213/24`（gw `192.168.3.1`） | UFW `active` / `cgroup2fs` | 同 `vm2`，极简干净环境 |
+| **vm1** | `lily-vm` | VMware / Ubuntu 22.04.5 LTS / `6.8.0-149` | 2C / 3.8 GiB（可用 ~2.6 GiB）+ 2G Swap / 59G（可用 43G） | `ens37`: `192.168.3.211/29`（VMnet1）；`ens33` 桥接，DHCP 提供默认路由 | UFW `active` / `cgroup2fs` | 带桌面环境（`graphical.target`）；已装 `docker 29.10`、`nginx 1.18`（已确认停用释放 `:80`）；已配好阿里云源与到 `vm2/vm3` 免密 SSH |
+| **vm2** | `vm2` | VMware / Ubuntu 22.04.5 LTS / `5.15.0-208` | 1C / 1.9 GiB（可用 ~1.4 GiB）+ 2G Swap / 28G（可用 21G） | `ens37`: `192.168.3.212/29`（VMnet1）；`ens33` 桥接，DHCP 提供默认路由 | UFW `active` / `cgroup2fs` | 极简干净环境，仅基础 `python3`；内置 `ip_vs.ko` |
+| **vm3** | `vm3` | VMware / Ubuntu 22.04.5 LTS / `5.15.0-208` | 1C / 1.9 GiB（可用 ~1.4 GiB）+ 2G Swap / 28G（可用 21G） | `ens37`: `192.168.3.213/29`（VMnet1）；`ens33` 桥接，DHCP 提供默认路由 | UFW `active` / `cgroup2fs` | 同 `vm2`，极简干净环境 |
 
 **关键前置约束与处理策略**：
-1. **VIP 规划**：`192.168.3.210/32` 经探测处于空闲状态，作为 LVS-DR 集群唯一对外入口 VIP。
+1. **VIP 规划**：`192.168.3.210/32` 由 vm1 首次发布前在 ens37 检查占用情况，作为 LVS-DR 集群唯一对外入口 VIP。
 2. **端口释放**：`vm1` 上旧版 `nginx`（监听 `:80` / `:8088` / `127.0.0.1:18081-18082`）将在 Ansible 初始化阶段停止并禁用，避免与 LVS VIP `:80` 冲突。
 3. **软件源统一**：Ansible `common` role 将统一把 `vm2/vm3` 的 APT 源切换为阿里云镜像源，加速 `nginx`、`gcc`、`g++`、`nfs-common` 等安装。
 4. **提权与防火墙**：三台机 `luo` 用户 `sudo` 需输密码且 UFW 均已激活。Ansible 初期通过 `--ask-become-pass`（或受控 `sudoers.d` 配置）提权，并由 `ufw` role 精确按网段放行端口，不直接关闭防火墙。
@@ -69,7 +69,7 @@
 
 ```mermaid
 flowchart TB
-    Client["Client Browser / curl\n(Host or LAN 192.168.3.x)"]
+    Client["Client Browser / curl\n(Windows VMnet1 192.168.3.209)"]
 
     subgraph VM1["vm1 (192.168.3.211) - Control + Director + Data Layer"]
         VIP["LVS-DR + Keepalived\nVIP: 192.168.3.210:80"]
@@ -148,7 +148,7 @@ flowchart TB
 
 ```mermaid
 sequenceDiagram
-    participant C as Client (192.168.3.x)
+    participant C as Client (192.168.3.209)
     participant D as vm1 Director (VIP 3.210 / DIP 3.211)
     participant RS as vm2 RealServer (RIP 3.212 / lo:0 VIP 3.210)
 
@@ -161,11 +161,11 @@ sequenceDiagram
 ```
 
 **为什么必须配置 ARP 抑制（`arp_ignore` / `arp_announce`）？**
-- 在 LVS-DR 中，`vm1`（`ens33`）与 `vm2/vm3`（`lo:0`）都配置了同一个 VIP `192.168.3.210`。
+- 在 LVS-DR 中，`vm1`（`ens37`）与 `vm2/vm3`（`lo:0`）都配置了同一个 VIP `192.168.3.210`。
 - 如果不做内核参数抑制，当客户端发 ARP 广播询问“谁是 `192.168.3.210`？”时，`vm2/vm3` 也会抢答，导致客户端流量直接打到单台 RS，绕过 LVS 引发 IP 冲突与负载失衡。
 - 因此在 `vm2` 和 `vm3` 上必须配置：
-  - `net.ipv4.conf.all.arp_ignore = 1` / `net.ipv4.conf.lo.arp_ignore = 1`：仅当目标 IP 配置在**收到 ARP 请求的那张网卡**上时才回复（因为 VIP 绑在 `lo` 而请求来自 `ens33`，所以不回复）。
-  - `net.ipv4.conf.all.arp_announce = 2` / `net.ipv4.conf.lo.arp_announce = 2`：对外发起 ARP 请求时，始终使用出口网卡 `ens33` 的真实 IP（RIP）作为源 IP，绝不把 `lo` 上的 VIP 广播出去。
+  - `net.ipv4.conf.all.arp_ignore = 1` / `net.ipv4.conf.lo.arp_ignore = 1`：仅当目标 IP 配置在**收到 ARP 请求的那张网卡**上时才回复（因为 VIP 绑在 `lo` 而请求来自 `ens37`，所以不回复）。
+  - `net.ipv4.conf.all.arp_announce = 2` / `net.ipv4.conf.lo.arp_announce = 2`：对外发起 ARP 请求时，始终使用出口网卡 `ens37` 的真实 IP（RIP）作为源 IP，绝不把 `lo` 上的 VIP 广播出去。
 
 ### 4.2 Keepalived + LVS-DR 参考配置（`vm1`）
 
@@ -181,7 +181,7 @@ global_defs {
 
 vrrp_instance VI_EDUOJ {
     state MASTER
-    interface ens33
+    interface ens37
     virtual_router_id 51
     priority 100
     advert_int 1
@@ -190,7 +190,7 @@ vrrp_instance VI_EDUOJ {
         auth_pass EduOJ2026
     }
     virtual_ipaddress {
-        192.168.3.210/32 dev ens33 label ens33:0
+        192.168.3.210/32 dev ens37 label ens37:0
     }
 }
 

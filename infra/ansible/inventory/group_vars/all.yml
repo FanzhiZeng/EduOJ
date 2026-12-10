@@ -1,7 +1,7 @@
 ---
 eduoj_vip: 192.168.3.210
-eduoj_lan: 192.168.3.0/24
-eduoj_interface: ens33
+eduoj_lan: 192.168.3.208/29
+eduoj_interface: ens37
 eduoj_data_ip: "{{ hostvars[groups['data'][0]].ansible_host }}"
 eduoj_scheduler: wrr
 eduoj_root: "{{ playbook_dir }}/../../.."
