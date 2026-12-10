@@ -27,6 +27,8 @@ bash m1.sh repeat
 
 结果保存在 vm1 的 `~/.local/state/eduoj/m1/{apply,verify,repeat}.log`。verify 核对内核 IPVS 表、NFS 挂载、应用进程访问共享目录的权限、节点响应及受保护文件地址。repeat 重新执行相同 site.yml，逐台检查 `changed=0`。
 
+首次 apply 成功后，也可以在 Windows PowerShell 的项目根目录执行 `python infra/ansible/probe_vip.py --accept`。这条命令从宿主机先验证分流，再用一次交互式 sudo 认证完成第二次部署、服务检查和故障演练。幂等判据取 site.yml 的第一个 PLAY RECAP。单项排查仍可使用上面的 verify、repeat 命令。
+
 ### 从 Windows 验证 VIP 并演练故障
 
 ```powershell

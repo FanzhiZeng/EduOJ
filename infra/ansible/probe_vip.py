@@ -61,6 +61,7 @@ def capture(stop, rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline-only", action="store_true")
+    parser.add_argument("--accept", action="store_true", help="also run the idempotence and service checks before the fault drill")
     args = parser.parse_args()
     baseline = [probe() for _ in range(12)]
     hits = Counter(r["node"] for r in baseline if r["ok"])
@@ -75,7 +76,8 @@ def main():
     sampler = threading.Thread(target=capture, args=(stop, rows), daemon=True)
     sampler.start()
     try:
-        subprocess.run(SSH + ["-t", "vm1", "cd ~/project/EduOJ/infra/ansible && bash m1.sh drill"], check=True)
+        action = "accept" if args.accept else "drill"
+        subprocess.run(SSH + ["-t", "vm1", f"cd ~/project/EduOJ/infra/ansible && bash m1.sh {action}"], check=True)
         tail = [probe() for _ in range(12)]
     finally:
         stop.set()
