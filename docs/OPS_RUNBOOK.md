@@ -1,0 +1,40 @@
+# EduOJ M1 实验操作手册
+
+### 拓扑与部署范围
+
+Windows 从 WLAN 新建 TCP 连接到 VIP `192.168.3.210:80`。vm1（.211）运行 Keepalived、IPVS、PostgreSQL 14、Redis 与 NFSv4；vm2（.212）和 vm3（.213）分别运行系统级 Nginx 与 API，通过本机回环上的 VIP 接收 DR 请求。ARP 抑制先于 VIP 配置生效。API 使用应用账号执行 PostgreSQL 和 Redis 的认证探测，只有两者可用才返回 200。课程数据和测试点通过限定客户端 IP 的 NFSv4 导出，Nginx 对相应目录使用 internal location。
+
+### 在 vm1 准备
+
+三台虚拟机均开机，从 Windows 运行 `ssh vm1`，在 vm1 执行：
+
+```bash
+cd ~/project/EduOJ/infra/ansible
+bash prepare-m1.sh
+```
+
+此命令从当前仓库构建 Linux API 和前端，使用 vm1 的用户级工具链。首次运行在 `~/.config/eduoj/m1/` 创建各自独立的随机 PG/Redis 密码，凭据文件经 Ansible Vault 加密，解密密钥由 luo 本机保管。再次运行复用原凭据。保管此目录时使用与数据备份相同的访问控制；代码仓库仅存变量名。
+
+### 部署、服务检查、幂等检查
+
+```bash
+bash m1.sh apply
+bash m1.sh verify
+bash m1.sh repeat
+```
+
+每次由 Ansible 在本机终端提示 BECOME password，输入三机共同的 sudo 密码。部署先更新软件源和 UFW，再配置共享服务，最后将已通过健康检查的两个节点加入 LVS。首次广告 VIP 前会从 vm1 进行重复地址检测。停用旧的 vm1 系统 Nginx 和 luo 的 `oj-lab-web` 单元会影响原先的 80/8088 演示入口。应用节点的 SSH 仍使用原有公钥信任。M2a 才引入判题执行、Worker 与队列业务。
+
+结果保存在 vm1 的 `~/.local/state/eduoj/m1/{apply,verify,repeat}.log`。verify 核对内核 IPVS 表、NFS 挂载、应用进程访问共享目录的权限、节点响应及受保护文件地址。repeat 重新执行相同 site.yml，逐台检查 `changed=0`。
+
+### 从 Windows 验证 VIP 并演练故障
+
+```powershell
+cd D:\project\EduOJ
+python infra/ansible/probe_vip.py --baseline-only
+python infra/ansible/probe_vip.py
+```
+
+第二条命令先测 12 个全新连接，再连续采样。它通过 SSH 调用 vm1 的 Ansible 演练剧本，届时在终端输入 sudo 密码。停止 vm2 Nginx 后，vm1 的独立观察进程同步采样 vm2 端口和 IPVS 成员；演练在 always 块恢复 Nginx。Windows 客户端以自己的采样核对摘除窗口、vm3 单独服务和恢复后的双节点响应。检测时间使用“最后一次探测健康”到“观察到内核摘除”的保守上界，目标 ≤ 5 秒。TCP RST 停服的结果仅代表本次故障类型。检测窗口报告发起请求数和失败数；摘除后的统计排除时钟不确定的边界样本。
+
+Windows 原始记录在 `.artifacts/m1/vip-*.json`；vm1 的 `~/.local/state/eduoj/m1/drill.json` 保存同次采样时间，可与 `journalctl -u keepalived` 和 `sudo ipvsadm -Ln --stats` 核对。若本地终端或网络中断，先在 vm2 确认 `sudo systemctl start nginx`，再复测基线。比较 RR/WRR 时可在 inventory 中用 `eduoj_scheduler` 和节点级 `eduoj_weight` 指定实验参数，重新部署后让 Windows 发起独立连接统计。

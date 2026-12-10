@@ -13,9 +13,8 @@
       loop: "{{ groups.app_nodes }}"
 
     - name: Start concurrent TCP and IPVS sampling on the Director
-      ansible.builtin.script:
-        cmd: "files/observe-pool.py {{ eduoj_vip }} {{ hostvars[inventory_hostname].ansible_host }}"
-        executable: /usr/bin/python3
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, "{{ playbook_dir }}/files/observe-pool.py", "{{ eduoj_vip }}", "{{ hostvars[inventory_hostname].ansible_host }}"]
       delegate_to: "{{ director }}"
       async: 120
       poll: 0
