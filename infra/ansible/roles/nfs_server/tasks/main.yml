@@ -21,6 +21,9 @@
       vers4=y
       udp=n
       threads=4
+      [mountd]
+      # The application accounts and their shared supplementary GID live on the two clients.
+      manage-gids=n
   notify: Restart EduOJ NFS
 
 - name: Provision share directories
