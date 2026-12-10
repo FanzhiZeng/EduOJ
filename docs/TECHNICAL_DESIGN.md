@@ -58,7 +58,7 @@
 **关键前置约束与处理策略**：
 1. **VIP 规划**：`192.168.3.210/32` 由 vm1 首次发布前在 ens37 检查占用情况，作为 LVS-DR 集群唯一对外入口 VIP。
 2. **端口释放**：`vm1` 上旧版 `nginx`（监听 `:80` / `:8088` / `127.0.0.1:18081-18082`）将在 Ansible 初始化阶段停止并禁用，避免与 LVS VIP `:80` 冲突。
-3. **软件源统一**：Ansible `common` role 将统一把 `vm2/vm3` 的 APT 源切换为阿里云镜像源，加速 `nginx`、`gcc`、`g++`、`nfs-common` 等安装。
+3. **软件源统一**：Ansible `common` role 将在三台机器上使用 inventory 配置的 Ubuntu 镜像（本次为华为云 HTTPS），加速 `nginx`、`gcc`、`g++`、`nfs-common` 等安装。
 4. **提权与防火墙**：三台机 `luo` 用户 `sudo` 需输密码且 UFW 均已激活。Ansible 初期通过 `--ask-become-pass`（或受控 `sudoers.d` 配置）提权，并由 `ufw` role 精确按网段放行端口，不直接关闭防火墙。
 
 ---
@@ -338,7 +338,7 @@ infra/ansible/
 │   ├── app_nodes.yml             # Nginx 节点标识、go-judge 参数、worker 并发=1
 │   └── vault.yml                 # Ansible Vault 加密：DB 密码、Redis 密码、JWT Secret
 ├── roles/
-│   ├── common/                   # 时区、阿里云 APT 源、基础工具、sysctl 优化、journald 限额
+│   ├── common/                   # 时区、Ubuntu APT 镜像、基础工具、sysctl 优化、journald 限额
 │   ├── ufw/                      # 最小权限防火墙规则（仅放行必要端口与来源 IP）
 │   ├── lvs_director/             # 停用 vm1 nginx、安装 ipvsadm & keepalived、渲染配置
 │   ├── lvs_realserver/           # lo:0 VIP 持久化 unit + arp_ignore/arp_announce sysctl
