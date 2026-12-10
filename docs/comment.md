@@ -61,3 +61,79 @@
 | 建立基线 | 从 Windows 宿主机持续访问 VIP `192.168.3.210`，每次新建 TCP 连接，记录时间、HTTP 状态或连接错误、响应节点。先确认 vm2 与 vm3 均有成功响应。 |
 | 故障与摘除 | 停止 vm2 的 Nginx，记录故障时刻。用 vm1 的 Keepalived 日志和 IPVS 后端状态确认摘除生效时刻。报告两者的时间差、是否达到 5 秒目标，以及窗口内探测请求总数与失败数。 |
 | 摘除后与恢复 | 在 vm2 仍停服时继续探测，所有新连接均应由 vm3 成功响应。恢复 vm2 后，确认它重新加入调度，并再次观察到来自 vm2 的成功响应。 |
+
+## 6. M0 交付与 QA / Code Review 交接
+
+**审查基线**：`main` 分支提交 `7b2558fd49a204c61e2c97ae50bb9dce115a9a48`（简称 `7b2558f`）。Windows 主仓库为 `D:\project\EduOJ`，vm1 工作副本为 `~/project/EduOJ`。可用 `git show --stat 7b2558f` 查看本次交付清单。Codex 已完成下表中的开发验证，Gemini 的独立验收结果待回填。
+
+### 6.1 交付范围及开发侧证据
+
+| 交付物 | 已验证结果 |
+| --- | --- |
+| [Go API](../backend/cmd/api/main.go) 与 [Worker](../backend/cmd/worker/main.go) 两个入口 | 两端均用 Go 1.27.5 编译出各自平台的二进制。API 在 Windows 返回节点 `luozzz`，在 vm1 返回 `lily-vm`；Worker 的 `-version` 输出 `eduoj-worker M0`。 |
+| [前端状态页](../frontend/src/pages/StatusPage.tsx)与依赖锁文件 | Windows 与 vm1 均通过 TypeScript 检查和 Vite 生产构建；vm1 使用 `npm ci` 安装。Windows 浏览器实际显示过 API 在线时的节点名和离线时的错误提示。 |
+| [Ansible 清单](../infra/ansible/inventory/hosts.ini)与[验证剧本](../infra/ansible/playbooks/verify.yml) | 从 vm1 执行语法检查与连通性验证，vm1、vm2、vm3 均为 `ok=1 changed=0 unreachable=0 failed=0`。 |
+
+M0 验收的是构建、接口联通和运维入口。健康端点目前报告 API 进程状态；中间件就绪检查和 LVS 摘除在 M1 验收，判题领取与超时接管在 M2a 验收。当前 Go 包尚无单元测试，之前的 `go test ./...` 结果是 `[no test files]`。
+
+### 6.2 独立复测步骤
+
+**准备。** 两端先在仓库根目录运行 `git rev-parse HEAD`、`git status --short`，记录实际版本与已有修改。按 [README 的“开发与构建”](../README.md) 设置各终端的 PATH，再用 `go version`、`node --version` 和 `npm --version` 记录工具版本。以下浏览器步骤以 Windows 为例，两端构建分别执行。
+
+**A. 验证两个平台的独立构建。** 在 Windows PowerShell 从仓库根目录执行：
+
+```powershell
+cd backend
+go test ./...
+go build -o bin/eduoj-api.exe ./cmd/api
+go build -o bin/eduoj-worker.exe ./cmd/worker
+.\bin\eduoj-worker.exe -version
+cd ../frontend
+npm.cmd ci
+npm.cmd run build
+```
+
+在 vm1 从仓库根目录执行：
+
+```bash
+cd backend
+go test ./... && go vet ./...
+go build -o bin/eduoj-api ./cmd/api && go build -o bin/eduoj-worker ./cmd/worker
+./bin/eduoj-worker -version
+cd ../frontend
+npm ci && npm run build
+```
+
+验收点：各构建命令退出码为 0，Worker 版本输出与上表一致，两端均产生 `frontend/dist/index.html` 及它引用的静态资源。构建后检查 `git status --short`，关注锁文件漂移或误入版本控制的产物。
+
+**B. 验证接口和浏览器状态切换。** Windows 终端 A 在 `backend/` 执行 `.\bin\eduoj-api.exe`。终端 B 在 `frontend/` 执行：
+
+```powershell
+curl.exe -i http://127.0.0.1:8080/api/v1/healthz
+npm.cmd run dev
+```
+
+1. 直接访问应返回 HTTP 200、JSON 和 `Cache-Control: no-store`。核对 `code=0`、`message="ok"`、`data.service="eduoj-api"`，并将 `data.node` 与当地执行 `hostname` 的结果对照。vm1 上可在一个终端启动 `./bin/eduoj-api`，在另一 SSH 终端用同一 URL 和 `curl -i` 复测。
+2. 打开 Vite 打印的本地 URL，页面应显示与 API 一致的节点名。此处的 `/api` 由 [Vite 开发代理](../frontend/vite.config.ts) 转发。
+3. 在终端 A 按 Ctrl+C 停 API，保留 Vite，点击“重新检查”，应出现连接失败提示。重新启动 API，再点一次，应恢复节点名。完成后关闭本次启动的进程。
+
+**C. 验证三节点清单。** 在 vm1 执行：
+
+```bash
+cd ~/project/EduOJ/infra/ansible
+ansible-inventory --graph
+ansible-playbook --syntax-check playbooks/verify.yml
+ansible-playbook playbooks/verify.yml
+```
+
+验收点：`director` 与 `data` 均含 vm1；`app_nodes` 含 vm2、vm3。三台机器均可执行模块，且 `changed=0`。若失败，请记录节点、SSH 错误或 Python 解释器错误；开发侧看到过 DSA 弃用和解释器自动发现提示，最终 recap 全部成功。
+
+### 6.3 Gemini 优先审查项
+
+| 对象 | 建议独立检查的边界 |
+| --- | --- |
+| API 与 Worker | 用 GET 验证 JSON 契约，用 POST 和未知路径分别验证 405、404。核对 API 默认只绑定回环地址。直接运行已编译的 Worker，验证带 `-version` 时退出码为 0、无参数时向 stderr 输出说明并以 2 退出。 |
+| 状态页 | 除在线和离线外，覆盖非 2xx、非法 JSON、服务名或节点字段异常、失败后重试。重点检查请求长期无响应时用户是否能恢复操作，以及旧请求完成后能否覆盖较新的状态。 |
+| Ansible 与可复现性 | 核对 vm1 的 local 连接、vm2/vm3 的 SSH 身份、主机密钥校验和执行目录对配置加载的影响。重复运行验证剧本应保持 `changed=0`。检查 Linux 能否直接用 Windows 提交的锁文件安装平台对应依赖。 |
+
+**回报格式**：请给出审查的提交号、环境、用例及通过/失败/未测结果。每个缺陷附复现步骤、预期与实际结果、相关文件和严重程度；新增单测请附运行命令。最终注明是否建议进入 M1，以及仍需 Codex 修复的阻塞项。
