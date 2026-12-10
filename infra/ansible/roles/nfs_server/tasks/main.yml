@@ -1,0 +1,51 @@
+---
+- name: Install NFS server
+  ansible.builtin.apt:
+    name: nfs-kernel-server
+    state: present
+
+- name: Ensure NFS drop-in directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop: [/etc/nfs.conf.d, /etc/exports.d]
+
+- name: Configure NFSv4-only serving
+  ansible.builtin.copy:
+    dest: /etc/nfs.conf.d/eduoj.conf
+    mode: '0644'
+    content: |
+      [nfsd]
+      vers3=n
+      vers4=y
+      udp=n
+      threads=4
+  notify: Restart EduOJ NFS
+
+- name: Provision share directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: eduoj-files
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /srv/eduoj, mode: '2750'}
+    - {path: /srv/eduoj/uploads, mode: '2770'}
+    - {path: /srv/eduoj/testcases, mode: '2770'}
+
+- name: Export the NFSv4 root to the real servers
+  ansible.builtin.copy:
+    dest: /etc/exports.d/eduoj.exports
+    mode: '0644'
+    content: |
+      /srv/eduoj {% for app in groups.app_nodes %}{{ hostvars[app].ansible_host }}(rw,sync,root_squash,no_subtree_check,fsid=0) {% endfor %}
+
+  notify: Reload EduOJ exports
+
+- name: Enable NFS serving
+  ansible.builtin.systemd_service:
+    name: nfs-kernel-server
+    state: started
+    enabled: true

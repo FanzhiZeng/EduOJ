@@ -1,0 +1,27 @@
+---
+- name: Use the lab Ubuntu mirror for application node repositories
+  ansible.builtin.replace:
+    path: /etc/apt/sources.list
+    regexp: '^(deb\s+(?:\[[^\]]+\]\s+)?)https?://(?:(?:[\w-]+\.)?archive|security)\.ubuntu\.com/ubuntu/?\s+'
+    replace: '\g<1>https://mirrors.aliyun.com/ubuntu/ '
+    backup: true
+  when: inventory_hostname in groups.app_nodes
+  register: eduoj_apt_source
+
+- name: Refresh package lists after a mirror change
+  ansible.builtin.apt:
+    update_cache: true
+  when: eduoj_apt_source.changed
+
+- name: Install common tools
+  ansible.builtin.apt:
+    name: [acl, ca-certificates, curl, ufw]
+    state: present
+    cache_valid_time: 86400
+    lock_timeout: 180
+
+- name: Create shared file group with the same numeric ID on all nodes
+  ansible.builtin.group:
+    name: eduoj-files
+    gid: "{{ eduoj_share_gid }}"
+    system: true

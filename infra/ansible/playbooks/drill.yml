@@ -1,0 +1,66 @@
+---
+- name: Exercise failure and recovery of vm2 while observing the Director
+  hosts: vm2
+  gather_facts: false
+  become: true
+  vars:
+    director: "{{ groups.director[0] }}"
+  tasks:
+    - name: Require healthy application nodes before the drill
+      ansible.builtin.uri:
+        url: "http://{{ hostvars[item].ansible_host }}/healthz"
+        use_proxy: false
+      loop: "{{ groups.app_nodes }}"
+
+    - name: Start concurrent TCP and IPVS sampling on the Director
+      ansible.builtin.script:
+        cmd: "files/observe-pool.py {{ eduoj_vip }} {{ hostvars[inventory_hostname].ansible_host }}"
+        executable: /usr/bin/python3
+      delegate_to: "{{ director }}"
+      async: 120
+      poll: 0
+      register: observer
+
+    - name: Allow time for the observer to sample the healthy baseline
+      ansible.builtin.pause:
+        seconds: 2
+
+    - name: Stop one backend and observe removal
+      block:
+        - name: Stop vm2 Nginx
+          ansible.builtin.systemd_service:
+            name: nginx
+            state: stopped
+        - name: Wait for kernel removal
+          ansible.builtin.command: "ipvsadm -Ln -t {{ eduoj_vip }}:80"
+          delegate_to: "{{ director }}"
+          register: table
+          until: table.rc == 0 and hostvars[inventory_hostname].ansible_host + ':80' not in table.stdout
+          retries: 15
+          delay: 1
+          changed_when: false
+        - name: Keep a measurable healthy-only observation window
+          ansible.builtin.pause:
+            seconds: 5
+      always:
+        - name: Restore vm2 Nginx
+          ansible.builtin.systemd_service:
+            name: nginx
+            state: started
+
+    - name: Collect removal and readmission timestamps
+      ansible.builtin.async_status:
+        jid: "{{ observer.ansible_job_id }}"
+      delegate_to: "{{ director }}"
+      register: observation
+      until: observation.finished
+      retries: 25
+      delay: 1
+
+    - name: Save the Director evidence for the external client
+      ansible.builtin.copy:
+        content: "{{ observation.stdout | trim }}\n"
+        dest: "{{ lookup('env', 'HOME') }}/.local/state/eduoj/m1/drill.json"
+        mode: '0600'
+      delegate_to: "{{ director }}"
+      become: false

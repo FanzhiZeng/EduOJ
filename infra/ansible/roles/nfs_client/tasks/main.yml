@@ -1,0 +1,13 @@
+---
+- name: Install the NFS client
+  ansible.builtin.apt:
+    name: nfs-common
+    state: present
+
+- name: Mount shared courseware and test data
+  ansible.posix.mount:
+    src: "{{ eduoj_data_ip }}:/"
+    path: /mnt/eduoj
+    fstype: nfs
+    opts: vers=4.2,proto=tcp,hard,_netdev,nosuid,nodev,noexec,noatime
+    state: mounted

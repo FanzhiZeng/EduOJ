@@ -1,0 +1,28 @@
+---
+- name: Keep SSH reachable from the lab
+  community.general.ufw:
+    rule: allow
+    proto: tcp
+    from_ip: "{{ eduoj_lan }}"
+    to_port: '22'
+
+- name: Allow web connections from the lab
+  community.general.ufw:
+    rule: allow
+    proto: tcp
+    from_ip: "{{ eduoj_lan }}"
+    to_port: '80'
+
+- name: Allow data service connections from each application server
+  community.general.ufw:
+    rule: allow
+    proto: tcp
+    from_ip: "{{ hostvars[item.0].ansible_host }}"
+    to_ip: "{{ eduoj_data_ip }}"
+    to_port: "{{ item.1 }}"
+  loop: "{{ groups.app_nodes | product(['5432', '6379', '2049']) | list }}"
+  when: inventory_hostname in groups.data
+
+- name: Enable the firewall after installing allow rules
+  community.general.ufw:
+    state: enabled

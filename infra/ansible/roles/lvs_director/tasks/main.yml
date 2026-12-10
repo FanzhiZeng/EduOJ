@@ -1,0 +1,66 @@
+---
+- name: Install LVS management tools
+  ansible.builtin.apt:
+    name: [keepalived, ipvsadm, iputils-arping]
+    state: present
+    policy_rc_d: 101
+
+- name: Inspect current Director IPv4 addresses
+  ansible.builtin.command: "ip -j -4 addr show dev {{ eduoj_interface }}"
+  changed_when: false
+  register: director_addresses
+
+- name: Check for a conflicting VIP before the first advertisement
+  ansible.builtin.command:
+    argv: [arping, -D, -c, '3', -I, "{{ eduoj_interface }}", "{{ eduoj_vip }}"]
+  when: eduoj_vip not in ((director_addresses.stdout | from_json)[0].addr_info | map(attribute='local') | list)
+  changed_when: false
+
+- name: Enable forwarding on the Director
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: '1'
+    sysctl_file: /etc/sysctl.d/90-eduoj-director.conf
+    sysctl_set: true
+
+- name: Check for the old user-level Nginx lab
+  ansible.builtin.stat:
+    path: "/home/luo/.config/systemd/user/oj-lab-web.service"
+  register: old_user_nginx
+
+- name: Disable the known M0 demonstration instance
+  ansible.builtin.systemd_service:
+    name: oj-lab-web
+    state: stopped
+    enabled: false
+    scope: user
+  become: false
+  when: old_user_nginx.stat.exists
+
+- name: Collect system service inventory
+  ansible.builtin.service_facts:
+
+- name: Disable the previous standalone Nginx on the Director
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: stopped
+    enabled: false
+  when: "'nginx.service' in ansible_facts.services"
+
+- name: Install and validate Keepalived configuration
+  ansible.builtin.template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    mode: '0644'
+    validate: '/usr/sbin/keepalived -t -f %s'
+    backup: true
+  notify: Restart EduOJ Keepalived
+
+- name: Apply Director configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable LVS and VIP management at boot
+  ansible.builtin.systemd_service:
+    name: keepalived
+    state: started
+    enabled: true

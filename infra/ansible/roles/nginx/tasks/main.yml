@@ -1,0 +1,65 @@
+---
+- name: Install Nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+
+- name: Allow the web server to serve protected shared files
+  ansible.builtin.user:
+    name: www-data
+    groups: eduoj-files
+    append: true
+  notify: Reload EduOJ Nginx
+
+- name: Create static site root
+  ansible.builtin.file:
+    path: /var/www/eduoj/dist
+    state: directory
+    mode: '0755'
+
+- name: Install the Vite build
+  ansible.builtin.copy:
+    src: "{{ eduoj_root }}/frontend/dist/"
+    dest: /var/www/eduoj/dist/
+    mode: '0644'
+    directory_mode: '0755'
+
+- name: Stage the EduOJ virtual host
+  ansible.builtin.template:
+    src: eduoj.conf.j2
+    dest: /etc/nginx/sites-available/eduoj
+    mode: '0644'
+  notify: Reload EduOJ Nginx
+
+- name: Unlink the packaged default site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload EduOJ Nginx
+
+- name: Enable the EduOJ site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/eduoj
+    dest: /etc/nginx/sites-enabled/eduoj
+    state: link
+  notify: Reload EduOJ Nginx
+
+- name: Validate complete Nginx configuration
+  ansible.builtin.command: /usr/sbin/nginx -t
+  changed_when: false
+
+- name: Start Nginx at boot
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: started
+    enabled: true
+
+- name: Activate and check the node before Director setup
+  ansible.builtin.meta: flush_handlers
+
+- name: Require the real server to report its own identity
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}/healthz"
+    use_proxy: false
+  register: real_health
+  failed_when: real_health.status != 200 or real_health.x_eduoj_node != inventory_hostname or real_health.json.data.node != inventory_hostname

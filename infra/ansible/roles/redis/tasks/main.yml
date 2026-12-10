@@ -1,0 +1,35 @@
+---
+- name: Install Redis
+  ansible.builtin.apt:
+    name: redis-server
+    state: present
+
+- name: Install the EduOJ Redis configuration
+  ansible.builtin.copy:
+    dest: /etc/redis/eduoj.conf
+    owner: root
+    group: redis
+    mode: '0640'
+    content: |
+      bind 127.0.0.1 {{ eduoj_data_ip }}
+      protected-mode yes
+      requirepass {{ eduoj_redis_password }}
+      maxmemory 256mb
+      maxmemory-policy noeviction
+      appendonly yes
+      appendfsync everysec
+  no_log: true
+  notify: Restart EduOJ Redis
+
+- name: Load EduOJ settings after the distribution defaults
+  ansible.builtin.lineinfile:
+    path: /etc/redis/redis.conf
+    line: include /etc/redis/eduoj.conf
+    insertafter: EOF
+  notify: Restart EduOJ Redis
+
+- name: Enable Redis at boot
+  ansible.builtin.systemd_service:
+    name: redis-server
+    state: started
+    enabled: true

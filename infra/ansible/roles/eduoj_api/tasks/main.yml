@@ -1,0 +1,77 @@
+---
+- name: Create the API service account
+  ansible.builtin.user:
+    name: eduoj
+    system: true
+    groups: eduoj-files
+    append: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Create the API configuration directory
+  ansible.builtin.file:
+    path: /etc/eduoj
+    state: directory
+    mode: '0750'
+    owner: root
+    group: eduoj
+
+- name: Install the API binary built for the lab
+  ansible.builtin.copy:
+    src: "{{ eduoj_root }}/backend/bin/eduoj-api"
+    dest: /usr/local/bin/eduoj-api
+    mode: '0755'
+  notify: Restart EduOJ API
+
+- name: Install the API data-service credentials
+  ansible.builtin.copy:
+    dest: /etc/eduoj/api.env
+    owner: root
+    group: root
+    mode: '0600'
+    content: |
+      EDUOJ_DATABASE_URL=postgres://eduoj:{{ eduoj_pg_password }}@{{ eduoj_data_ip }}:5432/eduoj?sslmode=disable
+      EDUOJ_REDIS_ADDR={{ eduoj_data_ip }}:6379
+      EDUOJ_REDIS_PASSWORD={{ eduoj_redis_password }}
+      GOMEMLIMIT=256MiB
+  no_log: true
+  notify: Restart EduOJ API
+
+- name: Install the API systemd service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/eduoj-api.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=EduOJ application API
+      After=network-online.target
+      Wants=network-online.target
+      [Service]
+      User=eduoj
+      EnvironmentFile=/etc/eduoj/api.env
+      ExecStart=/usr/local/bin/eduoj-api -listen 127.0.0.1:8080
+      Restart=on-failure
+      RestartSec=2
+      NoNewPrivileges=yes
+      PrivateTmp=yes
+      [Install]
+      WantedBy=multi-user.target
+  notify: Restart EduOJ API
+
+- name: Load the installed API configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the API service
+  ansible.builtin.systemd_service:
+    name: eduoj-api
+    state: started
+    enabled: true
+
+- name: Verify authenticated PostgreSQL and Redis connectivity from the API
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8080/api/v1/healthz
+    use_proxy: false
+  register: eduoj_api_health
+  until: eduoj_api_health.status == 200
+  retries: 10
+  delay: 2

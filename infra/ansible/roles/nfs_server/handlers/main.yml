@@ -1,0 +1,8 @@
+---
+- name: Restart EduOJ NFS
+  ansible.builtin.systemd_service:
+    name: nfs-kernel-server
+    state: restarted
+
+- name: Reload EduOJ exports
+  ansible.builtin.command: exportfs -ra

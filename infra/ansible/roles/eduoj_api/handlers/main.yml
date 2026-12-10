@@ -1,0 +1,6 @@
+---
+- name: Restart EduOJ API
+  ansible.builtin.systemd_service:
+    name: eduoj-api
+    daemon_reload: true
+    state: restarted

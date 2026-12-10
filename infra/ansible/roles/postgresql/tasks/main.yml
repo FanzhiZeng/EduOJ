@@ -1,0 +1,53 @@
+---
+- name: Install PostgreSQL and its Ansible driver
+  ansible.builtin.apt:
+    name: [postgresql-14, python3-psycopg2]
+    state: present
+    lock_timeout: 180
+
+- name: Configure the PostgreSQL cluster
+  ansible.builtin.copy:
+    dest: /etc/postgresql/14/main/conf.d/eduoj.conf
+    mode: '0644'
+    content: |
+      listen_addresses = '127.0.0.1,{{ eduoj_data_ip }}'
+      shared_buffers = 256MB
+      work_mem = 4MB
+      max_connections = 80
+      password_encryption = 'scram-sha-256'
+  notify: Restart EduOJ PostgreSQL
+
+- name: Permit only the application identity and database from app nodes
+  ansible.builtin.blockinfile:
+    path: /etc/postgresql/14/main/pg_hba.conf
+    marker: "# {mark} ANSIBLE EduOJ application nodes"
+    block: |
+      {% for app in groups.app_nodes %}
+      host eduoj eduoj {{ hostvars[app].ansible_host }}/32 scram-sha-256
+      {% endfor %}
+  notify: Restart EduOJ PostgreSQL
+
+- name: Enable the database at boot
+  ansible.builtin.systemd_service:
+    name: postgresql
+    state: started
+    enabled: true
+
+- name: Apply PostgreSQL settings before provisioning
+  ansible.builtin.meta: flush_handlers
+
+- name: Create the application login
+  community.postgresql.postgresql_user:
+    name: eduoj
+    password: "{{ eduoj_pg_password }}"
+    role_attr_flags: LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE
+  become_user: postgres
+  environment:
+    PGOPTIONS: "-c password_encryption=scram-sha-256"
+  no_log: true
+
+- name: Create the application database
+  community.postgresql.postgresql_db:
+    name: eduoj
+    owner: eduoj
+  become_user: postgres

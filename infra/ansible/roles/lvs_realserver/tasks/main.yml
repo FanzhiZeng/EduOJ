@@ -1,0 +1,37 @@
+---
+- name: Suppress real-server ARP for the loopback VIP
+  ansible.posix.sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-eduoj-realserver.conf
+    sysctl_set: true
+    reload: true
+  loop:
+    - {name: net.ipv4.conf.all.arp_ignore, value: '1'}
+    - {name: net.ipv4.conf.lo.arp_ignore, value: '1'}
+    - {name: net.ipv4.conf.all.arp_announce, value: '2'}
+    - {name: net.ipv4.conf.lo.arp_announce, value: '2'}
+
+- name: Install persistent loopback VIP unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/eduoj-realserver-vip.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=EduOJ LVS real-server loopback VIP
+      After=systemd-sysctl.service
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/ip address replace {{ eduoj_vip }}/32 dev lo
+      ExecStop=-/usr/sbin/ip address del {{ eduoj_vip }}/32 dev lo
+      [Install]
+      WantedBy=multi-user.target
+  register: eduoj_vip_unit
+
+- name: Apply the real-server VIP
+  ansible.builtin.systemd_service:
+    name: eduoj-realserver-vip
+    daemon_reload: "{{ eduoj_vip_unit.changed }}"
+    state: "{{ 'restarted' if eduoj_vip_unit.changed else 'started' }}"
+    enabled: true

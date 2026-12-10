@@ -1,0 +1,9 @@
+---
+eduoj_vip: 192.168.3.210
+eduoj_lan: 192.168.3.0/24
+eduoj_interface: ens33
+eduoj_data_ip: "{{ hostvars[groups['data'][0]].ansible_host }}"
+eduoj_scheduler: wrr
+eduoj_root: "{{ playbook_dir }}/../../.."
+eduoj_secret_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/eduoj/m1"
+eduoj_share_gid: 28930

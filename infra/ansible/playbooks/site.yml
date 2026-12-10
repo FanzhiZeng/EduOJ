@@ -1,0 +1,58 @@
+---
+- name: Validate M1 inputs and prepare the three hosts
+  hosts: all
+  become: true
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Check Ubuntu version and lab network identity
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_release == 'jammy'
+          - ansible_facts[eduoj_interface].ipv4.address == ansible_host
+          - eduoj_vip not in groups.all | map('extract', hostvars, 'ansible_host') | list
+          - eduoj_scheduler in ['rr', 'wrr', 'wlc', 'lc']
+          - eduoj_pg_password is defined and eduoj_pg_password is match('^[0-9a-f]{64}$')
+          - eduoj_redis_password is defined and eduoj_redis_password is match('^[0-9a-f]{64}$')
+        quiet: true
+      no_log: true
+
+    - name: Check build artifacts on the controller
+      ansible.builtin.stat:
+        path: "{{ eduoj_root }}/{{ item }}"
+      delegate_to: localhost
+      become: false
+      run_once: true
+      loop:
+        - backend/bin/eduoj-api
+        - frontend/dist/index.html
+      register: eduoj_artifacts
+      failed_when: not eduoj_artifacts.stat.isreg | default(false)
+  roles:
+    - common
+    - firewall
+
+- name: Configure the shared data services
+  hosts: data
+  become: true
+  any_errors_fatal: true
+  roles:
+    - postgresql
+    - redis
+    - nfs_server
+
+- name: Prepare the two real servers before advertising the VIP
+  hosts: app_nodes
+  become: true
+  any_errors_fatal: true
+  roles:
+    - lvs_realserver
+    - nfs_client
+    - eduoj_api
+    - nginx
+
+- name: Activate LVS after both web nodes are ready
+  hosts: director
+  become: true
+  roles:
+    - lvs_director
