@@ -1,0 +1,14 @@
+:root {
+  font-family: "Inter", "Microsoft YaHei", system-ui, sans-serif;
+  color: #182d40;
+  background: #f5f8fa;
+}
+body { margin: 0; }
+header { padding: 1rem clamp(1.25rem, 6vw, 5rem); background: #16394a; color: white; font-weight: 700; }
+main { max-width: 42rem; margin: 4rem auto; padding: 0 1.25rem; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); }
+h2 { margin: 0; font-size: 1.125rem; }
+section { padding: 1.5rem; background: white; border-left: .25rem solid #19756e; }
+p { margin-bottom: 0; overflow-wrap: anywhere; line-height: 1.6; }
+button { margin-top: 1rem; padding: .7rem 1rem; border: 0; border-radius: .3rem; color: white; background: #165b59; font: inherit; cursor: pointer; }
+button:disabled { opacity: .65; cursor: wait; }

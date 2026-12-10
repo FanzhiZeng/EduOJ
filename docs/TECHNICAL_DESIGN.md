@@ -1,0 +1,712 @@
+# EduOJ 技术架构与工程实施方案
+
+> **版本**：v1.2（已吸收 `comment.md` 全部决议，含 §5 补充决议）  
+> **日期**：2026-12-10  
+> **配套文档**：[产品需求文档（PRD.md）](./PRD.md)  
+> **协作分工**：Codex 负责功能实现、部署验证与缺陷修复；Gemini 负责 QA、单元测试、回归测试与 Code Review。  
+> **项目定位**：现代教学型网课 + 在线判题（OJ）一体化平台，兼顾 Linux + Nginx + LVS-DR + Ansible 生产级运维架构实践。
+
+---
+
+## 目录
+
+1. [项目背景、目标与约束](#1-项目背景目标与约束)
+2. [实测硬件与网络基线](#2-实测硬件与网络基线)
+3. [总体系统架构与节点职责](#3-总体系统架构与节点职责)
+4. [核心运维架构：LVS-DR + Keepalived + Nginx + Ansible](#4-核心运维架构lvs-dr--keepalived--nginx--ansible)
+5. [课件系统设计（纯前端零转换方案）](#5-课件系统设计纯前端零转换方案)
+6. [习题与 OJ 判题系统设计（go-judge + Redis 队列）](#6-习题与-oj-判题系统设计go-judge--redis-队列)
+7. [双层 RBAC 权限模型与安全架构](#7-双层-rbac-权限模型与安全架构)
+8. [数据模型设计（PostgreSQL）](#8-数据模型设计postgresql)
+9. [核心 API 契约与前后端协作](#9-核心-api-契约与前后端协作)
+10. [内存与资源预算评估](#10-内存与资源预算评估)
+11. [仓库目录结构与分阶段实施路线图](#11-仓库目录结构与分阶段实施路线图)
+12. [关键架构权衡与 Review 检查清单](#12-关键架构权衡与-review-检查清单)
+
+---
+
+## 1. 项目背景、目标与约束
+
+### 1.1 核心目标
+1. **教学业务目标**：构建一个现代、轻量的「网课 + OJ」融合教学平台，支持课程管理、多格式课件在线学习（Markdown / Word `.docx` / Slide 演示文稿）、课后习题（单选 / 多选 / 编程题）、C / C++ / Python3 在线判题（支持 Starter Code 代码模板）以及双层 RBAC 权限体系。
+2. **Linux 运维工程目标**：基于三台 VMware 虚拟机，完整落地 **LVS-DR（四层负载均衡）+ Keepalived（健康检查与自动摘除）+ Nginx（静态资源托管与七层反向代理）+ Ansible（全链路声明式自动化部署与幂等维护）** 架构，并具备可演示的高可用故障切换能力。
+
+### 1.2 已对齐的核心技术栈选型
+| 领域 | 最终选型 | 选型理由 |
+| :--- | :--- | :--- |
+| **四层负载均衡** | **LVS-DR + Keepalived**（VIP `192.168.3.210`） | 同二层网段单网卡最佳实践，响应直回客户端不压 `vm1`；Keepalived 自动健康检查与故障摘除 |
+| **自动化运维** | **Ansible**（控制节点在 `vm1`） | 无 Agent、SSH 推送、幂等编排；`vm1` 已具备到 `vm2/vm3` 的免密 SSH |
+| **Web 层** | **Nginx**（部署在 `vm2/vm3`） | 托管前端 SPA 静态产物、反向代理 Go API、SSE 转发、`X-Accel-Redirect` 鉴权文件下发 |
+| **后端服务** | **Go**（Gin + `pgx`/sqlc 或 GORM + `go-redis`） | 单二进制编译部署简单、内存占用低（~25 MB）、天然无状态适配水平扩展 |
+| **前端应用** | **React + TypeScript + Vite + Tailwind CSS + shadcn/ui + CodeMirror 6** | 现代化 UI、打包纯静态产物交 Nginx 托管、对 Markdown/Slide/代码编辑生态极友好 |
+| **课件渲染** | **纯前端零转换方案**（`markdown-it` + `KaTeX` + `docx-preview` + `Reveal.js` + `PDF.js` + `pptx-preview`） | 服务端零转换 CPU/内存开销，极度契合 2C4G + 1C2G 硬件约束；数据库预留 V2 服务端转 PDF 字段 |
+| **OJ 判题沙箱** | **`go-judge`**（部署在 `vm2/vm3`） | Go 原生轻量沙箱，利用内核 `cgroup v2` + `namespaces` + `seccomp`，适配 1C2G 节点 |
+| **数据与队列层** | **PostgreSQL + Redis（缓存 + Stream/Asynq 判题队列 + Pub/Sub）+ NFSv4** | 原生 `systemd` 部署在 `vm1`，省内存、免 Docker 额外开销，全程由 Ansible 管理 |
+
+---
+
+## 2. 实测硬件与网络基线
+
+以下数据来自对三台虚拟机的真实 SSH 探测结果（2026-12-10）：
+
+| 节点 | 主机名 | 虚拟化 / OS / 内核 | CPU / 内存 / 磁盘 | 网卡与 IP | 防火墙 / cgroup | 现状备注 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **vm1** | `lily-vm` | VMware / Ubuntu 22.04.5 LTS / `6.8.0-149` | 2C / 3.8 GiB（可用 ~2.6 GiB）+ 2G Swap / 59G（可用 43G） | `ens33`: `192.168.3.211/24`（gw `192.168.3.1`） | UFW `active` / `cgroup2fs` | 带桌面环境（`graphical.target`）；已装 `docker 29.10`、`nginx 1.18`（已确认停用释放 `:80`）；已配好阿里云源与到 `vm2/vm3` 免密 SSH |
+| **vm2** | `vm2` | VMware / Ubuntu 22.04.5 LTS / `5.15.0-208` | 1C / 1.9 GiB（可用 ~1.4 GiB）+ 2G Swap / 28G（可用 21G） | `ens33`: `192.168.3.212/24`（gw `192.168.3.1`） | UFW `active` / `cgroup2fs` | 极简干净环境，仅基础 `python3`；内置 `ip_vs.ko` |
+| **vm3** | `vm3` | VMware / Ubuntu 22.04.5 LTS / `5.15.0-208` | 1C / 1.9 GiB（可用 ~1.4 GiB）+ 2G Swap / 28G（可用 21G） | `ens33`: `192.168.3.213/24`（gw `192.168.3.1`） | UFW `active` / `cgroup2fs` | 同 `vm2`，极简干净环境 |
+
+**关键前置约束与处理策略**：
+1. **VIP 规划**：`192.168.3.210/32` 经探测处于空闲状态，作为 LVS-DR 集群唯一对外入口 VIP。
+2. **端口释放**：`vm1` 上旧版 `nginx`（监听 `:80` / `:8088` / `127.0.0.1:18081-18082`）将在 Ansible 初始化阶段停止并禁用，避免与 LVS VIP `:80` 冲突。
+3. **软件源统一**：Ansible `common` role 将统一把 `vm2/vm3` 的 APT 源切换为阿里云镜像源，加速 `nginx`、`gcc`、`g++`、`nfs-common` 等安装。
+4. **提权与防火墙**：三台机 `luo` 用户 `sudo` 需输密码且 UFW 均已激活。Ansible 初期通过 `--ask-become-pass`（或受控 `sudoers.d` 配置）提权，并由 `ufw` role 精确按网段放行端口，不直接关闭防火墙。
+
+---
+
+## 3. 总体系统架构与节点职责
+
+### 3.1 逻辑架构与流量拓扑
+
+```mermaid
+flowchart TB
+    Client["Client Browser / curl\n(Host or LAN 192.168.3.x)"]
+
+    subgraph VM1["vm1 (192.168.3.211) - Control + Director + Data Layer"]
+        VIP["LVS-DR + Keepalived\nVIP: 192.168.3.210:80"]
+        Ansible["Ansible Control Node"]
+        PG["PostgreSQL 14\n192.168.3.211:5432"]
+        Redis["Redis 6\n192.168.3.211:6379\n(Cache + Queue + PubSub)"]
+        NFS["NFSv4 Server\n/srv/eduoj"]
+    end
+
+    subgraph VM2["vm2 (192.168.3.212) - App + Judge Node 1"]
+        LO2["lo:0 VIP 192.168.3.210/32\n(ARP Suppressed)"]
+        NGX2["Nginx :80\n(SPA + X-Accel + Proxy)"]
+        API2["eduoj-api (Go :8080)"]
+        WRK2["eduoj-worker (Go, conc=1)"]
+        GJ2["go-judge (:5050)\ncgroup v2 Sandbox"]
+        MNT2["NFS Mount /mnt/eduoj\n+ Local TC Cache"]
+    end
+
+    subgraph VM3["vm3 (192.168.3.213) - App + Judge Node 2"]
+        LO3["lo:0 VIP 192.168.3.210/32\n(ARP Suppressed)"]
+        NGX3["Nginx :80\n(SPA + X-Accel + Proxy)"]
+        API3["eduoj-api (Go :8080)"]
+        WRK3["eduoj-worker (Go, conc=1)"]
+        GJ3["go-judge (:5050)\ncgroup v2 Sandbox"]
+        MNT3["NFS Mount /mnt/eduoj\n+ Local TC Cache"]
+    end
+
+    Client -- "1. Request -> VIP:80" --> VIP
+    VIP -. "2. L2 MAC Rewrite (DR)" .-> LO2
+    VIP -. "2. L2 MAC Rewrite (DR)" .-> LO3
+    LO2 --> NGX2
+    LO3 --> NGX3
+    NGX2 -- "3. Direct Response (Bypass vm1)" --> Client
+    NGX3 -- "3. Direct Response (Bypass vm1)" --> Client
+
+    NGX2 --> API2
+    NGX3 --> API3
+    API2 --> PG
+    API2 --> Redis
+    API3 --> PG
+    API3 --> Redis
+
+    WRK2 --> Redis
+    WRK2 --> PG
+    WRK2 --> GJ2
+    WRK3 --> Redis
+    WRK3 --> PG
+    WRK3 --> GJ3
+
+    MNT2 -. "NFSv4" .-> NFS
+    MNT3 -. "NFSv4" .-> NFS
+    NGX2 --> MNT2
+    API2 --> MNT2
+    WRK2 --> MNT2
+    NGX3 --> MNT3
+    API3 --> MNT3
+    WRK3 --> MNT3
+
+    Ansible -. "SSH Automation" .-> VM2
+    Ansible -. "SSH Automation" .-> VM3
+```
+
+### 3.2 节点职责边界
+
+| 节点 | 角色定位 | 运行组件 | 关键设计原则 |
+| :--- | :--- | :--- | :--- |
+| **vm1** (`192.168.3.211`) | 调度层 + 运维控制层 + 数据/共享存储层 | `keepalived`、`ipvsadm`、`ansible`、`postgresql`、`redis-server`、`nfs-kernel-server` | **不跑业务应用与 Nginx**；内核态做 L4 转发（零内存负担）；PostgreSQL / Redis 仅监听 `127.0.0.1` 与 `192.168.3.211` 并通过 UFW 仅放行 `vm2/vm3` |
+| **vm2** (`192.168.3.212`) | 无状态应用 + 判题节点 1 | `nginx`、`eduoj-api`、`eduoj-worker`、`go-judge`、`gcc/g++/python3`、`nfs-common` | 完全无状态，可随时摘除/重建；判题 worker 严格限单并发（`concurrency=1`），确保 1C2G 下计时稳定、不 OOM |
+| **vm3** (`192.168.3.213`) | 无状态应用 + 判题节点 2 | 与 `vm2` **100% 对称**（同一套 Ansible Role 编排） | 与 `vm2` 构成双活应用集群与 2 并发分布式判题池 |
+
+---
+
+## 4. 核心运维架构：LVS-DR + Keepalived + Nginx + Ansible
+
+### 4.1 LVS-DR 原理与数据包流转解析
+
+```mermaid
+sequenceDiagram
+    participant C as Client (192.168.3.x)
+    participant D as vm1 Director (VIP 3.210 / DIP 3.211)
+    participant RS as vm2 RealServer (RIP 3.212 / lo:0 VIP 3.210)
+
+    Note over C,D: ARP 解析 VIP(192.168.3.210) -> 只有 vm1 响应 ARP (vm2/vm3 已抑制 ARP)
+    C->>D: DstIP=3.210, DstMAC=vm1_MAC, SrcIP=Client
+    Note over D: IPVS (wrr/wlc) 选中 vm2，仅重写二层目标 MAC 为 vm2_MAC，IP 头完全不变
+    D->>RS: DstIP=3.210, DstMAC=vm2_MAC, SrcIP=Client
+    Note over RS: vm2 发现 DstIP=3.210 匹配本机 lo:0，交给 Nginx 处理
+    RS->>C: SrcIP=3.210, DstIP=Client (经二层直接回包，完全绕过 vm1!)
+```
+
+**为什么必须配置 ARP 抑制（`arp_ignore` / `arp_announce`）？**
+- 在 LVS-DR 中，`vm1`（`ens33`）与 `vm2/vm3`（`lo:0`）都配置了同一个 VIP `192.168.3.210`。
+- 如果不做内核参数抑制，当客户端发 ARP 广播询问“谁是 `192.168.3.210`？”时，`vm2/vm3` 也会抢答，导致客户端流量直接打到单台 RS，绕过 LVS 引发 IP 冲突与负载失衡。
+- 因此在 `vm2` 和 `vm3` 上必须配置：
+  - `net.ipv4.conf.all.arp_ignore = 1` / `net.ipv4.conf.lo.arp_ignore = 1`：仅当目标 IP 配置在**收到 ARP 请求的那张网卡**上时才回复（因为 VIP 绑在 `lo` 而请求来自 `ens33`，所以不回复）。
+  - `net.ipv4.conf.all.arp_announce = 2` / `net.ipv4.conf.lo.arp_announce = 2`：对外发起 ARP 请求时，始终使用出口网卡 `ens33` 的真实 IP（RIP）作为源 IP，绝不把 `lo` 上的 VIP 广播出去。
+
+### 4.2 Keepalived + LVS-DR 参考配置（`vm1`）
+
+> 说明：虽然当前只有 1 台 Director（`vm1`），依然用 Keepalived 管理 VIP 与 IPVS 规则，核心价值在于：1）声明式持久化配置；2）内置 `HTTP_GET` 健康检查，当 `vm2` 或 `vm3` 的 Nginx 或 Go API 故障时秒级自动摘除、恢复后自动回挂；3）未来加一台 `vm4` 即可无缝升级为 Master/Backup 双机热备。
+
+```nginx
+# /etc/keepalived/keepalived.conf (on vm1, managed by Ansible)
+global_defs {
+    router_id EDUOJ_LVS_01
+    script_user root
+    enable_script_security
+}
+
+vrrp_instance VI_EDUOJ {
+    state MASTER
+    interface ens33
+    virtual_router_id 51
+    priority 100
+    advert_int 1
+    authentication {
+        auth_type PASS
+        auth_pass EduOJ2026
+    }
+    virtual_ipaddress {
+        192.168.3.210/32 dev ens33 label ens33:0
+    }
+}
+
+virtual_server 192.168.3.210 80 {
+    delay_loop 1
+    lb_algo wrr
+    lb_kind DR
+    protocol TCP
+
+    real_server 192.168.3.212 80 {
+        weight 1
+        HTTP_GET {
+            url {
+                path /healthz
+                status_code 200
+            }
+            connect_timeout 1
+            retry 2
+            delay_before_retry 1
+        }
+    }
+
+    real_server 192.168.3.213 80 {
+        weight 1
+        HTTP_GET {
+            url {
+                path /healthz
+                status_code 200
+            }
+            connect_timeout 1
+            retry 2
+            delay_before_retry 1
+        }
+    }
+}
+```
+
+> **健康检查时延预算说明**：上述参数（`delay_loop 1`、`connect_timeout 1`、`retry 2`、`delay_before_retry 1`）共需连续 3 次探测失败才摘除节点（防单次抖动误摘）；当节点 Nginx 停服返回 TCP RST 时，最坏摘除耗时约 `1 + 1 + 1 = 3 秒`（即使连接超时最坏约 `5 秒`），可稳定满足 **≤ 5 秒摘除目标**。
+
+**突发故障分阶段验收方法（区别于计划内滚动发布）**：
+- **建立基线**：从 Windows 宿主机持续新建 TCP 连接访问 VIP `192.168.3.210`，记录时间戳、HTTP 状态/连接错误与响应节点（`X-EduOJ-Node`），确认 `vm2` 与 `vm3` 均正常分流响应。
+- **故障与摘除**：停止 `vm2` 的 Nginx 并记录故障时刻；以 `vm1` 的 Keepalived 日志与 `ipvsadm -Ln` 状态确认摘除生效时刻；如实汇报时间差（是否 ≤ 5 秒）及故障至摘除窗口内的探测总请求数与失败数（不强求突发故障检测窗口内零失败）。
+- **摘除后与恢复**：`vm2` 停服期间持续探测，全部新连接均应由 `vm3` 成功处理；恢复 `vm2` 后确认重新加入调度，并再次观察到来自 `vm2` 的成功响应。计划内滚动发布的平滑切换在 M4 单独验收。
+
+**Real Server（`vm2` / `vm3`）持久化方案**：
+- 使用 systemd unit `lvs-rs-vip.service`（Ansible 下发）在开机时执行 `ip addr add 192.168.3.210/32 dev lo label lo:0`，同时通过 `/etc/sysctl.d/99-lvs-dr.conf` 持久化 `arp_ignore=1` 与 `arp_announce=2`。
+
+**LVS-DR 常见踩坑提前规避清单**：
+1. **不能在 `vm1` 本机测试 `curl http://192.168.3.210`**：Director 本机访问本地 VIP 走回环，不会按常规经过 LVS-DR 外部调度链路；必须从宿主机（Windows）或同一网段其他主机访问 VIP。
+2. **UFW 与 IPVS 放行**：`vm1` 需放行到 VIP `:80` 的入站，且关闭 `vm1` 本地 Nginx；`vm2/vm3` 需放行 `:80` 入站。
+3. **长连接与 `persistence_timeout`**：为方便演示负载均衡轮询效果，默认**不开启** `persistence_timeout`（因为后端完全无状态 + JWT 认证，无需会话粘滞）；SSE 长连接仅占用当前命中的 RS 连接，断开重连后通过 Redis Pub/Sub 仍可无感知接收事件。
+
+### 4.3 Nginx 七层代理与安全静态分发（`vm2` / `vm3`）
+
+```nginx
+# /etc/nginx/sites-available/eduoj.conf (on vm2 & vm3, managed by Ansible)
+upstream eduoj_api {
+    server 127.0.0.1:8080;
+    keepalive 32;
+}
+
+server {
+    listen 80 default_server;
+    server_name _;
+    client_max_body_size 50m;
+
+    # 供运维验收观察当前命中哪台 Real Server（Ansible 渲染 {{ inventory_hostname }}）
+    add_header X-EduOJ-Node "vm2" always;
+
+    # Keepalived 健康检查端点：同时探测 Nginx 与本机 Go API 健康度
+    location = /healthz {
+        proxy_pass http://eduoj_api/api/v1/healthz;
+        proxy_connect_timeout 1s;
+        proxy_read_timeout 2s;
+        access_log off;
+    }
+
+    # 前端 SPA 静态资源（带内容哈希的 assets 强缓存，index.html 禁缓存）
+    root /var/www/eduoj/dist;
+    index index.html;
+
+    location /assets/ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # REST API 反向代理
+    location /api/ {
+        proxy_pass http://eduoj_api;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+    }
+
+    # 判题状态实时推送（SSE：关闭缓冲与代理缓存）
+    location /api/v1/submissions/stream {
+        proxy_pass http://eduoj_api;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+        chunked_transfer_encoding off;
+    }
+
+    # 内部受保护课件静态路径（禁止外部直接访问，仅允许 Go API 鉴权后通过 X-Accel-Redirect 跳转）
+    location /internal_uploads/ {
+        internal;
+        alias /mnt/eduoj/uploads/;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # 内部受保护测试点完整文件下载路径（仅允许 Go API 实时校验课程权限 + is_public 后通过 X-Accel-Redirect 跳转）
+    # 配合后端下发 Cache-Control: private, no-store，确保教师将测试点改回隐藏后原有下载地址立刻失效
+    location /internal_testcases/ {
+        internal;
+        alias /mnt/eduoj/testcases/;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+}
+```
+
+> **亮点设计 — `X-Accel-Redirect`**：学生请求 `/api/v1/assets/{id}/content` 时，Go 后端仅校验课程 RBAC 权限，校验通过后返回空响应体 + 响应头 `X-Accel-Redirect: /internal_uploads/<path>`；随后由 Nginx 直接从 NFS 挂载点以零拷贝（`sendfile`）方式流式下发 `.docx` / `.pdf` / `.pptx`，既杜绝未授权 URL 越权下载，又避免大文件撑爆 Go 服务内存。
+
+### 4.4 Ansible 自动化编排结构（控制节点：`vm1`）
+
+```text
+infra/ansible/
+├── ansible.cfg                   # pipelining=True, host_key_checking=False, forks=5
+├── inventory/
+│   └── hosts.ini                 # [director] vm1; [data] vm1; [app_nodes] vm2 vm3
+├── group_vars/
+│   ├── all.yml                   # VIP、子网、镜像源、应用端口、公共路径
+│   ├── director.yml              # Keepalived VRRP ID、调度算法、检查间隔
+│   ├── data.yml                  # PG 内存参数、Redis maxmemory、NFS 导出配置
+│   ├── app_nodes.yml             # Nginx 节点标识、go-judge 参数、worker 并发=1
+│   └── vault.yml                 # Ansible Vault 加密：DB 密码、Redis 密码、JWT Secret
+├── roles/
+│   ├── common/                   # 时区、阿里云 APT 源、基础工具、sysctl 优化、journald 限额
+│   ├── ufw/                      # 最小权限防火墙规则（仅放行必要端口与来源 IP）
+│   ├── lvs_director/             # 停用 vm1 nginx、安装 ipvsadm & keepalived、渲染配置
+│   ├── lvs_realserver/           # lo:0 VIP 持久化 unit + arp_ignore/arp_announce sysctl
+│   ├── postgresql/               # 原生安装 PG 14、低内存调优、建库建用户
+│   ├── redis/                    # 原生安装 Redis、requirepass、maxmemory、AOF 持久化
+│   ├── nfs_server/               # 导出 /srv/eduoj 给 192.168.3.212/213
+│   ├── nfs_client/               # 挂载 /mnt/eduoj（soft/noatime + 本地测试点缓存目录）
+│   ├── nginx/                    # 安装 Nginx、部署站点配置、下发前端 dist 静态产物
+│   ├── go_judge/                 # 安装编译工具链(gcc/g++/python3)、部署 go-judge systemd
+│   ├── eduoj_api/                # 下发 eduoj-api 二进制 + env + systemd + 滚动重启
+│   └── eduoj_worker/             # 下发 eduoj-worker 二进制 + env + systemd
+└── playbooks/
+    ├── site.yml                  # 一键全量初始化（基础设施 + 中间件 + 应用）
+    ├── deploy.yml                # 零停机滚动发布（先摘/更新 vm2 验证健康，再更新 vm3）
+    └── verify.yml                # 自动化验收脚本（探测 VIP、双节点负载分发、DB/Redis/沙箱状态）
+```
+
+**零停机滚动发布机制（`deploy.yml`）**：设置 `serial: 1` 逐台更新 `app_nodes`（先 `vm2` 后 `vm3`），更新期间 Keepalived 自动将重启中的节点摘除，全部流量无缝切到另一台健康节点；待新版本 `/healthz` 返回 `200` 并重新加入 LVS 池后，再更新下一台节点。
+
+---
+
+## 5. 课件系统设计（纯前端零转换方案）
+
+### 5.1 多格式课件渲染矩阵
+
+| 课件类型 (`content_type`) | 存储方式 | 前端渲染方案 | 核心能力与安全控制 |
+| :--- | :--- | :--- | :--- |
+| **Markdown** (`markdown`) | 文本直接存 PostgreSQL `lessons.content_md`（配图走附件上传） | `markdown-it` + `KaTeX`（数学公式）+ `Shiki` / `highlight.js`（代码高亮） | 必须经过 `DOMPurify` 严格清洗防 XSS；支持自动提取大纲目录（TOC） |
+| **Word 文档** (`docx`) | 原始 `.docx` 存 NFS `/srv/eduoj/uploads/courseware/`，Nginx `X-Accel-Redirect` 下发 | **`docx-preview`** 浏览器端原生解析渲染 | 零服务端负载；同时提供「下载原文件」按钮；上传时校验 ZIP Magic Bytes 与扩展名 |
+| **Markdown 幻灯片** (`slide_md`) | 文本存 `lessons.content_md`（使用 `---` 分页） | **`Reveal.js`** 嵌入播放器 + 全屏演示模式 | 极适合计算机课程（代码高亮、公式、键盘翻页、缩略图总览、讲稿模式） |
+| **PDF 演示文稿** (`slide_pdf`) | 原始 `.pdf` 存 NFS，`X-Accel-Redirect` 下发 | **`PDF.js`** 幻灯片全屏翻页模式 | 100% 还原教师本地 PPT 导出排版；零服务端负载 |
+| **PPTX 演示文稿** (`slide_pptx`) | 原始 `.pptx` 存 NFS，`X-Accel-Redirect` 下发 | **`pptx-preview`** 前端解析预览 + 原文件下载 | 满足直接上传 `.pptx` 需求；UI 提示“复杂动画/排版建议导出 PDF 上传” |
+
+### 5.2 文件上传安全与 V2 扩展预留
+1. **上传校验**：限制单文件最大 `30 MB`（Nginx 放宽至 `50 MB`），后端校验 MIME + 文件头魔数（Magic Bytes：`PK\x03\x04` 对应 `.docx`/`.pptx`，`%PDF-` 对应 `.pdf`），以 UUID 重命名存储，彻底杜绝路径穿越与脚本上传执行。
+2. **V2 演进预留**：`courseware_assets` 表预留 `converted_pdf_path`、`convert_status`（`none` / `pending` / `done` / `failed`）字段。当前恒为 `none`；若未来扩容硬件希望支持服务端 LibreOffice 转 PDF，只需新增独立转换 Worker 即可，前端无需破坏性重构。
+
+---
+
+## 6. 习题与 OJ 判题系统设计（`go-judge` + Redis 队列）
+
+### 6.1 课后习题体系设计
+
+系统统一将「课后习题」抽象为 `exercises`（归属于课程或具体章节 `lesson_id`），支持三种题型：
+
+| 题型 (`type`) | 数据结构特点 | 自动判分规则 |
+| :--- | :--- | :--- |
+| **单选题** (`single_choice`) | `options_json`（A/B/C/D 选项列表）+ `answer_json`（单个正确 key）+ `explanation_md` | 服务端实时同步比对，立即返回得分与解析 |
+| **多选题** (`multiple_choice`) | `options_json` + `answer_json`（排序后的多个 key 数组）+ `partial_credit` 开关 | 集合严格一致得满分；可选配置“漏选得一半分、错选 0 分” |
+| **编程题** (`programming`) | 关联 `oj_problems`、`oj_problem_templates`、`oj_testcases`（题面、时空限制、语言白名单、Starter Code、独立样例、版本化公开/隐藏测试点与备注） | PG 同事务写提交 + `submission_judge_runs` + `judge_jobs`（Outbox）→ 投递 Redis → `eduoj-worker` + `go-judge` 幂等评测 → 回写留痕并 SSE 推送 |
+
+### 6.2 编程题语言支持与 Starter Code（代码模板）设计
+
+- **支持语言与运行环境**（Ansible 在 `vm2` / `vm3` 统一安装相同版本编译器）：
+  - **C**：`gcc`（`-O2 -std=c17 -Wall -lm`）
+  - **C++**：`g++`（`-O2 -std=c++17 -Wall`）
+  - **Python 3**：`python3`（Ubuntu 22.04 默认 Python 3.10，先 `py_compile` 语法检查再运行）
+- **Starter Code 代码模板机制**（`oj_problem_templates` 表，按 `(exercise_id, language)` 唯一）：
+  - **核心字段**：
+    - `starter_code`：打开题目编辑器时默认展示给学生的初始模板代码（例如带好函数签名、输入读取框架或注释提示）。
+    - `prepend_code` / `append_code`（**可选扩展字段**）：默认为空（整文件编译模式）；当教师希望出“填空式/函数式编程题（类 LeetCode）”时，可在 `append_code` 放入隐藏测试驱动代码，判题前由 Worker 自动拼接 `prepend_code + student_code + append_code` 再编译，极大提升教学灵活性！
+  - **前端体验**：CodeMirror 6 切换语言时自动加载对应 `starter_code`，并在 `localStorage` 按 `(user_id, problem_id, language)` 暂存草稿，提供“重置为默认模板”按钮。
+
+### 6.3 分布式异步判题流水线（Transactional Outbox + 固定领取租约 + Fencing 幂等回写）
+
+为彻底消除“提交落库但投递失败卡死 `Pending`”以及“Worker 领取后宕机/卡死导致永久卡在 `Judging` 或迟到旧 Worker 覆盖新结果”两类分布式一致性隐患，并支持历史重判留痕，采用 **PG 同事务 Outbox + 固定领取时限（Fixed Lease）+ 领取编号（Fencing Token）原子接管与幂等回写** 机制。
+
+#### 两类计时器的严格区分
+
+| 计时对象 | 起点与预算 | 到期行为 |
+| :--- | :--- | :--- |
+| **学生程序的单测试点运行** | 从该测试点实际在沙箱开始运行计时，使用题目设定的 `time_limit_ms` | 程序超时，该点判为 `TLE` |
+| **Worker 对整份判题任务的一次领取** | 从 Worker 成功领取时开始（不含队列排队时间）；预算覆盖编译时限 + 全部测试点时限之和 + 必要开销缓冲（如 `compile_timeout + sum(case_time_limits) + 15s`），领取时一次性写定 `lease_expires_at` | 健康 Worker 可接管同一 `run_id`。**领取超时本身绝不产生学生的 `TLE`**；首版采用固定预算，不做心跳续期 |
+
+#### 领取、接管与回写协议（同一轮判题沿用同一 `run_id`，每次成功领取递增 `claim_attempt`）
+
+1. **原子领取 / 超时接管**（覆盖 `Pending` 与已过期的 `Judging`）：
+   ```sql
+   UPDATE submission_judge_runs
+   SET status = 'Judging',
+       claim_attempt = claim_attempt + 1,
+       claimed_by = $worker_id,
+       lease_expires_at = $now + $lease_duration
+   WHERE id = $run_id
+     AND (
+       status = 'Pending'
+       OR (status = 'Judging' AND lease_expires_at <= $now)
+     )
+   RETURNING claim_attempt, lease_expires_at;
+   ```
+   - 返回 **0 行**：说明该 `run_id` 已终态，或正被另一 Worker 持有且**租约未到期** → 直接 ACK 跳过，不触发重复领取。
+   - 返回 **1 行**：获得本次领取唯一单调编号 `my_claim_attempt` 与截止时间 `lease_expires_at`。
+2. **后台补偿找回（Outbox + 过期租约扫描）**：
+   - 定时扫描两类未完成任务并重新投递至 Redis 队列（`FOR UPDATE SKIP LOCKED`）：
+     1. `judge_jobs.dispatch_status = 'pending'` 且到重试时间的待投递任务；
+     2. `judge_jobs.dispatch_status = 'dispatched'` 且关联 `submission_judge_runs.status = 'Judging' AND lease_expires_at <= NOW()` 的已过期未完成任务。
+3. **Fencing 幂等回写（防迟到 Worker 污染成绩或提前关单）**：
+   - 评测结束后，Worker 在**单一 PG 事务**中携带 `my_claim_attempt` 条件更新结果：
+     ```sql
+     UPDATE submission_judge_runs
+     SET status = $final_status, score = $score, time_used_ms = $max_time,
+         memory_used_kb = $max_mem, compile_output = $compile_out,
+         case_results_json = $details, judge_node = $worker_id,
+         finished_at = $now
+     WHERE id = $run_id
+       AND status = 'Judging'
+       AND claim_attempt = $my_claim_attempt;
+     ```
+   - **仅当 `affected_rows == 1`** 时，才在同一事务内：1）更新 `exercise_submissions.current_run_id` 及冗余有效成绩字段；2）将 `judge_jobs.dispatch_status` 置为 `'done'`。
+   - 若 `affected_rows == 0`（说明租约已过期并被其他健康 Worker 接管，`claim_attempt` 已递增）：事务回滚并丢弃旧结果，**绝不更新成绩簿，也绝不提前结束接管者的 `judge_jobs`**。
+
+```mermaid
+sequenceDiagram
+    participant FE as Frontend (React)
+    participant API as eduoj-api (vm2 or vm3)
+    participant PG as PostgreSQL (vm1)
+    participant R as Redis (vm1)
+    participant W as eduoj-worker (vm2 or vm3)
+    participant GJ as go-judge (localhost:5050)
+
+    FE->>API: POST /api/v1/exercises/:eid/submissions
+    Note over API,PG: 单一 PG 事务：写入 exercise_submissions + submission_judge_runs(run_id, Pending, attempt=0) + judge_jobs(pending)
+    API->>PG: COMMIT TX
+    API-->>FE: 202 Accepted (submission_id, run_id)
+    API->>R: Fast-path 投递 judge_job(run_id) 并标记 dispatched
+    Note over API,PG: 后台补偿扫表器找回 pending 任务及 lease_expires_at <= NOW() 的过期 Judging 任务
+
+    FE->>API: GET /api/v1/submissions/stream?id=xxx (SSE)
+    API->>R: SUBSCRIBE sub:event:{submission_id}
+
+    W->>R: Consume job (run_id, concurrency=1 per node)
+    W->>PG: 原子领取/接管：status=Pending OR (status=Judging AND lease_expires_at <= now) -> attempt+1
+    Note over W: 若 affected_rows == 0（已终态或租约未到期），直接 ACK 跳过
+    W->>R: PUBLISH {submission_id, run_id, status: Judging}
+    R-->>API: Event -> SSE Push to FE
+
+    Note over W: 校验本地 /var/cache/eduoj/testcases/{eid}/v{ver}，未命中则从 NFS 原子同步
+    W->>GJ: Step 1: Compile (C/C++/Py syntax check, timeout=10s, mem=512MB)
+    alt Compile Error
+        W->>PG: 单事务 Fencing 回写 (WHERE id=run_id AND claim_attempt=my_attempt) -> CE + submission + job done
+    else Compile OK
+        loop Each Testcase (1..N)
+            W->>GJ: Step 2: Run binary/script with stdin + time_limit + mem_limit
+            GJ-->>W: cpu_time, real_time, memory, exit_status, stdout, stderr
+            Note over W: 比对 stdout 与 expected_out（忽略行尾空格与末尾空行）
+        end
+        W->>PG: 单事务 Fencing 回写 (WHERE id=run_id AND claim_attempt=my_attempt) -> Final + submission + job done
+        Note over W: 若 affected_rows == 0（已被接管），回滚丢弃旧结果，不触碰成绩簿与 job
+    end
+    W->>R: PUBLISH {submission_id, run_id, status: Final, summary...}
+    R-->>API: Event -> SSE Push -> FE 展示逐点详情并关闭流
+```
+
+**版本化重判（Rejudge）与成绩簿一致性**：
+- 教师触发单条或整题重判时，系统在事务中为目标提交新建一条 `submission_judge_runs`（记录新的 `testcase_version`、`grading_rule_version`、`trigger_type='rejudge'`、`triggered_by`、`rejudge_reason`、`claim_attempt=0`）与对应 `judge_jobs`。
+- 该新 `run_id` 评测完成后，在 Fencing 校验通过的同一数据库事务中，将 `exercise_submissions.current_run_id`（及冗余展示字段 `status`/`score`/`time_used_ms`/`memory_used_kb`）原子切换为该最新有效记录，**旧的 `submission_judge_runs` 记录完整保留用于追溯**。
+- 成绩簿查询始终基于各提交的当前有效成绩（`current_run_id` 对应 `score`）按 `(course_id, exercise_id, user_id)` 动态聚合 `MAX(score)`（或整题重判完成后触发重算物化），确保例如两次提交由 `80, 90` 重判为 `100, 70` 后，成绩簿准确显示 `100` 分。
+
+### 6.4 测试点公开预览与大文件下载架构
+
+1. **题面样例与测试点数据解耦**：
+   - `oj_problems.samples_json` 仅存储教师主动编排的教学样例；测试点元数据按版本存放在 `oj_testcases` 表，新建或导入新版本测试集时，所有测试点默认 `is_public = false`、`note = ""`。
+   - 切换测试点 `is_public` 绝不修改 `samples_json`；测试点底层目录 `/mnt/eduoj/testcases/` 始终私有（Nginx `internal`），不暴露任何静态直链。
+2. **受限预览接口（`GET /api/v1/testcases/:tid/preview`）**：
+   - 每次请求按 **`testcase → exercise → course`** 反查所属课程，校验当前用户的双层 RBAC 权限与该点实时 `is_public` 状态（教师/助教/管理员可查看隐藏测试点；学生仅当 `is_public == true` 且已加入课程时可读）。
+   - 服务端使用受限流式读取（例如最多读 `4,000 × 4 + 16` 字节），按 **UTF-8 rune（字符）边界**截断至最多 `4,000` 字符（可配置常量），避免把 20 MB 文件整体读入 Go 内存，也避免多字节中文被截断乱码；返回片段、截断布尔标记与原始字节数。
+3. **完整大文件下载接口（`GET /api/v1/testcases/:tid/download?part=in|out`）**：
+   - 执行与预览完全一致的实时权限 + `is_public` 校验。
+   - 校验通过后，Go API 设置响应头 `Cache-Control: private, no-store`、`Content-Disposition: attachment; filename="case_<no>.<in|out>"` 和 `X-Accel-Redirect: /internal_testcases/<rel_path>`，交由 Nginx 零拷贝流式传输大文件。教师改回隐藏后，学生重新请求原预览或下载地址立即返回 `403 Forbidden`。
+4. **备注（`note`）展示控制**：
+   - 提交结果接口返回逐点结果时关联当前版本的 `oj_testcases.note`（非空则返回，空则省略），但不返回任何隐藏测试点的输入输出内容。
+
+### 6.5 1C2G 节点上的沙箱隔离与稳定性保障
+
+1. **为什么选择 `go-judge` 而非 Docker 容器判题？**
+   - `vm2`/`vm3` 仅有 `1 vCPU / 1.9 GiB RAM`，且内核已原生启用 `cgroup v2`。
+   - `go-judge` 单二进制常驻内存仅约 `20–30 MB`，通过 Linux `mount/pid/net/ipc/uts` namespaces + `cgroup v2` 精确计量 CPU 时间与峰值内存 + `rlimit` 限制进程数与文件输出大小，单测试点调度开销仅数毫秒，比 Docker 启停快 1–2 个数量级。
+2. **单节点严格单并发（`concurrency = 1`）**：
+   - `vm2` / `vm3` 均为单核 CPU，若同机并发跑 2 个判题任务会导致 CPU 争抢、真实耗时飙升（误判 TLE）甚至 OOM。
+   - 双节点各限 1 并发，集群总计提供 **2 路并行判题能力**；超出部分平稳积压在 Redis 队列中，并通过前端展示排队状态。
+3. **测试点本地缓存（避免 NFS I/O 抖动）**：
+   - 测试点源数据以 `problem_id` + `testcase_version` 存放在 `vm1` 的 NFS `/srv/eduoj/testcases/`。
+   - `eduoj-worker` 判题前检查本地磁盘 `/var/cache/eduoj/testcases/{problem_id}/v{version}`；未命中时原子复制（先拷到临时目录再 `rename`），之后全程读本地磁盘喂给 `go-judge`，既保证多节点数据强一致，又消除判题期网络 I/O 干扰。
+4. **恶意代码防御（OJ 安全红线）**：
+   - **网络隔离**：`go-judge` 启用独立 network namespace（无网卡），用户代码无法访问内网 `vm1` 数据库/Redis 或外网。
+   - **Fork Bomb 防护**：cgroup `pids.max = 32` + `RLIMIT_NPROC`。
+   - **编译炸弹防护**：编译阶段单独设置 10s 超时、512 MB 内存限制、输出文件大小限制（如 C++ 模板递归展开炸弹或 `#include </dev/random>`）。
+   - **输出泛洪防护（OLE）**：限制 `stdout`/`stderr` 最大捕获字节数（如 16 MB），超限直接判 `OLE`。
+   - **过期接管与防脏写**：Worker 崩溃或卡死后，无需依赖心跳续期；一旦达到固定领取截止时间 `lease_expires_at`，后台补偿扫表器将重新投递该 `run_id` 由健康节点接管（递增 `claim_attempt`），迟到旧 Worker 的回写会被 Fencing 校验拒绝，既不丢单也不产生脏成绩。
+
+---
+
+## 7. 双层 RBAC 权限模型与安全架构
+
+### 7.1 角色体系与判定优先级
+
+- **全局角色（`users.global_role`）**：`guest`（未登录匿名会话）/ `user`（注册用户）/ `admin`（平台管理员）
+- **课程内角色（`course_members.role`）**：`guest`（未加入该课程）/ `student`（学生）/ `ta`（助教）/ `teacher`（教师）
+
+**权限求值规则（Deterministic Evaluation）**：
+1. 若 `global_role == 'admin'`：默认拥有全局及任意课程的全部管理权限（同时记录管理员审计日志）。
+2. 若未登录：有效全局角色 = `guest`，有效课程角色 = `guest`。
+3. 若已登录（`global_role == 'user'`）：访问特定课程资源（`/courses/:courseId/...` 或归属某课程的课件/习题/提交）时，查询 `course_members(course_id, user_id)`；存在则取其 `role`，不存在则有效课程角色 = `guest`。
+
+### 7.2 完整权限矩阵
+
+| 业务动作 | 全局 `guest` | 全局 `user` (课内 `guest`) | 课内 `student` | 课内 `ta` | 课内 `teacher` | 全局 `admin` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| 浏览公开课程列表与简介 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 浏览标记为「试看」的课件 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 申请加入 / 通过邀请码加入课程 | ❌ | ✅ | — | — | — | ✅ |
+| 浏览课程全部已发布课件与下载 | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| 提交单选/多选/编程题、查看**本人**提交 | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| 查看**全班**提交记录、代码与成绩统计 | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
+| 发布/编辑章节、课件、习题、测试点 | ❌ | ❌ | ❌ | ✅（可配置） | ✅ | ✅ |
+| 触发单条/批量重判（Rejudge） | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
+| 管理课程成员（增删学生/任命助教） | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 修改课程配置 / 归档 / 删除课程 | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 全局用户管理 / 创建课程 / 授予教师 / 运维监控 | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+
+> **防越权（Anti-IDOR）铁律**：所有按资源 ID 访问的接口（如 `GET /api/v1/lessons/:id`、`GET /api/v1/assets/:id/content`、`GET /api/v1/submissions/:id`），后端必须先由资源 ID 反查其所属 `course_id` 与 `user_id`，再执行双层 RBAC 中间件校验——绝不允许前端传什么 `course_id` 就信什么。
+
+### 7.3 认证与 Web 安全设计
+- **无状态认证**：`Access Token`（JWT HS256，有效期 30 min）+ `Refresh Token`（存 HttpOnly Secure Cookie，并在 Redis 维护 session 白名单支持主动登出/踢人）；双节点 `vm2`/`vm3` 共享同一 JWT Secret，天然适配 LVS 无粘滞负载分发。
+- **密码存储**：`argon2id` 或 `bcrypt`（cost=12）。
+- **限流保护**：基于 Redis 滑动窗口，对登录接口（防爆破）与编程题提交接口（如单用户 10 秒内最多 2 次提交，防刷爆判题队列）实施精准限流。
+
+---
+
+## 8. 数据模型设计（PostgreSQL）
+
+### 8.1 核心实体关系图（ER）
+
+```mermaid
+erDiagram
+    users ||--o{ course_members : "enrolls"
+    courses ||--o{ course_members : "has"
+    courses ||--o{ chapters : "contains"
+    chapters ||--o{ lessons : "contains"
+    lessons ||--o{ courseware_assets : "attaches"
+    courses ||--o{ exercises : "owns"
+    lessons ||--o{ exercises : "links_optional"
+    exercises ||--o| oj_problems : "extends_when_programming"
+    oj_problems ||--o{ oj_problem_templates : "defines_starter_code"
+    oj_problems ||--o{ oj_testcases : "versioned_cases"
+    exercises ||--o{ exercise_submissions : "receives"
+    users ||--o{ exercise_submissions : "submits"
+    exercise_submissions ||--o{ submission_judge_runs : "has_runs"
+    submission_judge_runs ||--|| judge_jobs : "dispatched_via_outbox"
+```
+
+### 8.2 核心表结构清单
+
+| 表名 | 关键字段 | 索引与约束要点 |
+| :--- | :--- | :--- |
+| `users` | `id`, `username`, `email`, `password_hash`, `display_name`, `global_role` (`user`/`admin`), `is_active`, `created_at` | `UNIQUE(username)`, `UNIQUE(email)` |
+| `courses` | `id`, `slug`, `title`, `description`, `cover_url`, `visibility` (`public`/`private`), `join_code`, `status` (`draft`/`published`/`archived`), `created_by` | `UNIQUE(slug)`, `INDEX(status, visibility)` |
+| `course_members` | `course_id`, `user_id`, `role` (`student`/`ta`/`teacher`), `joined_at` | `PRIMARY KEY(course_id, user_id)`, `INDEX(user_id)` |
+| `chapters` | `id`, `course_id`, `title`, `sort_order` | `INDEX(course_id, sort_order)` |
+| `lessons` | `id`, `course_id`, `chapter_id`, `title`, `content_type` (`markdown`/`docx`/`slide_md`/`slide_pdf`/`slide_pptx`), `content_md`, `primary_asset_id`, `is_free_preview`, `is_published`, `sort_order` | `INDEX(course_id, chapter_id, sort_order)` |
+| `courseware_assets` | `id`, `course_id`, `uploader_id`, `original_filename`, `storage_rel_path`, `mime_type`, `file_size`, `sha256`, `convert_status` (`none`), `converted_pdf_path` | `INDEX(course_id)`, 预留 V2 转换字段 |
+| `exercises` | `id`, `course_id`, `lesson_id` (nullable), `title`, `type` (`single_choice`/`multiple_choice`/`programming`), `prompt_md`, `options_json`, `answer_json`, `explanation_md`, `max_score`, `grading_rule_version`, `sort_order`, `is_published` | `INDEX(course_id, lesson_id)` |
+| `oj_problems` | `exercise_id` (PK/FK), `time_limit_ms`, `memory_limit_mb`, `allowed_languages` (`TEXT[]`), `samples_json`（独立题面样例）, `testcase_version`, `testcase_count`, `testcase_dir`, `judge_mode` (`standard`) | `PRIMARY KEY(exercise_id)` |
+| `oj_problem_templates` | `id`, `exercise_id`, `language` (`c`/`cpp`/`python3`), `starter_code`, `prepend_code`, `append_code` | `UNIQUE(exercise_id, language)` |
+| `oj_testcases` | `id`, `exercise_id`, `testcase_version`, `case_no`, `is_public` (default `false`), `note` (default `''`), `input_rel_path`, `input_size_bytes`, `output_rel_path`, `output_size_bytes`, `sha256`, `created_at` | `UNIQUE(exercise_id, testcase_version, case_no)`, `INDEX(exercise_id, testcase_version)` |
+| `exercise_submissions` | `id`, `course_id`, `exercise_id`, `user_id`, `type`, `answer_json` (选择题), `language`, `source_code`, `current_run_id` (FK -> `submission_judge_runs.id`, nullable), `status`（冗余当前有效状态）, `score`（冗余当前有效得分）, `time_used_ms`, `memory_used_kb`, `created_at`, `updated_at` | `INDEX(course_id, exercise_id, user_id, created_at DESC)`, `INDEX(status)` |
+| `submission_judge_runs` | `id`, `submission_id`, `testcase_version`, `grading_rule_version`, `trigger_type` (`initial`/`rejudge`), `triggered_by`, `rejudge_reason`, `status` (`Pending`/`Judging`/`AC`/`WA`/`TLE`/`MLE`/`RE`/`CE`/`OLE`/`SE`), `claim_attempt` (default `0`), `claimed_by`, `lease_expires_at`, `score`, `time_used_ms`, `memory_used_kb`, `compile_output`, `case_results_json`, `judge_node`, `created_at`, `finished_at` | `INDEX(submission_id, created_at DESC)`, `INDEX(status)`, 部分索引 `INDEX(lease_expires_at) WHERE status = 'Judging'`（用于过期租约高效找回） |
+| `judge_jobs` | `id`, `run_id` (FK -> `submission_judge_runs.id`), `dispatch_status` (`pending`/`dispatched`/`done`/`dead`), `retry_count`, `next_retry_at`, `last_error`, `created_at`, `updated_at` | `UNIQUE(run_id)`, `INDEX(dispatch_status, next_retry_at)`（Outbox 补偿扫表索引） |
+| `audit_logs` | `id`, `actor_id`, `action`, `target_type`, `target_id`, `meta_json`, `ip`, `created_at` | 记录权限变更、删课、测试点公开切换、重判等敏感操作 |
+
+---
+
+## 9. 核心 API 契约与前后端协作
+
+所有接口统一前缀 `/api/v1`，JSON 返回统一封装 `{ "code": 0, "message": "ok", "data": ... }`。
+
+| 模块 | 代表接口 | 权限要求 |
+| :--- | :--- | :--- |
+| **系统与健康** | `GET /healthz`（查 DB+Redis 连通性供 Keepalived）、`GET /admin/cluster/status`（查判题节点心跳与队列积压） | 公开 / `admin` |
+| **认证与用户** | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /me` | 公开 / 登录态 |
+| **课程与成员** | `GET /courses`, `POST /courses`, `GET /courses/:cid`, `POST /courses/:cid/join`, `GET/POST/PATCH/DELETE /courses/:cid/members` | 按双层 RBAC 校验 |
+| **章节与课件** | `GET /courses/:cid/syllabus`, `POST /courses/:cid/chapters`, `POST /courses/:cid/lessons`, `GET /lessons/:lid`, `POST /courses/:cid/assets`, `GET /assets/:aid/content`（`X-Accel-Redirect`） | 试看或课程成员 / 教师助教 |
+| **习题与测试点** | `GET /courses/:cid/exercises`, `POST /courses/:cid/exercises`, `PUT /exercises/:eid`, `PUT /exercises/:eid/templates`, `POST /exercises/:eid/testcases`（ZIP 导入新版本，默认隐藏无备注）, `GET /exercises/:eid/testcases`, `PATCH /testcases/:tid`（设置 `is_public` / `note`）, `GET /testcases/:tid/preview`（限量按字符截断）, `GET /testcases/:tid/download?part=in\|out`（`X-Accel-Redirect` + `no-store`） | 课程成员（仅公开点可读）/ 教师助教 |
+| **答题、判题与重判** | `POST /exercises/:eid/submissions`, `GET /submissions/:sid`, `GET /submissions/:sid/runs`（查历次判题与重判追溯）, `GET /submissions/stream?id=:sid`（SSE）, `GET /courses/:cid/submissions`, `POST /submissions/:sid/rejudge`, `POST /exercises/:eid/rejudge`（整题重判 + 成绩重算）, `GET /courses/:cid/gradebook` | 本人 / 教师助教 |
+
+---
+
+## 10. 内存与资源预算评估
+
+结合探测到的真实可用内存，确保三台虚拟机在满载演示场景下仍有充足安全余量：
+
+### 10.1 `vm1`（2C / 3.8 GiB，开机后剩余 ~2.6 GiB）
+| 组件 | 预估常驻内存 | 调优参数 |
+| :--- | :---: | :--- |
+| LVS (`ip_vs` 内核模块) + `keepalived` | ~15 MiB | 几乎零开销 |
+| `postgresql` 14 | ~200–300 MiB | `shared_buffers=256MB`, `work_mem=4MB`, `max_connections=80` |
+| `redis-server` | ~80–150 MiB | `maxmemory 256mb`, `maxmemory-policy noeviction`（保护队列消息不丢失；缓存键单独设 TTL） |
+| `nfs-kernel-server` | ~30 MiB | 线程数 `RPCNFSDCOUNT=4` |
+| `ansible`（按需运行，非常驻） | 0 MiB（运行时 ~100 MiB） | 仅发布时触发 |
+| **业务合计占用** | **~330–500 MiB** | **剩余 ~2.1 GiB 余量**（建议后续也可将 `vm1` 切到 `multi-user.target` 再额外释放 ~600 MiB） |
+
+### 10.2 `vm2` & `vm3`（单机 1C / 1.9 GiB，开机后剩余 ~1.4 GiB）
+| 组件 | 预估常驻内存 | 调优与约束 |
+| :--- | :---: | :--- |
+| `nginx` | ~15–25 MiB | `worker_processes 1; worker_connections 1024;` |
+| `eduoj-api`（Go） | ~30–60 MiB | `GOMEMLIMIT=256MiB`, DB 连接池 `MaxOpenConns=20` |
+| `eduoj-worker`（Go） | ~20–40 MiB | `concurrency=1` |
+| `go-judge`（含单次判题峰值） | 常驻 ~25 MiB / 峰值 ~256–512 MiB | 编译/运行严格走 cgroup 内存上限（默认题限 256 MB，编译 512 MB） |
+| **常驻合计 / 峰值合计** | **~100 MiB / ~650 MiB** | **即使峰值仍留有 ~750 MiB 操作系统缓存余量，杜绝 OOM** |
+
+---
+
+## 11. 仓库目录结构与分阶段实施路线图
+
+### 11.1 Monorepo 项目目录规划
+```text
+EduOJ/
+├── docs/
+│   ├── PRD.md                    # 产品需求文档
+│   ├── TECHNICAL_DESIGN.md       # 本文档（技术架构与工程实施方案）
+│   └── OPS_RUNBOOK.md            # 后续产出：运维手册、故障切换与验收演练记录
+├── backend/                      # Go 后端（单仓双二进制）
+│   ├── cmd/
+│   │   ├── api/main.go           # eduoj-api 入口
+│   │   └── worker/main.go        # eduoj-worker 入口
+│   ├── internal/
+│   │   ├── config/               # 配置加载
+│   │   ├── auth/                 # JWT / 密码哈希 / 双层 RBAC 中间件
+│   │   ├── course/               # 课程、成员、章节、课件、X-Accel-Redirect
+│   │   ├── exercise/             # 单选、多选、编程题、模板、测试点管理
+│   │   ├── judge/                # Redis 队列、go-judge 客户端、本地缓存、Pub/Sub
+│   │   └── storage/              # PostgreSQL / Redis / NFS 文件抽象
+│   └── migrations/               # SQL 版本化迁移脚本（golang-migrate）
+├── frontend/                     # React + TS + Vite + Tailwind + shadcn/ui
+│   └── src/
+│       ├── components/           # 通用 UI、Markdown/Docx/Reveal/PDF 渲染器、CodeMirror
+│       ├── pages/                # 课程广场、课程学习工作台、OJ 刷题页、教师管理台、Admin 面板
+│       └── stores/               # 认证态、代码草稿缓存
+└── infra/
+    └── ansible/                  # 完整 Ansible Playbooks & Roles（见 4.4 节）
+```
+
+### 11.2 分阶段实施路线图（先通运维骨架，再叠业务功能）
+
+| 阶段 | 里程碑目标 | 核心验收标准 |
+| :--- | :--- | :--- |
+| **M0：方案评审与骨架搭建** | 完成 PRD 与技术方案 Review，初始化 Git 仓库与前后端/Ansible 目录骨架 | 文档定稿，本地与 `vm1` 构建链路打通 |
+| **M1：运维基础设施全自动化（核心考核项）** | 编写并运行 Ansible `site.yml`：完成 APT 源、UFW、PG、Redis、NFS、LVS-DR + Keepalived、`vm2/vm3` Nginx + ARP 抑制部署 | 1）**基线**：Windows 宿主机持续新建 TCP 连接访问 VIP `192.168.3.210`，确认 `vm2` 与 `vm3` 均正常响应；2）**突发故障与摘除**：停掉 `vm2` Nginx，记录故障时刻、Keepalived 日志/IPVS 摘除生效时刻、时间差（**目标 ≤ 5 秒**）以及检测窗口内探测总请求数与失败数；3）**摘除后与恢复**：`vm2` 停服期间全部新连接由 `vm3` 成功响应，恢复 `vm2` 后重新加入调度并再次观察到 `vm2` 响应；4）二次运行 `site.yml` 满足幂等性 |
+| **M2a：首个教学垂直切片（Walking Skeleton）** | 优先打通最小端到端业务闭环：**1 节 Markdown 课 + 1 道 Python3 编程题**（含基础认证、Outbox + 固定领取租约与 Fencing 回写、`go-judge` 判题与结果展示） | 1）教师发布后，学生提交代码由空闲 Worker 判题，两台 Web 节点（`vm2`/`vm3`）均能查到同一条结果，教师看到成绩；2）**Outbox 补偿验收**：提交落库后中断投递，恢复后自动续判，重复投递只形成一次有效成绩；3）**租约接管与 Fencing 验收**：`vm2` 领取正确提交后写回前暂停，截止前重复投递不二次领取，截止后 `vm3` 接管同一 `run_id` 并写回 `AC`；恢复 `vm2` 尝试写回旧结果被拒绝，DB 与成绩簿仅保留 `vm3` 结果（单测配可控时钟推进） |
+| **M2b：完整双层 RBAC 与多格式课件** | 补全全部全局/课程角色权限矩阵、课程成员管理、Word（`.docx`）与 Slide（Reveal.js / PDF / PPTX）上传与 `X-Accel-Redirect` 鉴权预览 | 三类全局角色 + 四类课程角色越权测试全部通过；三种课件格式流畅渲染且非试看直链返回 403 |
+| **M3：完整习题、多语言 OJ 与测试点公开/重判闭环** | 补全单选/多选、C/C++ 编译运行、Starter Code 模板、测试点公开/备注与限量预览下载、版本化重判留痕 | 1）**大文件测试点验收**：导入 20 MB 测试点初始隐藏无备注；公开后题面样例不变，学生预览仅得前 4,000 字符且完整下载与原件一致；改回隐藏后原预览/下载链接被 403 拒绝；隐藏带备注点正确展示提示但隐藏原文；2）并发提交 10 份代码协同消费无丢单，准确拦截 AC/WA/TLE/MLE/CE/RE/Fork Bomb |
+| **M4：成绩簿重算、滚动发布与验收演练** | 完成成绩簿（含整题重判后按新有效成绩重算最高分与 CSV 导出）、Admin 运维看板、Ansible `deploy.yml` 零停机滚动发布与 `OPS_RUNBOOK.md` | 1）**重判重算验收**：某生原 `80/90` 重判为 `100/70` 后成绩簿准确显示 `100` 且可追溯历次 `run`；2）完整演示“Ansible 滚动发布 + LVS 故障摘除 + 并发判题压力测试” |
+
+---
+
+## 12. 关键架构权衡与 Review 检查清单
+
+本节专门列出关键设计取舍，便于人工评审与 GPT Review 重点挑刺：
+
+1. **Redis 同时承担 Cache + 判题队列（Stream/Asynq）+ Pub/Sub 是否合理？**
+   - **取舍**：在 2C4G `vm1` 上避免引入 RabbitMQ/Kafka 节省 ~500 MB 内存；为此需将 Redis `maxmemory-policy` 设为 `noeviction`（或拆分为 2 个轻量实例 / 严格控制缓存键总量与 TTL），并开启 `appendonly yes`（`appendfsync everysec`），防止队列任务被 LRU 驱逐。*Review 关注点：若队列与缓存混用同一 Redis 实例，是否需要严格划分 Key 前缀与内存配额，或在 `vm1` 起两个极轻量 Redis 实例（如 `:6379` 专做缓存、`volatile-lru`，`:6380` 专做队列与 Pub/Sub、`noeviction` + AOF）？*（注：双实例仅多占 ~15 MB 内存，隔离度显著提升，非常值得在 Review 中评估！）
+2. **NFS 共享存储 vs 对象存储（MinIO）**
+   - **取舍**：NFSv4 几乎零内存开销，且能让 `vm2/vm3` 的 Nginx 直接 `X-Accel-Redirect` 本地挂载目录提供文件下载；对于判题测试点，采用“NFS 做权威源 + 节点本地磁盘缓存（按版本号校验）”消除网络 I/O 抖动。*Review 关注点：需在挂载参数中合理配置 `soft,timeo=30,retrans=3` 或 `hard,intr` 及目录权限，防止 `vm1` NFS 瞬断导致应用进程 D 状态卡死。*
+3. **LVS-DR 单 Director 单点说明**
+   - **取舍**：受限于三台 VM 资源分配，`vm1` 同时承担 LVS Director 与数据层，生产中 Director 与 DB 会做双机热备；本项目通过引入 **Keepalived** 在架构层面保留双活/主备演进能力，并重点演示 **Director → Real Server 层的自动故障摘除与恢复**。
+4. **纯前端课件渲染边界**
+   - **取舍**：零服务端转换使 `vm1` 内存极具余量；`.docx`/`.pptx` 若遇极复杂排版会有轻微样式偏差，通过「推荐 PDF 幻灯片 + 原文件下载 + 数据库预留 V2 服务端转 PDF 字段」实现优雅降级与演进。
+5. **代码模板（Starter Code）的安全性与教学灵活性**
+   - 预留 `prepend_code` / `append_code` 满足后续函数式题目扩展；需注意当启用拼接代码时，编译报错行号应做偏移修正提示，否则学生会看到不准确的行号。
+6. **PostgreSQL 与业务部署细节**
+   - Go 构建方式：由于当前 Windows 开发机未安装 Go（后续可安装），或在 `vm1`/CI 环境执行 `GOOS=linux GOARCH=amd64 go build` 生成静态链接二进制，再由 Ansible `deploy.yml` 分发到 `vm2/vm3`。

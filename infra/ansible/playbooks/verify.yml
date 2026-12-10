@@ -1,0 +1,7 @@
+---
+- name: Verify controller and application nodes
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Check Ansible module execution
+      ansible.builtin.ping:
