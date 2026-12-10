@@ -4,3 +4,5 @@
 *.retry
 .env
 .env.local
+/docs/response.md
+/docs/comment.md
