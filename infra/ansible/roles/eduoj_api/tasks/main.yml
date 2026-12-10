@@ -7,6 +7,7 @@
     append: true
     shell: /usr/sbin/nologin
     create_home: false
+  notify: Restart EduOJ API
 
 - name: Create the API configuration directory
   ansible.builtin.file:
