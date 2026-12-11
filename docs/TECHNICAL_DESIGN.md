@@ -1,10 +1,10 @@
 # EduOJ 技术架构与工程实施方案
 
-> **版本**：v1.2（已吸收 `comment.md` 全部决议，含 §5 补充决议）  
-> **日期**：2026-12-10  
+> **版本**：v1.3（补充多环境适配、弹性扩缩容与开源工程约束）  
+> **日期**：2026-12-11  
 > **配套文档**：[产品需求文档（PRD.md）](./PRD.md)  
 > **协作分工**：Codex 负责功能实现、部署验证与缺陷修复；Gemini 负责 QA、单元测试、回归测试与 Code Review。  
-> **项目定位**：现代教学型网课 + 在线判题（OJ）一体化平台，兼顾 Linux + Nginx + LVS-DR + Ansible 生产级运维架构实践。
+> **项目定位**：现代教学型网课 + 在线判题（OJ）一体化平台，兼顾 Linux + Nginx + LVS-DR + Ansible 生产级运维架构实践，并面向后续高校免费试用与 GitHub 开源发布。
 
 ---
 
@@ -139,6 +139,26 @@ flowchart TB
 | **vm1** (`192.168.3.211`) | 调度层 + 运维控制层 + 数据/共享存储层 | `keepalived`、`ipvsadm`、`ansible`、`postgresql`、`redis-server`、`nfs-kernel-server` | **不跑业务应用与 Nginx**；内核态做 L4 转发（零内存负担）；PostgreSQL / Redis 仅监听 `127.0.0.1` 与 `192.168.3.211` 并通过 UFW 仅放行 `vm2/vm3` |
 | **vm2** (`192.168.3.212`) | 无状态应用 + 判题节点 1 | `nginx`、`eduoj-api`、`eduoj-worker`、`go-judge`、`gcc/g++/python3`、`nfs-common` | 完全无状态，可随时摘除/重建；判题 worker 严格限单并发（`concurrency=1`），确保 1C2G 下计时稳定、不 OOM |
 | **vm3** (`192.168.3.213`) | 无状态应用 + 判题节点 2 | 与 `vm2` **100% 对称**（同一套 Ansible Role 编排） | 与 `vm2` 构成双活应用集群与 2 并发分布式判题池 |
+
+### 3.3 多环境适配、弹性扩缩容与开源工程约束
+
+三台虚拟机（`1 Director/Data + 2 App/Judge`）仅是当前实验室演示“LVS-DR 分流 + 故障摘除 + 分布式判题”的**最小高可用拓扑**，并非架构硬约束。为支撑后续**高校免费试用**与 **GitHub 开源**，业务代码必须与部署拓扑彻底解耦，同一份前后端与判题代码支持以下三种部署形态：
+
+| 部署形态 | 典型设备条件 | 入口与存储方式 | 适用场景 |
+| :--- | :--- | :--- | :--- |
+| **形态 A：单机极简版** | 1 台 ≥ 2C4G Linux 服务器 | 单机 Nginx（或 Compose 网关）+ 本地目录卷（无 LVS / 无 NFS） | GitHub 5 分钟快速试用、高校单机免费试用 |
+| **形态 B：多机机房 / 私有云集群（当前方案）** | 3 台起（可扩至 `N` 台 `app_nodes` 及独立 `[director]` / `[data]`） | `infra/ansible/` 编排 LVS-DR + Keepalived（可扩展 Master/Backup 双机）+ NFSv4 | 校内机房 / VMware / Proxmox 集群与运维实践 |
+| **形态 C：公有云多机部署** | 多台 ECS + 托管或自建 DB/Redis | 公有云 SLB 或 Nginx 替代 LVS-DR（规避公有云 VPC 禁止私绑二层 VIP 限制），存储可切 NFS / S3 兼容存储 | 校外云上弹性部署 |
+
+**弹性扩缩容要点**：
+- **水平扩容**：Ansible 各角色已基于 `groups.app_nodes` 动态循环；当节点总数超过当前实验子网 `/29` 容量（剩 1 个空闲 IP `.214`）时，仅需放宽子网（如 `/24`）、同步调大 PG `max_connections` 并将验收脚本中的节点集合改为从 inventory 读取。
+- **纵向拆分**：`[director]` 与 `[data]` 在清单中已天然分组，可随时拆到不同主机，或扩充备用 Director 组成 Keepalived 主备高可用。
+
+**从 M2a 起必须遵守的 4 条多环境与开源编码约束（零返工防线）**：
+1. **配置全环境变量化，应用代码零硬编码拓扑**：Go API 与 Worker 不得硬编码实验室 IP、网卡名、`/mnt/eduoj` 固定路径或固定单并发；统一通过环境变量注入 `EDUOJ_DATABASE_URL`、`EDUOJ_REDIS_ADDR`、`EDUOJ_REDIS_PASSWORD`、`EDUOJ_STORAGE_DIR`、`EDUOJ_JUDGE_URL`、`EDUOJ_WORKER_CONCURRENCY`（1C 设 `1`，多核可调大）、`EDUOJ_FILE_SERVE_MODE`（`x-accel` 走 Nginx 内部跳转零拷贝 / `direct` 走 Go 受控流式直出，兼顾无 Nginx 的本地或单机极简部署）。
+2. **文件存储保持 `FileStore` 接口抽象**：课件与测试点读写通过 `internal/storage` 统一接口封装（首版实现本地/NFS POSIX 目录适配器），使未来接入 S3/MinIO 对象存储时业务层零改动。
+3. **开源仓库卫生与脱敏**：应用代码与公开配置模板中不写死真实密码、校内域名或个人敏感信息；实验室专用清单与开源示例清单保持可分离，开源发布前补齐 `LICENSE`（MIT / Apache-2.0）并核查 `go-judge` 与前端渲染库许可证兼容性。
+4. **交付节奏**：M2a–M4 仍优先完成业务 MVP 与三机运维验收；MVP 稳定后再补齐 `deploy/docker-compose.yml` 与开源双路径部署文档，不阻塞当前里程碑。
 
 ---
 
@@ -679,6 +699,7 @@ EduOJ/
 │       └── stores/               # 认证态、代码草稿缓存
 └── infra/
     └── ansible/                  # 完整 Ansible Playbooks & Roles（见 4.4 节）
+# 注：MVP 稳定后在 deploy/ 下补充面向单机试用与开源发布的 docker-compose.yml
 ```
 
 ### 11.2 分阶段实施路线图（先通运维骨架，再叠业务功能）
