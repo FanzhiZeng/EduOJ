@@ -1,6 +1,7 @@
 package classroomapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -93,7 +95,12 @@ func reply(w http.ResponseWriter, status int, data any)  { send(w, status, 0, "o
 func fail(w http.ResponseWriter, status int, msg string) { send(w, status, 1, msg, nil) }
 func read(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
-	dec := json.NewDecoder(r.Body)
+	body, err := io.ReadAll(r.Body)
+	if err != nil || !utf8.Valid(body) {
+		fail(w, 400, "请求内容无效")
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		fail(w, 400, "请求内容无效")

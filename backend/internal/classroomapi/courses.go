@@ -129,7 +129,7 @@ func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	b.Title = strings.TrimSpace(b.Title)
-	if b.Title == "" || utf8.RuneCountInString(b.Title) > 160 || strings.TrimSpace(b.Markdown) == "" || len(b.Markdown) > 128<<10 || strings.ContainsRune(b.Markdown, 0) {
+	if b.Title == "" || strings.ContainsRune(b.Title, 0) || utf8.RuneCountInString(b.Title) > 160 || strings.TrimSpace(b.Markdown) == "" || len(b.Markdown) > 128<<10 || strings.ContainsRune(b.Markdown, 0) {
 		fail(w, 400, "请填写课时标题（最多 160 字符）和 Markdown 正文（最多 128 KiB）")
 		return
 	}
