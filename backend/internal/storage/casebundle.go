@@ -67,7 +67,11 @@ func ReadCaseBundle(root string, body io.Reader) (CaseBundle, error) {
 		total += item.UncompressedSize64
 		sizes[item.Name] = int64(item.UncompressedSize64)
 	}
-	dir, err := os.MkdirTemp(filepath.Join(root, "imports"), "set-")
+	imports := filepath.Join(root, "imports")
+	if err := os.MkdirAll(imports, 0750); err != nil {
+		return bundle, err
+	}
+	dir, err := os.MkdirTemp(imports, "set-")
 	if err != nil {
 		return bundle, err
 	}

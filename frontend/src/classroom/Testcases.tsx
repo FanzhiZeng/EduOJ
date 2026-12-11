@@ -11,11 +11,12 @@ function CaseRow({item,edit}:{item:Case;edit:boolean}) {
   const [preview,setPreview]=useState<Preview>();
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
+  const [error,setError]=useState("");
   const base="/testcases/"+item.id;
 
   async function action(run:()=>Promise<void>) {
-    setBusy(true);setMessage("");
-    try {await run()} catch(e) {setPreview(undefined);setMessage(explain(e))}
+    setBusy(true);setMessage("");setError("");
+    try {await run()} catch(e) {setPreview(undefined);setError(explain(e))}
     finally {setBusy(false)}
   }
   async function download(part:"in"|"out") {
@@ -48,6 +49,7 @@ function CaseRow({item,edit}:{item:Case;edit:boolean}) {
     </div>)}</>}
     <button disabled={busy} onClick={()=>void action(()=>download("in"))}>下载输入</button>
     <button disabled={busy} onClick={()=>void action(()=>download("out"))}>下载预期输出</button>
+    {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
   </section>;
 }
@@ -70,6 +72,7 @@ export function Testcases({exercise,edit}:{exercise:number;edit:boolean}){
   },[open,path,revision]);
   async function upload(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(!file)return;
+    if(file.size>50*1024*1024){setNotice("");setError("测试集 ZIP 最大 50 MiB");return}
     const form=e.currentTarget;setBusy(true);setError("");setNotice("");
     try{
       const response=await binary(path,{method:"POST",body:file,headers:{"Content-Type":"application/zip"}});

@@ -16,13 +16,17 @@ import (
 )
 
 // The same visibility rule guards listing, preview and both download modes.
-const caseAccess = ` FROM oj_testcases t
- JOIN oj_problems p ON p.exercise_id=t.exercise_id AND p.testcase_version=t.testcase_version
- JOIN exercises e ON e.id=p.exercise_id JOIN lessons l ON l.id=e.lesson_id
+const exerciseAccess = ` FROM exercises e JOIN lessons l ON l.id=e.lesson_id
  JOIN courses c ON c.id=e.course_id
  LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
  WHERE c.deleted_at IS NULL AND ($2='admin' OR m.role IN ('teacher','ta')
- OR (m.role='student' AND c.status='published' AND l.is_published AND e.is_published AND t.is_public)) `
+ OR (m.role='student' AND c.status='published' AND l.is_published AND e.is_published)) `
+
+const visibleExercises = "WITH visible AS (SELECT e.id, ($2='admin' OR m.role IN ('teacher','ta')) AS staff" + exerciseAccess + ") "
+const caseAccess = ` FROM oj_testcases t
+ JOIN oj_problems p ON p.exercise_id=t.exercise_id AND p.testcase_version=t.testcase_version
+ JOIN visible ON visible.id=t.exercise_id
+ WHERE (visible.staff OR t.is_public) `
 
 type caseMetadata struct {
 	ID          int64  `json:"id"`
@@ -45,9 +49,9 @@ func (s *Server) listCases(w http.ResponseWriter, r *http.Request, u user) {
 		fail(w, 403, "请先选课")
 		return
 	}
-	rows, err := s.DB.QueryContext(r.Context(), `SELECT t.id,t.case_no,t.is_public,
- CASE WHEN $2='admin' OR m.role IN ('teacher','ta') THEN t.note ELSE '' END,
- t.input_rel_path,t.output_rel_path,t.input_bytes,t.output_bytes`+caseAccess+" AND e.id=$3 ORDER BY t.case_no", u.ID, u.GlobalRole, id(r))
+	rows, err := s.DB.QueryContext(r.Context(), visibleExercises+`SELECT t.id,t.case_no,t.is_public,
+ CASE WHEN visible.staff THEN t.note ELSE '' END,
+ t.input_rel_path,t.output_rel_path,t.input_bytes,t.output_bytes`+caseAccess+" AND t.exercise_id=$3 ORDER BY t.case_no", u.ID, u.GlobalRole, id(r))
 	if err != nil {
 		caseError(w, err)
 		return
@@ -75,6 +79,18 @@ func (s *Server) listCases(w http.ResponseWriter, r *http.Request, u user) {
 	if err = rows.Err(); err != nil {
 		caseError(w, err)
 		return
+	}
+	if len(cases) == 0 {
+		var allowed bool
+		err = s.DB.QueryRowContext(r.Context(), "SELECT EXISTS (SELECT 1"+exerciseAccess+" AND e.id=$3)", u.ID, u.GlobalRole, id(r)).Scan(&allowed)
+		if err != nil {
+			caseError(w, err)
+			return
+		}
+		if !allowed {
+			caseError(w, sql.ErrNoRows)
+			return
+		}
 	}
 	reply(w, 200, cases)
 }
@@ -144,7 +160,7 @@ func (s *Server) caseContent(w http.ResponseWriter, r *http.Request, u user) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	var n int
 	var in, out string
-	err := s.DB.QueryRowContext(r.Context(), "SELECT t.case_no,t.input_rel_path,t.output_rel_path"+caseAccess+" AND t.id=$3", u.ID, u.GlobalRole, id(r)).Scan(&n, &in, &out)
+	err := s.DB.QueryRowContext(r.Context(), visibleExercises+"SELECT t.case_no,t.input_rel_path,t.output_rel_path"+caseAccess+" AND t.id=$3", u.ID, u.GlobalRole, id(r)).Scan(&n, &in, &out)
 	if err != nil {
 		caseError(w, err)
 		return
@@ -308,8 +324,9 @@ func (s *Server) importCases(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	// A lost commit acknowledgment cannot distinguish a rollback from a published version.
-	keep = true
-	if err = tx.Commit(); err != nil {
+	err = tx.Commit()
+	keep = !confirmedRollback(err)
+	if err != nil {
 		caseError(w, err)
 		return
 	}

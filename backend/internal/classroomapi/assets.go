@@ -16,6 +16,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+func confirmedRollback(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.Is(err, pgx.ErrTxCommitRollback) || (errors.As(err, &pgErr) && strings.HasPrefix(pgErr.Code, "23"))
+}
+
 // An upload is staged outside the database transaction. Recheck the course
 // role under lock before registering the file, in case membership changed.
 func (s *Server) upload(w http.ResponseWriter, r *http.Request, u user) {
@@ -76,8 +81,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u user) {
 	if err = tx.Commit(); err != nil {
 		// A lost connection can also mean the commit succeeded. Keep its file
 		// unless PostgreSQL confirmed it rejected the transaction.
-		var pgErr *pgconn.PgError
-		if errors.Is(err, pgx.ErrTxCommitRollback) || (errors.As(err, &pgErr) && strings.HasPrefix(pgErr.Code, "23")) {
+		if confirmedRollback(err) {
 			_ = s.Files.Discard(a.Key)
 		}
 		managementError(w, err)
