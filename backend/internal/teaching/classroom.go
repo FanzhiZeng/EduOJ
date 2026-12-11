@@ -29,7 +29,7 @@ func Publish(ctx context.Context, db *sql.DB, user, course int64) error {
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE lessons SET is_published=true WHERE course_id=$1", id); err != nil {
+	if _, err = tx.ExecContext(ctx, "UPDATE lessons SET is_published=true,revision=revision+1 WHERE course_id=$1 AND NOT is_published", id); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE exercises SET is_published=true WHERE course_id=$1", id); err != nil {

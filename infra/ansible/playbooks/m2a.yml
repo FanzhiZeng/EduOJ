@@ -97,6 +97,9 @@
           RequiresMountsFor=/mnt/eduoj
           [Service]
           User=eduoj
+          CacheDirectory=eduoj-worker
+          CacheDirectoryMode=0700
+          Environment=EDUOJ_CASE_CACHE=/var/cache/eduoj-worker/testcases
           Environment=EDUOJ_STORAGE_DIR=/mnt/eduoj
           Environment=EDUOJ_JUDGE_URL=http://127.0.0.1:5050
           Environment=EDUOJ_WORKER_CONCURRENCY={{ eduoj_worker_concurrency | default(1) }}

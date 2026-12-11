@@ -80,6 +80,28 @@ function Grades({ course }: {course:number}) {
     {data?.length ? <table><thead><tr><th>学生</th><th>题目</th><th>最高分</th></tr></thead><tbody>{data.map(g=><tr key={g.user_id+"-"+g.exercise_id}><td>{g.student}</td><td>{g.title}</td><td>{g.score}</td></tr>)}</tbody></table>:<p>{data?"暂无已评成绩":"正在读取…"}</p>}</div>;
 }
 
+function LessonEditor({course,lesson,done}:{course:number;lesson?:Detail["lessons"][number];done:()=>void}){
+  const [open,setOpen]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const [title,setTitle]=useState(lesson?.title??""),[markdown,setMarkdown]=useState(lesson?.content_md??"");
+  const [published,setPublished]=useState(lesson?.is_published??false);
+  async function save(event:FormEvent){
+    event.preventDefault();setBusy(true);setError("");
+    const path="/courses/"+course+"/lessons"+(lesson?"/"+lesson.id:"");
+    try{
+      await api(path,lesson?"PUT":"POST",{title,content_md:markdown,is_published:published,revision:lesson?.revision??0});
+      setOpen(false);done();
+    }catch(e){setError(explain(e));}finally{setBusy(false);}
+  }
+  if(!open)return <button className="quiet" onClick={()=>setOpen(true)}>{lesson?"编辑课时":"新增课时"}</button>;
+  const key=lesson?.id??"new";
+  return <form method="post" aria-label="编辑课时内容" onSubmit={save}>
+    <label htmlFor={"title-"+key}>课时标题</label><input id={"title-"+key} name="title" maxLength={160} required value={title} onChange={e=>setTitle(e.target.value)}/>
+    <label htmlFor={"md-"+key}>Markdown 正文</label><textarea id={"md-"+key} name="content_md" rows={10} required value={markdown} onChange={e=>setMarkdown(e.target.value)}/>
+    <label><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)}/> 设为已发布课时</label>
+    {error&&<p role="alert">{error}</p>}<div><button disabled={busy}>保存课时</button> <button className="quiet" type="button" disabled={busy} onClick={()=>setOpen(false)}>取消</button></div>
+  </form>;
+}
+
 function CoursePage({ course, user, back }: {course:number;user:Account;back:()=>void}) {
   const [revision,setRevision]=useState(0), {data,error}=useLoad<Detail>("/courses/"+course,revision);
   const [grades,setGrades]=useState(false), [busy,setBusy]=useState(false), [problem,setProblem]=useState("");
@@ -90,8 +112,10 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
       {data.role==="guest" && data.status==="published" && <button disabled={busy} onClick={()=>action("join")}>加入课程</button>}
       {problem && <p role="alert">{problem}</p>}
       {data.role!=="guest" && <nav className="tabs"><button aria-pressed={!grades} onClick={()=>setGrades(false)}>课程内容</button><button aria-pressed={grades} onClick={()=>setGrades(true)}>成绩簿</button></nav>}
+      {!grades && (data.role==="teacher"||user.global_role==="admin") && <LessonEditor course={course} done={()=>setRevision(n=>n+1)}/>}
       {grades?<Grades course={course}/>:data.lessons.map(l=><div className="panel lesson" key={l.id}>
-        <h2>{l.title}</h2>{l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>加入课程后可阅读。</p>}
+        <h2>{l.title}</h2>{(data.role==="teacher"||user.global_role==="admin") && <LessonEditor key={l.revision} course={course} lesson={l} done={()=>setRevision(n=>n+1)}/>}
+        {l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>加入课程后可阅读。</p>}
         {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission key={e.id} exercise={e}/>)}</div>)}</>}
   </main>;
 }

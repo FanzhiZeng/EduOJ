@@ -63,7 +63,7 @@ func main() {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	worker := judge.Worker{DB: services.Database(), Cache: services.Cache(), Cases: root.FS(), Node: node,
+	worker := judge.Worker{DB: services.Database(), Cache: services.Cache(), Cases: storage.FileStore{Source: root.FS(), CacheDir: os.Getenv("EDUOJ_CASE_CACHE")}, Node: node,
 		Sandbox: judge.Sandbox{URL: judgeURL.JoinPath("run").String(), Token: token, Client: &http.Client{Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}}
 	var group sync.WaitGroup
 	for i := 0; i < concurrency; i++ {

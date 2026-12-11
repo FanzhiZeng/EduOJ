@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"eduoj.local/backend/internal/storage"
 	"eduoj.local/backend/internal/teaching"
 	"github.com/redis/go-redis/v9"
 )
@@ -18,7 +19,7 @@ import (
 type Worker struct {
 	DB      *sql.DB
 	Cache   redis.Scripter
-	Cases   fs.FS
+	Cases   storage.FileStore
 	Sandbox Sandbox
 	Node    string
 }
@@ -70,56 +71,80 @@ func (w Worker) Grade(ctx context.Context, run int64) error {
 	if err != nil || !ok {
 		return err
 	}
+	results, err := w.evaluate(ctx, claim)
+	if err != nil {
+		return err
+	}
+	_, err = teaching.FinishRun(ctx, w.DB, claim, results)
+	return err
+}
+
+func (w Worker) evaluate(ctx context.Context, claim teaching.Claim) ([]teaching.CaseResult, error) {
+	run := claim.RunID
 	var source string
 	var exercise, version int64
-	err = w.DB.QueryRowContext(ctx, `SELECT s.source_code,s.exercise_id,r.testcase_version
+	err := w.DB.QueryRowContext(ctx, `SELECT s.source_code,s.exercise_id,r.testcase_version
       FROM submission_judge_runs r JOIN exercise_submissions s ON s.id=r.submission_id WHERE r.id=$1`, run).
 		Scan(&source, &exercise, &version)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rows, err := w.DB.QueryContext(ctx, `SELECT case_no,input_rel_path,output_rel_path FROM oj_testcases
       WHERE exercise_id=$1 AND testcase_version=$2 ORDER BY case_no`, exercise, version)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
 	var files []testFile
 	for rows.Next() {
 		var f testFile
 		if err := rows.Scan(&f.number, &f.input, &f.output); err != nil {
-			return err
+			return nil, err
 		}
 		files = append(files, f)
 	}
 	if err = rows.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	if len(files) != claim.CaseCount {
-		return errors.New("pinned testcase count mismatch")
+		return nil, errors.New("pinned testcase count mismatch")
+	}
+	paths := make([]string, 0, len(files)*2)
+	for _, f := range files {
+		paths = append(paths, f.input, f.output)
+	}
+	snapshot, err := w.Cases.Version(ctx, exercise, version, paths)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		log.Printf("snapshot run %d: %v", run, err)
+		invalid := make([]teaching.CaseResult, len(files))
+		for i, f := range files {
+			invalid[i] = teaching.CaseResult{Number: f.number, Status: "SE"}
+		}
+		return invalid, nil
 	}
 	results := make([]teaching.CaseResult, 0, len(files))
 	for _, f := range files {
-		in, err := readCase(w.Cases, f.input)
-		if err != nil {
-			return err
-		}
-		out, err := readCase(w.Cases, f.output)
-		if err != nil {
-			return err
+		in, inputErr := readCase(snapshot, f.input)
+		out, outputErr := readCase(snapshot, f.output)
+		if err := errors.Join(inputErr, outputErr); err != nil {
+			log.Printf("load run %d case %d: %v", run, f.number, err)
+			results = append(results, teaching.CaseResult{Number: f.number, Status: "SE"})
+			continue
 		}
 		result, err := w.Sandbox.Run(ctx, claim, f.number, source, in, out)
 		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return nil, ctx.Err()
 			}
 			log.Printf("sandbox run %d case %d: %v", run, f.number, err)
 			result.Status = "SE"
 		}
 		results = append(results, result)
 	}
-	_, err = teaching.FinishRun(ctx, w.DB, claim, results)
-	return err
+	return results, nil
 }
 
 func readCase(root fs.FS, name string) (string, error) {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -15,7 +16,7 @@ var ErrUnavailable = errors.New("exercise is unavailable for submission")
 // Submit records the source, pins the grading inputs and creates a durable delivery
 // obligation. A worker can never observe a partially created submission.
 func Submit(ctx context.Context, db *sql.DB, user, exercise int64, source string) (int64, int64, error) {
-	if len(source) == 0 || len(source) > 65536 || !utf8.ValidString(source) {
+	if len(source) == 0 || len(source) > 65536 || (!utf8.ValidString(source) || strings.ContainsRune(source, 0)) {
 		return 0, 0, ErrSource
 	}
 	tx, err := db.BeginTx(ctx, nil)

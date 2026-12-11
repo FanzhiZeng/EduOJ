@@ -42,6 +42,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/me", s.withUser(func(w http.ResponseWriter, r *http.Request, u user) { reply(w, 200, u) }))
 	mux.HandleFunc("GET /api/v1/courses", s.withUser(s.courses))
 	mux.HandleFunc("GET /api/v1/courses/{id}", s.withUser(s.course))
+	mux.HandleFunc("POST /api/v1/courses/{id}/lessons", s.withUser(s.saveLesson))
+	mux.HandleFunc("PUT /api/v1/courses/{id}/lessons/{lesson}", s.withUser(s.saveLesson))
 	mux.HandleFunc("POST /api/v1/courses/{id}/join", s.withUser(s.join))
 	mux.HandleFunc("POST /api/v1/courses/{id}/publish", s.withUser(s.publish))
 	mux.HandleFunc("GET /api/v1/courses/{id}/gradebook", s.withUser(s.gradebook))

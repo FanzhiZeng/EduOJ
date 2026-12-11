@@ -42,3 +42,29 @@ python infra/ansible/probe_vip.py
 第二条命令先测 12 个全新连接，再连续采样。它通过 SSH 调用 vm1 的 Ansible 演练剧本，届时在终端输入 sudo 密码。停止 vm2 Nginx 后，vm1 的独立观察进程同步采样 vm2 端口和 IPVS 成员；演练在 always 块恢复 Nginx。Windows 客户端以自己的采样核对摘除窗口、vm3 单独服务和恢复后的双节点响应。检测时间使用“最后一次探测健康”到“观察到内核摘除”的保守上界，目标 ≤ 5 秒。TCP RST 停服的结果仅代表本次故障类型。检测窗口报告发起请求数和失败数；摘除后的统计排除时钟不确定的边界样本。
 
 Windows 原始记录在 `.artifacts/m1/vip-*.json`；vm1 的 `~/.local/state/eduoj/m1/drill.json` 保存同次采样时间，可与 `journalctl -u keepalived` 和 `sudo ipvsadm -Ln --stats` 核对。若本地终端或网络中断，先在 vm2 确认 `sudo systemctl start nginx`，再复测基线。比较 RR/WRR 时可在 inventory 中用 `eduoj_scheduler` 和节点级 `eduoj_weight` 指定实验参数，重新部署后让 Windows 发起独立连接统计。
+
+### M2a 教学平台
+
+在已经部署 M1 的 vm1 上执行以下命令，构建 Go API、Worker 与 React 网页，然后部署 HTTPS 与 Python 评测。执行前确认三台机器均由操作者启动。
+
+```bash
+cd ~/project/EduOJ
+bash infra/ansible/m2a.sh web
+```
+
+Windows 的教学入口是 `https://192.168.3.210/`，集群状态页是 `https://192.168.3.210/status`。浏览器所在的 Windows 用户需信任 vm1 的 `~/.config/eduoj/m2a/pki/ca.crt` 公共证书。导入前可在 vm1 运行 `openssl x509 -in ~/.config/eduoj/m2a/pki/ca.crt -noout -fingerprint -sha256` 核对指纹。CA 私钥与教师初始密码保存在 vm1 操作者的私有目录。
+
+首次部署会创建教师 `eduoj_teacher` 与两门示例草稿课。教师初始密码可在自己的终端运行 `ssh vm1 'cat ~/.config/eduoj/m2a/teacher.password'` 查看。教师可发布课程，在《EduOJ 使用教学》中新增或编辑 Markdown 课时，同一课时的并发编辑按版本校验。学生可自行注册、加入《Python 语言入门》并提交「两数之和」；教师可查看该题每位学生的最高有效得分。重复初始化保留课程、修改、提交和成绩。
+
+隔离验证使用临时 PostgreSQL 和 Redis 实例。以下命令通过 SSH 转发到真实沙箱，测试原子提交、断投补偿、跨机租约接管与迟到回写，以及课程权限和成绩。测试直接调整隔离实例中的到期时间。
+
+```bash
+cd ~/project/EduOJ
+bash infra/ansible/test-m2a.sh both
+```
+
+Windows 浏览器复测使用已安装的 Chrome 和 Python Playwright。用专用演示学生执行以下命令。首次使用新账号加 `--register-student`；脚本通过交互提示读取账号密码，在示例课中提交真实代码并检查教师成绩。请求 vm2/vm3 时仍按 VIP 验证证书。
+
+```powershell
+python infra/ansible/verify-m2a-web.py --url https://192.168.3.210 --student eduoj_student --backend-ip 192.168.3.212 --backend-ip 192.168.3.213
+```

@@ -16,6 +16,7 @@ import (
 
 	"eduoj.local/backend/internal/classroomapi"
 	"eduoj.local/backend/internal/judge"
+	"eduoj.local/backend/internal/storage"
 	"eduoj.local/backend/internal/teaching"
 	"eduoj.local/backend/internal/teaching/demo"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -98,6 +99,30 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 	call(b, "POST", cp+"/publish", teacher, nil, 200, nil)
 	call(a, "POST", cp+"/join", student, nil, 200, nil)
 	call(b, "POST", cp+"/join", other, nil, 200, nil)
+	edit := map[string]any{"title": "结果说明", "content_md": "先看判定，再看每个测试点。", "is_published": false}
+	call(a, "POST", cp+"/lessons", student, edit, 403, nil)
+	added, _ := call(a, "POST", cp+"/lessons", teacher, edit, 201, nil)
+	var lesson struct {
+		ID       json.Number
+		Revision int64
+	}
+	if err = json.Unmarshal(added, &lesson); err != nil {
+		t.Fatal(err)
+	}
+	visible, _ := call(b, "GET", cp, student, nil, 200, nil)
+	if bytes.Contains(visible, []byte("结果说明")) {
+		t.Fatal("draft leaked")
+	}
+	edit["is_published"] = true
+	edit["revision"] = lesson.Revision
+	lp := cp + "/lessons/" + lesson.ID.String()
+	call(b, "PUT", lp, teacher, edit, 200, nil)
+	call(a, "PUT", lp, teacher, edit, 409, nil)
+	visible, _ = call(b, "GET", cp, student, nil, 200, nil)
+	if !bytes.Contains(visible, []byte("结果说明")) {
+		t.Fatal("published tutorial missing")
+	}
+
 	data, _ := call(b, "GET", cp, student, nil, 200, nil)
 	if !bytes.Contains(data, []byte("两数之和")) || bytes.Contains(data, []byte(".out")) {
 		t.Fatal("unexpected assignment material")
@@ -128,7 +153,7 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", dir+"/judge.sock")
 		}}
 		defer transport.CloseIdleConnections()
-		worker := judge.Worker{DB: db, Cache: cache, Cases: root, Node: "sandbox-test", Sandbox: judge.Sandbox{URL: "http://localhost/run", Client: &http.Client{Transport: transport}, Token: strings.TrimSpace(string(key))}}
+		worker := judge.Worker{DB: db, Cache: cache, Cases: storage.FileStore{Source: root, CacheDir: t.TempDir()}, Node: "sandbox-test", Sandbox: judge.Sandbox{URL: "http://localhost/run", Client: &http.Client{Transport: transport}, Token: strings.TrimSpace(string(key))}}
 		sent, err := teaching.DispatchOne(ctx, db, cache)
 		if !sent || err != nil {
 			t.Fatal("dispatch failed", err)

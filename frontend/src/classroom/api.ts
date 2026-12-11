@@ -1,7 +1,7 @@
 export type Account = { id: number; username: string; display_name: string; global_role: string };
 export type Course = { id: number; title: string; status: string; role: string };
 export type Detail = Course & {
-  lessons: { id: number; title: string; content_md: string | null }[];
+  lessons: { id: number; title: string; content_md: string | null; revision: number; is_published: boolean }[];
   exercises: { id: number; lesson_id: number; title: string; prompt_md: string;
     time_limit_ms: number; memory_limit_mb: number; samples: { input: string; output: string }[] }[];
 };

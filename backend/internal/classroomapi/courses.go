@@ -6,7 +6,9 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"eduoj.local/backend/internal/teaching"
 )
@@ -37,7 +39,7 @@ func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
       WHERE c.id=$2 AND (c.status='published' OR m.role IN ('teacher','ta') OR $3='admin')
     ) SELECT jsonb_build_object('id',c.id,'title',c.title,'status',c.status,'role',c.role,
-      'lessons',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',l.id,'title',l.title,
+      'lessons',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',l.id,'title',l.title,'revision',l.revision,'is_published',l.is_published,
         'content_md',CASE WHEN c.role<>'guest' OR c.staff THEN l.content_md END) ORDER BY l.id)
         FROM lessons l WHERE l.course_id=c.id AND (l.is_published OR c.staff)),'[]'),
       'exercises',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
@@ -110,4 +112,65 @@ func (s *Server) gradebook(w http.ResponseWriter, r *http.Request, u user) {
         WHERE g.course_id=c.id AND ($3='admin' OR m.role IN ('teacher','ta') OR g.user_id=$1)) v),'[]')
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
       WHERE c.id=$2 AND (m.role IS NOT NULL OR $3='admin')`, u.ID, id(r), u.GlobalRole)
+}
+
+func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
+	var b struct {
+		Title     string `json:"title"`
+		Markdown  string `json:"content_md"`
+		Published bool   `json:"is_published"`
+		Revision  int64  `json:"revision"`
+	}
+	if !read(w, r, &b) {
+		return
+	}
+	b.Title = strings.TrimSpace(b.Title)
+	if b.Title == "" || utf8.RuneCountInString(b.Title) > 160 || strings.TrimSpace(b.Markdown) == "" || len(b.Markdown) > 128<<10 || strings.ContainsRune(b.Markdown, 0) {
+		fail(w, 400, "请填写课时标题（最多 160 字符）和 Markdown 正文（最多 128 KiB）")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		fail(w, 503, "课时暂不可用")
+		return
+	}
+	defer tx.Rollback()
+	var course int64
+	err = tx.QueryRowContext(ctx, `SELECT c.id FROM courses c WHERE c.id=$1 AND c.status<>'archived'
+      AND ($3='admin' OR EXISTS (SELECT 1 FROM course_members m WHERE m.course_id=c.id AND m.user_id=$2 AND m.role='teacher')) FOR UPDATE OF c`,
+		id(r), u.ID, u.GlobalRole).Scan(&course)
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(w, 403, "需要课程教师权限")
+		return
+	}
+	if err != nil {
+		fail(w, 503, "课时暂不可用")
+		return
+	}
+	var lesson, revision int64
+	code := 200
+	if r.Method == "POST" {
+		code = 201
+		err = tx.QueryRowContext(ctx, "INSERT INTO lessons(course_id,title,content_md,is_published) VALUES ($1,$2,$3,$4) RETURNING id,revision",
+			course, b.Title, b.Markdown, b.Published).Scan(&lesson, &revision)
+	} else {
+		key, e := strconv.ParseInt(r.PathValue("lesson"), 10, 64)
+		if e != nil || key <= 0 || b.Revision <= 0 {
+			fail(w, 400, "缺少有效课时版本")
+			return
+		}
+		err = tx.QueryRowContext(ctx, `UPDATE lessons SET title=$3,content_md=$4,is_published=$5,revision=revision+1
+          WHERE course_id=$1 AND id=$2 AND revision=$6 RETURNING id,revision`,
+			course, key, b.Title, b.Markdown, b.Published, b.Revision).Scan(&lesson, &revision)
+		if errors.Is(err, sql.ErrNoRows) {
+			fail(w, 409, "课时已变更，请刷新后核对再保存")
+			return
+		}
+	}
+	if err != nil || tx.Commit() != nil {
+		fail(w, 503, "课时保存失败")
+		return
+	}
+	reply(w, code, map[string]int64{"id": lesson, "revision": revision})
 }
