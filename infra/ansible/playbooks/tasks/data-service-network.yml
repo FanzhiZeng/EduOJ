@@ -1,0 +1,18 @@
+---
+- name: Create the service override directory
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ data_unit }}.service.d"
+    state: directory
+    mode: '0755'
+
+- name: Wait for the lab IPv4 address before binding data service sockets
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ data_unit }}.service.d/eduoj-network.conf"
+    mode: '0644'
+    content: |
+      [Unit]
+      Wants=network-online.target
+      After=network-online.target
+      [Service]
+      ExecStartPre=/usr/bin/timeout 30 /bin/sh -c 'until /usr/sbin/ip -4 -o addr show dev {{ eduoj_interface }} to {{ eduoj_data_ip }}/32 | /usr/bin/grep -q .; do sleep 1; done'
+  notify: "{{ data_restart_handler }}"

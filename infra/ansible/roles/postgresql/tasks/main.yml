@@ -5,6 +5,12 @@
     state: present
     lock_timeout: 180
 
+- name: Order postgresql startup after the lab address
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/data-service-network.yml"
+  vars:
+    data_unit: postgresql@14-main
+    data_restart_handler: Restart EduOJ PostgreSQL
+
 - name: Configure the PostgreSQL cluster
   ansible.builtin.copy:
     dest: /etc/postgresql/14/main/conf.d/eduoj.conf

@@ -2,4 +2,5 @@
 - name: Restart EduOJ Redis
   ansible.builtin.systemd_service:
     name: redis-server
+    daemon_reload: true
     state: restarted

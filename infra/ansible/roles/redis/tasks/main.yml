@@ -4,6 +4,12 @@
     name: redis-server
     state: present
 
+- name: Order redis startup after the lab address
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/data-service-network.yml"
+  vars:
+    data_unit: redis-server
+    data_restart_handler: Restart EduOJ Redis
+
 - name: Install the EduOJ Redis configuration
   ansible.builtin.copy:
     dest: /etc/redis/eduoj.conf
