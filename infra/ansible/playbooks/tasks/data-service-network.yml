@@ -5,6 +5,13 @@
     state: directory
     mode: '0755'
 
+- name: Install the data service address probe
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/wait-data-address.py"
+    dest: "/etc/systemd/system/{{ data_unit }}.service.d/wait-data-address.py"
+    mode: '0644'
+  notify: "{{ data_restart_handler }}"
+
 - name: Wait for the lab IPv4 address before binding data service sockets
   ansible.builtin.copy:
     dest: "/etc/systemd/system/{{ data_unit }}.service.d/eduoj-network.conf"
@@ -14,5 +21,5 @@
       Wants=network-online.target
       After=network-online.target
       [Service]
-      ExecStartPre=/usr/bin/timeout 30 /bin/sh -c 'until /usr/sbin/ip -4 -o addr show dev {{ eduoj_interface }} to {{ eduoj_data_ip }}/32 | /usr/bin/grep -q .; do sleep 1; done'
+      ExecStartPre=/usr/bin/timeout 30 /usr/bin/python3 /etc/systemd/system/{{ data_unit }}.service.d/wait-data-address.py {{ eduoj_data_ip }}
   notify: "{{ data_restart_handler }}"

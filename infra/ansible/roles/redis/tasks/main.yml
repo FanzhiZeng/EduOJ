@@ -34,6 +34,9 @@
     insertafter: EOF
   notify: Restart EduOJ Redis
 
+- name: Apply Redis settings before starting the service
+  ansible.builtin.meta: flush_handlers
+
 - name: Enable Redis at boot
   ansible.builtin.systemd_service:
     name: redis-server
