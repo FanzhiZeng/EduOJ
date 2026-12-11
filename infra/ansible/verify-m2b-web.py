@@ -86,6 +86,7 @@ def main():
         join=student.get_by_role("button",name="加入课程",exact=True)
         expect(student.get_by_role("heading",name=GUIDE,exact=True)).to_be_visible()
         if join.count(): join.click()
+        guest.goto(args.url)
         for kind,title in TITLES.items():
             section=lesson(student,title)
             if kind=="slide_md":
@@ -96,8 +97,8 @@ def main():
                 section.get_by_role("button",name="预览课件").click()
             response=event.value
             assert response.status==200 and "no-store" in response.headers.get("cache-control","")
-            direct=guest.request.get(response.url)
-            assert direct.status==(200 if kind=="slide_pdf" else 403),(kind,direct.status)
+            status=guest.evaluate("(url)=>fetch(url,{credentials:'omit',cache:'no-store'}).then(r=>r.status)",response.url)
+            assert status==(200 if kind=="slide_pdf" else 403),(kind,status)
             if kind=="docx":
                 expect(section.frame_locator("iframe").get_by_text("EduOJ Word",exact=True)).to_be_visible(timeout=15000)
             elif kind=="slide_pptx":

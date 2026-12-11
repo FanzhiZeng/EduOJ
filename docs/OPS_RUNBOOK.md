@@ -74,3 +74,13 @@ python infra/ansible/verify-m2a-web.py --url https://192.168.3.210 --student edu
 完整 Web 部署入口为 vm1 项目目录下的 `bash infra/ansible/m2a.sh web`。剧本成功退出后，控制机自动创建独立的全局管理员 `eduoj_admin`。初始密码由 32 字节密码学随机数生成，数据库仅保存 bcrypt 哈希。普通注册接口保留该用户名与系统邮箱，部署程序遇到同名普通账号时会中止并提示处理。
 
 初始密码在部署者自己的交互终端显示。保存后按回车确认领取，控制机会清理仅供本次交付的临时文件。若部署在无终端的环境运行，或领取过程意外中断，在同一控制机的交互终端运行 `bash infra/ansible/show-admin.sh` 继续。重复部署会保留当前密码。凭据领取后请用浏览器访问教学平台，登录并选择「管理员后台 → 修改管理员密码」。改密需输入当前密码，新密码为 12–72 字节；所有旧会话失效，请用新密码重新登录。
+
+### M2b 课程成员与课件
+
+管理员在「管理员后台」创建课程草稿并按现有用户名或邮箱指派首位教师。教师在「成员与设置」添加学生、任命助教或调整教师，服务端会保留至少一名在用教师。私有课可由教师手动添加成员，或开启邀请码让学生在课程首页输入；旋转邀请码后原码立即失效。归档后学生停止访问，课程删除采用软删除以保留原有记录。
+
+教师、助教可以创建章节，设置课时排序、发布与免费试看。新增课时支持 Markdown、Markdown 幻灯片、Word DOCX、PDF 或 PowerPoint PPTX。文件上限 30 MiB，上传、关联课时和每次获取原件均验证课程归属与权限。公开课程的试看片段可匿名阅读；撤销试看或移除成员后，新的文件请求立即按新权限处理。
+
+集群配置使用 EDUOJ_STORAGE_DIR=/mnt/eduoj 与 EDUOJ_FILE_SERVE_MODE=x-accel，授权通过后由 Nginx 从 internal 目录下发原件。单机可以把存储根设为可写本地目录，并设 EDUOJ_FILE_SERVE_MODE=direct，由 Go 处理鉴权后的内容与 Range 请求。Word/PPTX 在浏览器隔离框架内解析，复杂版式建议另附 PDF。
+
+隔离回归入口仍为 bash infra/ansible/test-m2a.sh both，覆盖课程角色、私有邀请码、最后教师保护、匿名试看与撤权、跨课程文件引用、两种文件分发方式及沙箱接管。Windows 的真实浏览器验收脚本为 infra/ansible/verify-m2b-web.py，需要 Chrome、Python Playwright、python-docx 和 python-pptx；使用教师与演示学生验证，不读取管理员凭据。

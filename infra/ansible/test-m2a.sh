@@ -23,6 +23,7 @@ pg_ctl -D "$lab/pg" -o "-k $lab -c listen_addresses=''" -l "$lab/pg.log" -w star
 createdb -h "$lab" -U eduoj_test eduoj_m2a_test
 createdb -h "$lab" -U eduoj_test eduoj_m2a_http
 createdb -h "$lab" -U eduoj_test eduoj_roles_test
+createdb -h "$lab" -U eduoj_test eduoj_admin_test
 createdb -h "$lab" -U eduoj_test eduoj_m2a_takeover
 redis-server --port 0 --unixsocket "$lab/redis.sock" --unixsocketperm 700 --save "" --appendonly no --dir "$lab" >"$lab/redis.log" 2>&1 &
 redis_pid=$!
@@ -54,3 +55,4 @@ fi
 if [[ "${1:-}" == both ]]; then export EDUOJ_TEST_BOTH_JUDGES=1; fi
 cd "$repo/backend"
 EDUOJ_TEST_SOCKET_DIR="$lab" go test -count=1 -v ./internal/teaching ./internal/classroomapi ./internal/judge
+EDUOJ_TEST_SOCKET_DIR="$lab" python3 "$repo/infra/ansible/test-admin-delivery.py"
