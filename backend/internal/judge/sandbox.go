@@ -1,0 +1,95 @@
+// Package judge runs student Python only through the local go-judge service.
+package judge
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"eduoj.local/backend/internal/teaching"
+)
+
+type Sandbox struct {
+	Client *http.Client
+	Token  string
+}
+
+func (s Sandbox) Run(ctx context.Context, c teaching.Claim, number int, source, input, expected string) (teaching.CaseResult, error) {
+	result := teaching.CaseResult{Number: number, Status: "SE"}
+	limit := time.Duration(c.TimeLimitMS) * time.Millisecond
+	ctx, cancel := context.WithTimeout(ctx, limit+3*time.Second)
+	defer cancel()
+	command := map[string]any{
+		"args":     []string{"/usr/bin/python3", "-I", "-B", "main.py"},
+		"env":      []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"},
+		"files":    []any{map[string]string{"content": input}, map[string]any{"name": "stdout", "max": 1 << 20, "pipe": true}, map[string]any{"name": "stderr", "max": 64 << 10, "pipe": true}},
+		"copyIn":   map[string]any{"main.py": map[string]string{"content": source}},
+		"cpuLimit": limit.Nanoseconds(), "clockLimit": limit.Nanoseconds(),
+		"memoryLimit": int64(c.MemoryLimitMB) << 20, "procLimit": 32,
+	}
+	body, err := json.Marshal(map[string]any{"cmd": []any{command}})
+	if err != nil {
+		return result, err
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", "http://127.0.0.1:5050/run", bytes.NewReader(body))
+	if err != nil {
+		return result, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+s.Token)
+	resp, err := s.Client.Do(req)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return result, fmt.Errorf("sandbox returned HTTP %d", resp.StatusCode)
+	}
+	var rows []struct {
+		Status       string
+		Files        map[string]string
+		Time, Memory int64
+	}
+	if err = json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&rows); err != nil {
+		return result, err
+	}
+	if len(rows) != 1 {
+		return result, errors.New("expected one sandbox result")
+	}
+	r := rows[0]
+	result.TimeMS = (r.Time + 999999) / 1000000
+	result.MemoryKB = (r.Memory + 1023) / 1024
+	switch r.Status {
+	case "Accepted":
+		stdout, ok := r.Files["stdout"]
+		if !ok {
+			return result, errors.New("missing collected stdout")
+		}
+		if normalize(stdout) == normalize(expected) {
+			result.Status = "AC"
+		} else {
+			result.Status = "WA"
+		}
+	case "Time Limit Exceeded":
+		result.Status = "TLE"
+	case "Memory Limit Exceeded":
+		result.Status = "MLE"
+	case "Output Limit Exceeded":
+		result.Status = "OLE"
+	case "Nonzero Exit Status", "Non Zero Exit Status", "Signalled", "Dangerous Syscall":
+		result.Status = "RE"
+	default:
+		return result, fmt.Errorf("sandbox status %q", r.Status)
+	}
+	return result, nil
+}
+
+func normalize(output string) string {
+	return strings.TrimSuffix(strings.ReplaceAll(output, "\r\n", "\n"), "\n")
+}

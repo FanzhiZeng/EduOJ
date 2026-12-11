@@ -1,0 +1,163 @@
+---
+- name: Prepare the M2a database and versioned demo cases
+  hosts: data
+  become: true
+  tasks:
+    - name: Apply versioned schema as the database owner
+      ansible.builtin.command: "{{ eduoj_root }}/backend/bin/eduoj-migrate"
+      become: false
+      environment:
+        EDUOJ_DATABASE_URL: "postgres://eduoj:{{ eduoj_pg_password }}@127.0.0.1:5432/eduoj?sslmode=disable"
+      no_log: true
+      changed_when: false
+
+    - name: Install packaged demo testcase files on the NFS server
+      ansible.builtin.copy:
+        src: "{{ eduoj_root }}/backend/internal/teaching/demo/testcases/"
+        dest: /srv/eduoj/testcases/
+        owner: root
+        group: eduoj-files
+        mode: '0640'
+        directory_mode: '2750'
+
+- name: Deploy the Python judge on the two application nodes
+  hosts: app_nodes
+  serial: 1
+  become: true
+  vars:
+    judge_token: "{{ lookup('ansible.builtin.file', lookup('env','HOME') + '/.config/eduoj/m2a/' + inventory_hostname + '.token') }}"
+    sandbox_binary: "{{ lookup('env','HOME') }}/.local/share/eduoj/toolchains/go-judge-1.14.2/go-judge"
+  tasks:
+    - name: Verify the pinned upstream binary before installation
+      ansible.builtin.stat:
+        path: "{{ sandbox_binary }}"
+        checksum_algorithm: sha256
+      delegate_to: localhost
+      become: false
+      register: upstream
+      failed_when: upstream.stat.checksum | default('') != '0f38f7a09a4c583585852f54ebdf08b6b852fdc659fed104363d1151ce1f95a8'
+
+    - name: Install worker and go-judge binaries
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "/usr/local/bin/{{ item.name }}"
+        mode: '0755'
+      loop:
+        - {src: "{{ sandbox_binary }}", name: eduoj-go-judge}
+        - {src: "{{ eduoj_root }}/backend/bin/eduoj-worker", name: eduoj-worker}
+      notify: Restart judges
+
+    - name: Create empty allowlisted local-file source directory
+      ansible.builtin.file:
+        path: /var/lib/eduoj-go-judge/inputs
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Configure sandbox and worker with a node-specific token
+      ansible.builtin.copy:
+        dest: /etc/eduoj/judge-token.env
+        owner: root
+        group: root
+        mode: '0600'
+        content: |
+          ES_AUTH_TOKEN={{ judge_token }}
+          EDUOJ_JUDGE_TOKEN={{ judge_token }}
+      no_log: true
+      notify: Restart judges
+
+    - name: Install the sandbox unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/eduoj-go-judge.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=EduOJ local Python sandbox
+          After=network.target
+          [Service]
+          WorkingDirectory=/var/lib/eduoj-go-judge
+          EnvironmentFile=/etc/eduoj/judge-token.env
+          ExecStart=/usr/local/bin/eduoj-go-judge -http-addr 127.0.0.1:5050 -parallelism 1 -no-fallback -container-cred-start 10000 -src-prefix /var/lib/eduoj-go-judge/inputs -tmp-fs-param size=32m,nr_inodes=1024 -output-limit 4m -copy-out-limit 2m
+          Restart=on-failure
+          RestartSec=2
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart judges
+
+    - name: Install the worker unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/eduoj-worker.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=EduOJ Python judge worker
+          After=network-online.target eduoj-go-judge.service
+          Wants=network-online.target eduoj-go-judge.service
+          RequiresMountsFor=/mnt/eduoj
+          [Service]
+          User=eduoj
+          EnvironmentFile=/etc/eduoj/api.env
+          EnvironmentFile=/etc/eduoj/judge-token.env
+          ExecStart=/usr/local/bin/eduoj-worker -serve
+          Restart=on-failure
+          RestartSec=2
+          NoNewPrivileges=yes
+          PrivateTmp=yes
+          ProtectSystem=strict
+          ProtectHome=yes
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart judges
+
+    - name: Load sandbox and worker configuration
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable the sandbox and the worker
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop: [eduoj-go-judge, eduoj-worker]
+
+    - name: Verify sandbox rejects an unauthenticated run
+      ansible.builtin.uri:
+        url: http://127.0.0.1:5050/run
+        method: POST
+        body_format: json
+        body: {cmd: []}
+        use_proxy: false
+        status_code: [401, 403]
+      register: sandbox_auth
+      until: sandbox_auth.status in [401, 403]
+      retries: 8
+      delay: 1
+
+    - name: Verify the system Python interpreter inside the sandbox
+      ansible.builtin.uri:
+        url: http://127.0.0.1:5050/run
+        method: POST
+        use_proxy: false
+        headers:
+          Authorization: "Bearer {{ judge_token }}"
+        body_format: json
+        body:
+          cmd:
+            - args: [/usr/bin/python3, -I, -B, -c, "print(2 + 3)"]
+              env: [PATH=/usr/bin:/bin, LANG=C.UTF-8]
+              files: [{content: ""}, {name: stdout, max: 4096}, {name: stderr, max: 4096}]
+              cpuLimit: 1000000000
+              clockLimit: 1000000000
+              memoryLimit: 67108864
+              procLimit: 32
+      register: sandbox_python
+      failed_when: sandbox_python.json[0].status != 'Accepted' or sandbox_python.json[0].files.stdout | trim != '5'
+      no_log: true
+
+  handlers:
+    - name: Restart judges
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        daemon_reload: true
+        state: restarted
+      loop: [eduoj-go-judge, eduoj-worker]

@@ -55,3 +55,7 @@ func (h *Health) Close() {
 		h.db.Close()
 	}
 }
+
+// Database and Cache expose the authenticated clients to application services.
+func (h *Health) Database() *sql.DB    { return h.db }
+func (h *Health) Cache() *redis.Client { return h.cache }

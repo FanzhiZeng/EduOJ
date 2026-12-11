@@ -62,8 +62,8 @@ func TestWorkerCLI(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("exit code = %d, want 0 (stderr=%q)", code, stderr)
 		}
-		if got := strings.TrimSpace(stdout); got != "eduoj-worker M0" {
-			t.Errorf("stdout = %q, want %q", got, "eduoj-worker M0")
+		if got := strings.TrimSpace(stdout); got != "eduoj-worker M2a" {
+			t.Errorf("stdout = %q, want %q", got, "eduoj-worker M2a")
 		}
 		if stderr != "" {
 			t.Errorf("stderr = %q, want empty", stderr)

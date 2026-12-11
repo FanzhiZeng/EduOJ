@@ -1,0 +1,143 @@
+package judge
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"time"
+	"unicode/utf8"
+
+	"eduoj.local/backend/internal/teaching"
+	"github.com/redis/go-redis/v9"
+)
+
+type Worker struct {
+	DB      *sql.DB
+	Cache   redis.Scripter
+	Cases   fs.FS
+	Sandbox Sandbox
+	Node    string
+}
+
+// Each worker grades one submission at a time. Its independent dispatcher
+// can recover outstanding jobs while grading is busy.
+func (w Worker) Serve(ctx context.Context) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for ctx.Err() == nil {
+			sent, err := teaching.DispatchOne(ctx, w.DB, w.Cache)
+			if err != nil && ctx.Err() == nil {
+				log.Printf("dispatch: %v", err)
+			}
+			if !sent || err != nil {
+				pause(ctx, 500*time.Millisecond)
+			}
+		}
+	}()
+	defer func() { <-done }()
+	for ctx.Err() == nil {
+		run, ok, err := teaching.NextRun(ctx, w.Cache)
+		if err == nil && ok {
+			err = w.Grade(ctx, run)
+		}
+		if err != nil && ctx.Err() == nil {
+			log.Printf("grade run %d: %v", run, err)
+		}
+		if !ok || err != nil {
+			pause(ctx, 500*time.Millisecond)
+		}
+	}
+}
+func pause(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
+	}
+}
+
+type testFile struct {
+	number        int
+	input, output string
+}
+
+func (w Worker) Grade(ctx context.Context, run int64) error {
+	claim, ok, err := teaching.ClaimRun(ctx, w.DB, run, w.Node)
+	if err != nil || !ok {
+		return err
+	}
+	var source string
+	var exercise, version int64
+	err = w.DB.QueryRowContext(ctx, `SELECT s.source_code,s.exercise_id,r.testcase_version
+      FROM submission_judge_runs r JOIN exercise_submissions s ON s.id=r.submission_id WHERE r.id=$1`, run).
+		Scan(&source, &exercise, &version)
+	if err != nil {
+		return err
+	}
+	rows, err := w.DB.QueryContext(ctx, `SELECT case_no,input_rel_path,output_rel_path FROM oj_testcases
+      WHERE exercise_id=$1 AND testcase_version=$2 ORDER BY case_no`, exercise, version)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var files []testFile
+	for rows.Next() {
+		var f testFile
+		if err := rows.Scan(&f.number, &f.input, &f.output); err != nil {
+			return err
+		}
+		files = append(files, f)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	if len(files) != claim.CaseCount {
+		return errors.New("pinned testcase count mismatch")
+	}
+	results := make([]teaching.CaseResult, 0, len(files))
+	for _, f := range files {
+		in, err := readCase(w.Cases, f.input)
+		if err != nil {
+			return err
+		}
+		out, err := readCase(w.Cases, f.output)
+		if err != nil {
+			return err
+		}
+		result, err := w.Sandbox.Run(ctx, claim, f.number, source, in, out)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			log.Printf("sandbox run %d case %d: %v", run, f.number, err)
+			result.Status = "SE"
+		}
+		results = append(results, result)
+	}
+	_, err = teaching.FinishRun(ctx, w.DB, claim, results)
+	return err
+}
+
+func readCase(root fs.FS, name string) (string, error) {
+	if !fs.ValidPath(name) {
+		return "", errors.New("invalid testcase path")
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	const max = 32 << 20
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return "", err
+	}
+	if len(b) > max || !utf8.Valid(b) {
+		return "", fmt.Errorf("invalid UTF-8 testcase or file exceeds %d bytes", max)
+	}
+	return string(b), nil
+}
