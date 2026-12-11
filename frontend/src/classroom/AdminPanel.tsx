@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { CreateCourse } from "./Management";
+import { CreateCourse, UserManagement } from "./Management";
 import { api, explain } from "./api";
 
 export function AdminPanel({ signedOut }: { signedOut: () => void }) {
@@ -23,7 +23,7 @@ export function AdminPanel({ signedOut }: { signedOut: () => void }) {
       signedOut();
     } catch (e) { setError(explain(e)); } finally { setBusy(false); }
   }
-  return <main><h1>管理员后台</h1><CreateCourse/><section className="panel"><h2 id="password-heading">修改管理员密码</h2>
+  return <main><h1>管理员后台</h1><CreateCourse/><UserManagement/><section className="panel"><h2 id="password-heading">修改管理员密码</h2>
     <form method="post" aria-labelledby="password-heading" onSubmit={change}>
       <label htmlFor="admin-current">当前密码</label>
       <input required id="admin-current" name="current_password" type="password" autoComplete="current-password"/>

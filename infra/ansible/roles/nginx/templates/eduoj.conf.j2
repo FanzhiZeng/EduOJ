@@ -20,6 +20,12 @@ server {
         access_log off;
     }
 
+    location ~ ^/assets/[^/]+\.mjs$ {
+        types { application/javascript mjs; }
+        expires 30d;
+        try_files $uri =404;
+    }
+
     location /assets/ {
         expires 30d;
         try_files $uri =404;

@@ -1,6 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, explain, type Detail } from "./api";
 
+export function UserManagement(){
+ const [query,setQuery]=useState(""),[search,setSearch]=useState(""),[tick,setTick]=useState(0),[error,setError]=useState("");
+ const [users,setUsers]=useState<{id:number;username:string;display_name:string;is_active:boolean;global_role:string}[]>([]);
+ useEffect(()=>{const ctl=new AbortController();api<typeof users>("/admin/users?q="+encodeURIComponent(search),"GET",undefined,ctl.signal).then(v=>{if(!ctl.signal.aborted)setUsers(v);}).catch(e=>{if(!ctl.signal.aborted)setError(explain(e));});return()=>ctl.abort();},[search,tick]);
+ async function toggle(id:number,active:boolean){try{await api("/admin/users/"+id,"PATCH",{is_active:active});setTick(n=>n+1);setError("");}catch(e){setError(explain(e));}}
+ return <section className="panel"><h2>用户管理</h2><form onSubmit={e=>{e.preventDefault();setSearch(query.trim());}}><label>查询用户名或邮箱<input value={query} onChange={e=>setQuery(e.target.value)}/></label><button>查询用户</button></form>
+ {error&&<p role="alert">{error}</p>}<table><thead><tr><th>用户名</th><th>状态</th><th>操作</th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.username}</td><td>{u.is_active?"启用":"已停用"}</td>
+ <td>{u.global_role==="admin"?"管理员":<button className="quiet" onClick={()=>{if(u.is_active&&!window.confirm("停用 "+u.username+" 并撤销已有会话？"))return;void toggle(u.id,!u.is_active);}}>{u.is_active?"停用":"启用"}</button>}</td></tr>)}</tbody></table></section>;
+}
 export function CreateCourse(){
   const [msg,setMsg]=useState(""),[busy,setBusy]=useState(false);
   async function create(e:FormEvent<HTMLFormElement>){
@@ -34,7 +43,7 @@ export function ManageCourse({course,refresh,back}:{course:Detail;refresh:()=>vo
  <label>可见性<select name="visibility" defaultValue={course.visibility}><option value="public">公开</option><option value="private">私有</option></select></label>
  <label>邀请码<select name="invite"><option value="keep">保持当前设置</option><option value="rotate">生成新的邀请码</option><option value="off">关闭邀请码</option></select></label>
  <p>当前邀请码：{course.join_code||"未启用"}</p><button disabled={busy}>保存设置</button></form>
- <button className="quiet" disabled={busy} onClick={()=>{if(window.confirm("归档后学生将无法继续进入这门课程。确认归档？"))void change("/archive","POST",{},back);}}>归档课程</button></div>;
+ <button className="quiet" disabled={busy} onClick={()=>{if(window.confirm("归档后学生将无法继续进入这门课程。确认归档？"))void change("/archive","POST",{},back);}}>归档课程</button> <button className="quiet" disabled={busy} onClick={()=>{if(window.prompt("请输入课程名称以确认删除："+course.title)===course.title)void change("","DELETE",undefined,back);}}>删除课程</button></div>;
 }
 export function Chapters({course,refresh}:{course:Detail;refresh:()=>void}){
  const [error,setError]=useState("");

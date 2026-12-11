@@ -25,6 +25,10 @@ func staffTransaction(ctx context.Context, db *sql.DB, actor user, course int64,
 	if err != nil {
 		return nil, err
 	}
+	if _, err = tx.ExecContext(ctx, rosterLock); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
 	// Lock before reading membership. After waiting for a simultaneous membership
 	// change, the following SELECT observes the newly committed role.
 	var id int64
@@ -107,6 +111,10 @@ func (s *Server) createCourse(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, rosterLock); err != nil {
+		managementError(w, err)
+		return
+	}
 	var teacher, course int64
 	err = tx.QueryRowContext(ctx, "SELECT id FROM users WHERE (username=$1 OR email=$1) AND is_active", strings.ToLower(strings.TrimSpace(b.Teacher))).Scan(&teacher)
 	if err == nil {

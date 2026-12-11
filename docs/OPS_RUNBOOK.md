@@ -68,3 +68,9 @@ Windows 浏览器复测使用已安装的 Chrome 和 Python Playwright。用专�
 ```powershell
 python infra/ansible/verify-m2a-web.py --url https://192.168.3.210 --student eduoj_student --backend-ip 192.168.3.212 --backend-ip 192.168.3.213
 ```
+
+### 部署管理员与密码交付
+
+完整 Web 部署入口为 vm1 项目目录下的 `bash infra/ansible/m2a.sh web`。剧本成功退出后，控制机自动创建独立的全局管理员 `eduoj_admin`。初始密码由 32 字节密码学随机数生成，数据库仅保存 bcrypt 哈希。普通注册接口保留该用户名与系统邮箱，部署程序遇到同名普通账号时会中止并提示处理。
+
+初始密码在部署者自己的交互终端显示。保存后按回车确认领取，控制机会清理仅供本次交付的临时文件。若部署在无终端的环境运行，或领取过程意外中断，在同一控制机的交互终端运行 `bash infra/ansible/show-admin.sh` 继续。重复部署会保留当前密码。凭据领取后请用浏览器访问教学平台，登录并选择「管理员后台 → 修改管理员密码」。改密需输入当前密码，新密码为 12–72 字节；所有旧会话失效，请用新密码重新登录。

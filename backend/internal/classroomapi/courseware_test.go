@@ -211,6 +211,16 @@ func TestCoursewareRoles(t *testing.T) {
 	if results[200] != 1 || results[409] != 1 {
 		t.Fatalf("last teacher race: %v", results)
 	}
+	call("GET", "/admin/users", teacher, nil, 403)
+	call("GET", "/admin/users?q=teacher", admin, nil, 200)
+	call("PATCH", "/admin/users/"+ids["outside"], admin, map[string]bool{"is_active": false}, 200)
+	call("GET", "/me", other, nil, 401)
+	call("PATCH", "/admin/users/"+ids["outside"], admin, map[string]bool{"is_active": true}, 200)
+	call("GET", "/me", other, nil, 401)
+	call("PATCH", "/admin/users/"+ids["teacher"], admin, map[string]bool{"is_active": false}, 409)
+	call("DELETE", "/courses/"+otherCourse, student, nil, 403)
+	call("DELETE", "/courses/"+otherCourse, admin, nil, 200)
+	call("GET", "/courses/"+otherCourse, teacher, nil, 404)
 	call("POST", base+"/archive", admin, nil, 200)
-	content(other, 403)
+	content("", 403)
 }

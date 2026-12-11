@@ -81,7 +81,7 @@ func (s *Server) assetContent(w http.ResponseWriter, r *http.Request, u user) {
 	var key, kind, name string
 	err := s.DB.QueryRowContext(r.Context(), `SELECT a.storage_key,a.content_type,a.original_filename FROM courseware_assets a
       JOIN courses c ON c.id=a.course_id LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$2
-      WHERE a.id=$1 AND ($3='admin' OR m.role IN ('teacher','ta') OR
+      WHERE c.deleted_at IS NULL AND a.id=$1 AND ($3='admin' OR m.role IN ('teacher','ta') OR
         (c.status='published' AND EXISTS(SELECT 1 FROM lessons l WHERE l.primary_asset_id=a.id AND l.is_published
          AND (m.role='student' OR (l.is_free_preview AND c.visibility='public')))))`, id(r), u.ID, u.GlobalRole).Scan(&key, &kind, &name)
 	if errors.Is(err, sql.ErrNoRows) {

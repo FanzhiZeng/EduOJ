@@ -30,14 +30,14 @@ func (s *Server) courses(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY v.id),'[]') FROM (
       SELECT c.id,c.title,c.slug,c.description,c.status,c.visibility,(c.join_code IS NOT NULL) invite_required,COALESCE(m.role,'guest') AS role
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
-      WHERE (c.status='published' AND (c.visibility='public' OR m.user_id IS NOT NULL)) OR m.role IN ('teacher','ta') OR $2='admin'
+      WHERE c.deleted_at IS NULL AND ((c.status='published' AND (c.visibility='public' OR m.user_id IS NOT NULL)) OR m.role IN ('teacher','ta') OR $2='admin')
     ) v`, u.ID, u.GlobalRole)
 }
 func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `WITH visible AS (
       SELECT c.*,COALESCE(m.role,'guest') role,($3='admin' OR m.role IN ('teacher','ta')) staff
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
-      WHERE c.id=$2 AND ((c.status='published' AND (c.visibility='public' OR m.user_id IS NOT NULL)) OR m.role IN ('teacher','ta') OR $3='admin')
+      WHERE c.deleted_at IS NULL AND c.id=$2 AND ((c.status='published' AND (c.visibility='public' OR m.user_id IS NOT NULL)) OR m.role IN ('teacher','ta') OR $3='admin')
     ) SELECT jsonb_build_object('id',c.id,'title',c.title,'status',c.status,'role',c.role,'visibility',c.visibility,'description',c.description,
       'join_code',CASE WHEN c.role='teacher' OR $3='admin' THEN c.join_code END,'invite_required',c.join_code IS NOT NULL,
       'chapters',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',ch.id,'title',ch.title,'sort_order',ch.sort_order) ORDER BY ch.sort_order,ch.id)
@@ -111,7 +111,7 @@ func (s *Server) submission(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `SELECT jsonb_build_object('id',s.id,'exercise_id',s.exercise_id,'run_id',r.id,
       'status',r.status,'score',r.score,'judge_node',r.claimed_by,'cases',COALESCE(r.case_results_json,'[]'))
       FROM exercise_submissions s JOIN submission_judge_runs r ON r.id=s.current_run_id
-      WHERE s.id=$2 AND (s.user_id=$1 OR $3='admin' OR EXISTS
+      WHERE s.id=$2 AND EXISTS(SELECT 1 FROM courses c WHERE c.id=s.course_id AND c.deleted_at IS NULL) AND (s.user_id=$1 OR $3='admin' OR EXISTS
         (SELECT 1 FROM course_members m WHERE m.course_id=s.course_id AND m.user_id=$1 AND m.role IN ('ta','teacher')))`,
 		u.ID, id(r), u.GlobalRole)
 }
@@ -121,7 +121,7 @@ func (s *Server) gradebook(w http.ResponseWriter, r *http.Request, u user) {
         JOIN users u ON u.id=g.user_id JOIN exercises e ON e.id=g.exercise_id
         WHERE g.course_id=c.id AND ($3='admin' OR m.role IN ('teacher','ta') OR g.user_id=$1)) v),'[]')
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
-      WHERE c.id=$2 AND (m.role IS NOT NULL OR $3='admin')`, u.ID, id(r), u.GlobalRole)
+      WHERE c.deleted_at IS NULL AND c.id=$2 AND (m.role IS NOT NULL OR $3='admin')`, u.ID, id(r), u.GlobalRole)
 }
 
 func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
