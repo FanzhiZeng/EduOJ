@@ -1,0 +1,138 @@
+package classroomapi
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+)
+
+type Server struct {
+	DB         *sql.DB
+	Cache      *redis.Client
+	SigningKey []byte
+}
+
+type user struct {
+	ID          int64  `json:"id"`
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name"`
+	GlobalRole  string `json:"global_role"`
+}
+type userHandler func(http.ResponseWriter, *http.Request, user)
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/auth/register", s.register)
+	mux.HandleFunc("POST /api/v1/auth/login", s.login)
+	mux.HandleFunc("POST /api/v1/auth/refresh", s.refresh)
+	mux.HandleFunc("POST /api/v1/auth/logout", s.logout)
+	mux.HandleFunc("GET /api/v1/me", s.withUser(func(w http.ResponseWriter, r *http.Request, u user) { reply(w, 200, u) }))
+	mux.HandleFunc("GET /api/v1/courses", s.withUser(s.courses))
+	mux.HandleFunc("GET /api/v1/courses/{id}", s.withUser(s.course))
+	mux.HandleFunc("POST /api/v1/courses/{id}/join", s.withUser(s.join))
+	mux.HandleFunc("POST /api/v1/courses/{id}/publish", s.withUser(s.publish))
+	mux.HandleFunc("GET /api/v1/courses/{id}/gradebook", s.withUser(s.gradebook))
+	mux.HandleFunc("POST /api/v1/exercises/{id}/submissions", s.withUser(s.submit))
+	mux.HandleFunc("GET /api/v1/submissions/{id}", s.withUser(s.submission))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if !httpsRequest(r) {
+			fail(w, 426, "请通过 HTTPS 访问教学服务")
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" && r.Method != "GET" {
+			v, err := url.Parse(origin)
+			if err != nil || v.Scheme != "https" || !strings.EqualFold(v.Host, r.Host) {
+				fail(w, 403, "请求来源不匹配")
+				return
+			}
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		mux.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+func proxyLocal(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	ip, e := netip.ParseAddr(host)
+	return err == nil && e == nil && ip.IsLoopback()
+}
+func httpsRequest(r *http.Request) bool {
+	return r.TLS != nil || (proxyLocal(r) && r.Header.Get("X-Forwarded-Proto") == "https")
+}
+func clientIP(r *http.Request) string {
+	if proxyLocal(r) {
+		if ip, err := netip.ParseAddr(r.Header.Get("X-Real-IP")); err == nil {
+			return ip.String()
+		}
+	}
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return host
+}
+func send(w http.ResponseWriter, status, code int, msg string, data any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"code": code, "message": msg, "data": data})
+}
+func reply(w http.ResponseWriter, status int, data any)  { send(w, status, 0, "ok", data) }
+func fail(w http.ResponseWriter, status int, msg string) { send(w, status, 1, msg, nil) }
+func read(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		fail(w, 400, "请求内容无效")
+		return false
+	}
+	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
+		fail(w, 400, "请求内容无效")
+		return false
+	}
+	return true
+}
+func id(r *http.Request) int64 { n, _ := strconv.ParseInt(r.PathValue("id"), 10, 64); return n }
+func randomKey() (string, error) {
+	var b [32]byte
+	_, err := rand.Read(b[:])
+	return hex.EncodeToString(b[:]), err
+}
+
+var rate = redis.NewScript(`
+local t=redis.call('TIME')
+local now=t[1]*1000+math.floor(t[2]/1000)
+redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',now-ARGV[1])
+if redis.call('ZCARD',KEYS[1])>=tonumber(ARGV[2]) then return 0 end
+redis.call('ZADD',KEYS[1],now,ARGV[3])
+redis.call('PEXPIRE',KEYS[1],ARGV[1])
+return 1`)
+
+func (s *Server) allow(w http.ResponseWriter, r *http.Request, key string, window time.Duration, limit int) bool {
+	nonce, err := randomKey()
+	if err != nil {
+		fail(w, 503, "服务暂不可用")
+		return false
+	}
+	n, err := rate.Run(r.Context(), s.Cache, []string{"eduoj:rate:" + key}, window.Milliseconds(), limit, nonce).Int()
+	if err != nil {
+		fail(w, 503, "限流服务暂不可用")
+		return false
+	}
+	if n == 0 {
+		fail(w, 429, "请求过于频繁，请稍后再试")
+		return false
+	}
+	return true
+}

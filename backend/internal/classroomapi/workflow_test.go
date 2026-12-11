@@ -1,0 +1,166 @@
+package classroomapi_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"database/sql"
+	"encoding/json"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"eduoj.local/backend/internal/classroomapi"
+	"eduoj.local/backend/internal/judge"
+	"eduoj.local/backend/internal/teaching"
+	"eduoj.local/backend/internal/teaching/demo"
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/redis/go-redis/v9"
+)
+
+func TestTeachingHTTPWorkflow(t *testing.T) {
+	dir := os.Getenv("EDUOJ_TEST_SOCKET_DIR")
+	if dir == "" {
+		t.Skip("run infra/ansible/test-m2a.sh")
+	}
+	db, err := sql.Open("pgx", "postgresql:///eduoj_m2a_http?host="+dir+"&user=eduoj_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	cache := redis.NewClient(&redis.Options{Network: "unix", Addr: dir + "/redis.sock", DB: 1})
+	defer cache.Close()
+	ctx := context.Background()
+	if err = teaching.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	node := func() http.Handler {
+		return (&classroomapi.Server{DB: db, Cache: cache, SigningKey: bytes.Repeat([]byte("t"), 32)}).Handler()
+	}
+	a, b := node(), node()
+	call := func(h http.Handler, method, path, token string, body any, want int, cookie *http.Cookie) (json.RawMessage, []*http.Cookie) {
+		t.Helper()
+		buf, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(method, "https://192.168.3.210/api/v1"+path, bytes.NewReader(buf))
+		req.TLS = &tls.ConnectionState{}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s %s returned %d, want %d: %s", method, path, w.Code, want, w.Body.String())
+		}
+		var data struct{ Data json.RawMessage }
+		if err = json.Unmarshal(w.Body.Bytes(), &data); err != nil {
+			t.Fatal(err)
+		}
+		return data.Data, w.Result().Cookies()
+	}
+	const password = "integration-fixture-only"
+	signup := func(name string) (string, *http.Cookie) {
+		t.Helper()
+		call(a, "POST", "/auth/register", "", map[string]string{"username": name, "email": name + "@example.invalid", "password": password}, 201, nil)
+		result, cookies := call(b, "POST", "/auth/login", "", map[string]string{"login": name, "password": password}, 200, nil)
+		var data struct {
+			Token string `json:"access_token"`
+		}
+		if err = json.Unmarshal(result, &data); err != nil {
+			t.Fatal(err)
+		}
+		if data.Token == "" || len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly {
+			t.Fatal("missing protected session")
+		}
+		return data.Token, cookies[0]
+	}
+	teacher, _ := signup("teacher")
+	student, session := signup("student")
+	other, _ := signup("other")
+	if err = demo.Install(ctx, db, "teacher"); err != nil {
+		t.Fatal(err)
+	}
+	var course, exercise string
+	if err = db.QueryRowContext(ctx, "SELECT c.id,e.id FROM courses c JOIN exercises e ON e.course_id=c.id WHERE c.slug='python-intro'").Scan(&course, &exercise); err != nil {
+		t.Fatal(err)
+	}
+	cp := "/courses/" + course
+	call(a, "POST", cp+"/publish", student, nil, 403, nil)
+	call(b, "POST", cp+"/publish", teacher, nil, 200, nil)
+	call(a, "POST", cp+"/join", student, nil, 200, nil)
+	call(b, "POST", cp+"/join", other, nil, 200, nil)
+	data, _ := call(b, "GET", cp, student, nil, 200, nil)
+	if !bytes.Contains(data, []byte("两数之和")) || bytes.Contains(data, []byte(".out")) {
+		t.Fatal("unexpected assignment material")
+	}
+	data, _ = call(a, "POST", "/exercises/"+exercise+"/submissions", student, map[string]string{"language": "python3", "source_code": "print(int(input()) + int(input()))"}, 201, nil)
+	var submission struct {
+		ID  json.Number `json:"submission_id"`
+		Run int64       `json:"run_id"`
+	}
+	if err = json.Unmarshal(data, &submission); err != nil {
+		t.Fatal(err)
+	}
+	path := "/submissions/" + submission.ID.String()
+	call(b, "GET", path, other, nil, 404, nil)
+	call(a, "GET", path, teacher, nil, 200, nil)
+	call(b, "GET", path, student, nil, 200, nil)
+
+	if filename := os.Getenv("EDUOJ_TEST_JUDGE_TOKEN_FILE"); filename != "" {
+		key, err := os.ReadFile(filename)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root, err := fs.Sub(demo.Content, "testcases")
+		if err != nil {
+			t.Fatal(err)
+		}
+		transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", dir+"/judge.sock")
+		}}
+		defer transport.CloseIdleConnections()
+		worker := judge.Worker{DB: db, Cache: cache, Cases: root, Node: "sandbox-test", Sandbox: judge.Sandbox{Client: &http.Client{Transport: transport}, Token: strings.TrimSpace(string(key))}}
+		sent, err := teaching.DispatchOne(ctx, db, cache)
+		if !sent || err != nil {
+			t.Fatal("dispatch failed", err)
+		}
+		run, ok, err := teaching.NextRun(ctx, cache)
+		if !ok || err != nil || run != submission.Run {
+			t.Fatal("bad queued run", err)
+		}
+		if err = worker.Grade(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+		data, _ = call(b, "GET", path, student, nil, 200, nil)
+		var result struct {
+			Status string
+			Score  float64
+			Cases  []teaching.CaseResult
+		}
+		if err = json.Unmarshal(data, &result); err != nil || result.Status != "AC" || result.Score != 100 || len(result.Cases) != 4 {
+			t.Fatalf("unexpected sandbox grade: %s", data)
+		}
+		grades, _ := call(a, "GET", cp+"/gradebook", teacher, nil, 200, nil)
+		var entries []struct{ Score float64 }
+		if err = json.Unmarshal(grades, &entries); err != nil || len(entries) != 1 || entries[0].Score != 100 {
+			t.Fatal("teacher gradebook", string(grades))
+		}
+		grades, _ = call(b, "GET", cp+"/gradebook", other, nil, 200, nil)
+		if string(grades) != "[]" {
+			t.Fatal("other student could read gradebook")
+		}
+	}
+	call(b, "POST", "/auth/refresh", "", nil, 200, session)
+	call(a, "POST", "/auth/logout", "", nil, 200, session)
+	call(b, "GET", "/me", student, nil, 401, nil)
+	call(b, "POST", "/auth/refresh", "", nil, 401, session)
+}

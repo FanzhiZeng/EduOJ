@@ -1,0 +1,195 @@
+package classroomapi
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"net/mail"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/redis/go-redis/v9"
+	"golang.org/x/crypto/bcrypt"
+)
+
+const cookieName = "__Host-eduoj_refresh"
+const sessionTTL = 7 * 24 * time.Hour
+const issuer = "eduoj"
+
+var usernameRE = regexp.MustCompile("^[a-z0-9_][a-z0-9_-]{2,31}$")
+
+// Valid cost-12 verifier used to keep the unknown-user path comparable.
+var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("unusable-login-verifier"), 12)
+
+func (s *Server) register(w http.ResponseWriter, r *http.Request) {
+	if !s.allow(w, r, "register:"+clientIP(r), time.Minute, 6) {
+		return
+	}
+	var b struct {
+		Username, Email, Password string
+		DisplayName               string `json:"display_name"`
+	}
+	if !read(w, r, &b) {
+		return
+	}
+	b.Username = strings.ToLower(strings.TrimSpace(b.Username))
+	b.Email = strings.ToLower(strings.TrimSpace(b.Email))
+	b.DisplayName = strings.TrimSpace(b.DisplayName)
+	addr, err := mail.ParseAddress(b.Email)
+	if err != nil || addr.Address != b.Email || len(b.Email) > 254 || !usernameRE.MatchString(b.Username) ||
+		len(b.Password) < 8 || len(b.Password) > 72 || utf8.RuneCountInString(b.DisplayName) > 80 {
+		fail(w, 400, "请输入有效邮箱、3–32 位用户名及 8–72 字节密码")
+		return
+	}
+	if b.DisplayName == "" {
+		b.DisplayName = b.Username
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(b.Password), 12)
+	if err != nil {
+		fail(w, 400, "密码无效")
+		return
+	}
+	var u user
+	err = s.DB.QueryRowContext(r.Context(), `INSERT INTO users(username,email,password_hash,display_name)
+      VALUES ($1,$2,$3,$4) RETURNING id,username,display_name,global_role`, b.Username, b.Email, string(hash), b.DisplayName).
+		Scan(&u.ID, &u.Username, &u.DisplayName, &u.GlobalRole)
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" {
+		fail(w, 409, "账号或邮箱已被使用")
+		return
+	}
+	if err != nil {
+		fail(w, 503, "注册暂不可用")
+		return
+	}
+	reply(w, 201, u)
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	if !s.allow(w, r, "login:"+clientIP(r), time.Minute, 12) {
+		return
+	}
+	var b struct{ Login, Password string }
+	if !read(w, r, &b) {
+		return
+	}
+	var id int64
+	var hash string
+	var active bool
+	err := s.DB.QueryRowContext(r.Context(), "SELECT id,password_hash,is_active FROM users WHERE username=$1 OR email=$1",
+		strings.ToLower(strings.TrimSpace(b.Login))).Scan(&id, &hash, &active)
+	if errors.Is(err, sql.ErrNoRows) {
+		hash = string(dummyHash)
+	} else if err != nil {
+		fail(w, 503, "登录暂不可用")
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(b.Password)) != nil || !active {
+		fail(w, 401, "账号或密码错误")
+		return
+	}
+	token, err := randomKey()
+	if err != nil {
+		fail(w, 503, "会话暂不可用")
+		return
+	}
+	sid := sessionID(token)
+	if err = s.Cache.Set(r.Context(), "eduoj:session:"+sid, id, sessionTTL).Err(); err != nil {
+		fail(w, 503, "会话暂不可用")
+		return
+	}
+	http.SetCookie(w, sessionCookie(token, int(sessionTTL.Seconds())))
+	s.access(w, id, sid)
+}
+func sessionID(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+func sessionCookie(token string, age int) *http.Cookie {
+	return &http.Cookie{Name: cookieName, Value: token, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: age}
+}
+func (s *Server) access(w http.ResponseWriter, id int64, sid string) {
+	now := time.Now()
+	claims := jwt.RegisteredClaims{Issuer: issuer, Subject: strconv.FormatInt(id, 10), ID: sid, IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(30 * time.Minute))}
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.SigningKey)
+	if err != nil {
+		fail(w, 503, "会话暂不可用")
+		return
+	}
+	reply(w, 200, map[string]any{"access_token": token, "expires_in": 1800})
+}
+func (s *Server) session(ctx context.Context, sid string) (user, error) {
+	var u user
+	uid, err := s.Cache.Get(ctx, "eduoj:session:"+sid).Int64()
+	if err != nil {
+		return u, err
+	}
+	err = s.DB.QueryRowContext(ctx, "SELECT id,username,display_name,global_role FROM users WHERE id=$1 AND is_active", uid).
+		Scan(&u.ID, &u.Username, &u.DisplayName, &u.GlobalRole)
+	return u, err
+}
+func sessionError(w http.ResponseWriter, err error) {
+	if errors.Is(err, redis.Nil) || errors.Is(err, sql.ErrNoRows) {
+		fail(w, 401, "请重新登录")
+		return
+	}
+	fail(w, 503, "会话暂不可用")
+}
+func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie(cookieName)
+	if err != nil || len(cookie.Value) != 64 {
+		fail(w, 401, "请重新登录")
+		return
+	}
+	sid := sessionID(cookie.Value)
+	u, err := s.session(r.Context(), sid)
+	if err != nil {
+		sessionError(w, err)
+		return
+	}
+	s.access(w, u.ID, sid)
+}
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(cookieName); err == nil {
+		if err = s.Cache.Del(r.Context(), "eduoj:session:"+sessionID(c.Value)).Err(); err != nil {
+			fail(w, 503, "注销暂不可用")
+			return
+		}
+	}
+	http.SetCookie(w, sessionCookie("", -1))
+	reply(w, 200, nil)
+}
+func (s *Server) withUser(next userHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || len(token) > 4096 {
+			fail(w, 401, "请登录")
+			return
+		}
+		c := new(jwt.RegisteredClaims)
+		_, err := jwt.ParseWithClaims(token, c, func(*jwt.Token) (any, error) { return s.SigningKey, nil },
+			jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer(issuer), jwt.WithExpirationRequired())
+		if err != nil || len(c.ID) != 64 {
+			fail(w, 401, "登录已过期")
+			return
+		}
+		u, err := s.session(r.Context(), c.ID)
+		if err != nil {
+			sessionError(w, err)
+			return
+		}
+		if c.Subject != strconv.FormatInt(u.ID, 10) {
+			fail(w, 401, "会话无效")
+			return
+		}
+		next(w, r, u)
+	}
+}

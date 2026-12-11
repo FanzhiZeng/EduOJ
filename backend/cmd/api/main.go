@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"eduoj.local/backend/internal/classroomapi"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"log"
@@ -47,8 +49,18 @@ func main() {
 		log.Fatal(err)
 	}
 	defer health.Close()
+	mux := http.NewServeMux()
+	mux.Handle("/api/v1/healthz", newHandler(node, health.Check))
+	if key := os.Getenv("EDUOJ_JWT_KEY"); key != "" {
+		secret, err := hex.DecodeString(key)
+		if err != nil || len(secret) != 32 || health == nil {
+			log.Fatal("invalid classroom service configuration")
+		}
+		classroom := classroomapi.Server{DB: health.Database(), Cache: health.Cache(), SigningKey: secret}
+		mux.Handle("/api/v1/", classroom.Handler())
+	}
 	server := &http.Server{
-		Addr: *listen, Handler: newHandler(node, health.Check),
+		Addr: *listen, Handler: mux,
 		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	log.Printf("EduOJ API listening on %s", *listen)
