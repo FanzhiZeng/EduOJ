@@ -67,6 +67,7 @@ func (s *Server) saveChoice(w http.ResponseWriter, r *http.Request, u user) {
 	if !read(w, r, &b) {
 		return
 	}
+	b.Title = strings.TrimSpace(b.Title)
 	if !validTitle(b.Title) || strings.TrimSpace(b.Prompt) == "" || !validChoiceText(b.Prompt, 32000) || b.Max < 1 || b.Max > 100000 || !b.valid(b.Kind) {
 		fail(w, 400, "请检查题干、选项、正确答案和满分值")
 		return
@@ -157,10 +158,22 @@ func (s *Server) answerChoice(w http.ResponseWriter, r *http.Request, u user, se
 	var course int64
 	var max, version int
 	var raw []byte
-	err = tx.QueryRowContext(ctx, `SELECT c.id,e.type,e.title,e.prompt_md,e.max_score,e.grading_rule_version,e.choice_config
+	// Writers lock the course before changing a question, lesson or roster.
+	// Use the same order and read the current authorization after obtaining the lock.
+	err = tx.QueryRowContext(ctx, `SELECT c.id FROM courses c JOIN exercises e ON e.course_id=c.id
+ WHERE e.id=$1 AND e.type<>'programming' FOR SHARE OF c`, id(r)).Scan(&course)
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(w, 403, "请先选课并确认题目已发布")
+		return
+	}
+	if err != nil {
+		managementError(w, err)
+		return
+	}
+	err = tx.QueryRowContext(ctx, `SELECT e.type,e.title,e.prompt_md,e.max_score,e.grading_rule_version,e.choice_config
  FROM exercises e JOIN courses c ON c.id=e.course_id JOIN lessons l ON l.id=e.lesson_id
  WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND c.status='published' AND e.is_published AND l.is_published
- AND ($3='admin' OR EXISTS(SELECT 1 FROM course_members m WHERE m.course_id=c.id AND m.user_id=$2)) FOR SHARE OF e,c,l`, id(r), u.ID, u.GlobalRole).Scan(&course, &kind, &title, &prompt, &max, &version, &raw)
+ AND ($3='admin' OR EXISTS(SELECT 1 FROM course_members m WHERE m.course_id=c.id AND m.user_id=$2))`, id(r), u.ID, u.GlobalRole).Scan(&kind, &title, &prompt, &max, &version, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, 403, "请先选课并确认题目已发布")
 		return

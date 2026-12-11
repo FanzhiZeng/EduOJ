@@ -94,6 +94,9 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) {
 			fail(w, 400, "选择题只接受选项")
 			return
 		}
+		if !s.allow(w, r, "choice:"+strconv.FormatInt(u.ID, 10), time.Minute, 30) {
+			return
+		}
 		s.answerChoice(w, r, u, *b.Answer, b.Revision)
 		return
 	}
