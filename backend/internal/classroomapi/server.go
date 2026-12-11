@@ -27,6 +27,7 @@ type Server struct {
 	Cache         *redis.Client
 	SigningKey    []byte
 	Files         storage.Courseware
+	CaseDirectory string
 	FileServeMode string
 }
 
@@ -68,6 +69,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/courses/{id}/join", s.withUser(s.join))
 	mux.HandleFunc("POST /api/v1/courses/{id}/publish", s.withUser(s.publish))
 	mux.HandleFunc("GET /api/v1/courses/{id}/gradebook", s.withUser(s.gradebook))
+	mux.HandleFunc("GET /api/v1/exercises/{id}/testcases", s.optionalUser(s.listCases))
+	mux.HandleFunc("POST /api/v1/exercises/{id}/testcases", s.withUser(s.importCases))
+	mux.HandleFunc("PATCH /api/v1/testcases/{id}", s.withUser(s.editCase))
+	mux.HandleFunc("GET /api/v1/testcases/{id}/preview", s.optionalUser(s.caseContent))
+	mux.HandleFunc("GET /api/v1/testcases/{id}/download", s.optionalUser(s.caseContent))
 	mux.HandleFunc("POST /api/v1/exercises/{id}/submissions", s.withUser(s.submit))
 	mux.HandleFunc("GET /api/v1/submissions/{id}", s.withUser(s.submission))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +90,7 @@ func (s *Server) Handler() http.Handler {
 			}
 		}
 		budget := 5 * time.Second
-		if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/assets") {
+		if r.Method == "POST" && (strings.HasSuffix(r.URL.Path, "/assets") || strings.HasSuffix(r.URL.Path, "/testcases")) {
 			budget = 2 * time.Minute
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), budget)

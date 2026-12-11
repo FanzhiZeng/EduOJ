@@ -66,7 +66,7 @@ func copyCase(src fs.FS, dir, name string) error {
 	if err != nil {
 		return err
 	}
-	const limit = 32 << 20
+	const limit = maxCaseFile
 	if !info.Mode().IsRegular() || info.Size() > limit {
 		return errors.New("invalid testcase size or type")
 	}

@@ -103,6 +103,7 @@ func (s *Server) assetContent(w http.ResponseWriter, r *http.Request, u user) {
 	w.Header().Set("Content-Type", storage.AssetMIME(kind))
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	if s.FileServeMode == "x-accel" {
+		w.Header().Del("Cache-Control") // Nginx supplies private, no-store on the internal location.
 		w.Header().Set("X-Accel-Redirect", "/internal_uploads/courseware/"+url.PathEscape(key))
 		w.WriteHeader(200)
 		return

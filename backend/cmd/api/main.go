@@ -60,6 +60,7 @@ func main() {
 		classroom := classroomapi.Server{DB: health.Database(), Cache: health.Cache(), SigningKey: secret}
 		root := os.Getenv("EDUOJ_STORAGE_DIR")
 		if root != "" {
+			classroom.CaseDirectory = filepath.Join(root, "testcases")
 			classroom.Files = storage.Courseware{Directory: filepath.Join(root, "uploads", "courseware")}
 		}
 		classroom.FileServeMode = os.Getenv("EDUOJ_FILE_SERVE_MODE")

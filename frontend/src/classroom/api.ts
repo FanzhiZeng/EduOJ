@@ -9,7 +9,7 @@ export type Detail = Course & {
 };
 export type Grade = { user_id: number; student: string; exercise_id: number; title: string; score: number };
 export type Verdict = { id: number; status: string; score: number | null; judge_node: string | null;
-  cases: {case_no: number; status: string; time_ms: number; memory_kb: number}[] };
+  cases: {case_no: number; status: string; time_ms: number; memory_kb: number; note?:string}[] };
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }

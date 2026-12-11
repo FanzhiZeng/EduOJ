@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -40,8 +41,19 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 	if err = teaching.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
+	caseDir := t.TempDir()
+	demoFiles, err := fs.Sub(demo.Content, "testcases")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.CopyFS(caseDir, demoFiles); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(filepath.Join(caseDir, "imports"), 0750); err != nil {
+		t.Fatal(err)
+	}
 	node := func() http.Handler {
-		return (&classroomapi.Server{DB: db, Cache: cache, SigningKey: bytes.Repeat([]byte("t"), 32)}).Handler()
+		return (&classroomapi.Server{DB: db, Cache: cache, CaseDirectory: caseDir, SigningKey: bytes.Repeat([]byte("t"), 32)}).Handler()
 	}
 	a, b := node(), node()
 	call := func(h http.Handler, method, path, token string, body any, want int, cookie *http.Cookie) (json.RawMessage, []*http.Cookie) {
@@ -228,6 +240,7 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 			t.Fatal("other student could read gradebook")
 		}
 	}
+	verifyTestcaseAccess(t, a, b, teacher, student, cp, exercise, path, os.Getenv("EDUOJ_TEST_JUDGE_TOKEN_FILE") != "")
 	call(b, "POST", "/auth/refresh", "", nil, 200, session)
 	call(a, "POST", "/auth/logout", "", nil, 200, session)
 	call(b, "GET", "/me", student, nil, 401, nil)

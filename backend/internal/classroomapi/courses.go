@@ -109,7 +109,9 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) {
 }
 func (s *Server) submission(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `SELECT jsonb_build_object('id',s.id,'exercise_id',s.exercise_id,'run_id',r.id,
-      'status',r.status,'score',r.score,'judge_node',r.claimed_by,'cases',COALESCE(r.case_results_json,'[]'))
+      'status',r.status,'score',r.score,'judge_node',r.claimed_by,'cases',COALESCE((SELECT jsonb_agg(item || jsonb_strip_nulls(jsonb_build_object('note',NULLIF(t.note,''))) ORDER BY ord)
+          FROM jsonb_array_elements(r.case_results_json) WITH ORDINALITY AS results(item,ord)
+          LEFT JOIN oj_testcases t ON t.exercise_id=s.exercise_id AND t.testcase_version=r.testcase_version AND t.case_no=(item->>'case_no')::int),'[]'))
       FROM exercise_submissions s JOIN submission_judge_runs r ON r.id=s.current_run_id
       WHERE s.id=$2 AND EXISTS(SELECT 1 FROM courses c WHERE c.id=s.course_id AND c.deleted_at IS NULL) AND (s.user_id=$1 OR $3='admin' OR EXISTS
         (SELECT 1 FROM course_members m WHERE m.course_id=s.course_id AND m.user_id=$1 AND m.role IN ('ta','teacher')))`,

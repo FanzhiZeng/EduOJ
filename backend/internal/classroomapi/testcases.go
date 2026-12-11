@@ -1,0 +1,317 @@
+package classroomapi
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+
+	"eduoj.local/backend/internal/storage"
+)
+
+// The same visibility rule guards listing, preview and both download modes.
+const caseAccess = ` FROM oj_testcases t
+ JOIN oj_problems p ON p.exercise_id=t.exercise_id AND p.testcase_version=t.testcase_version
+ JOIN exercises e ON e.id=p.exercise_id JOIN lessons l ON l.id=e.lesson_id
+ JOIN courses c ON c.id=e.course_id
+ LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
+ WHERE c.deleted_at IS NULL AND ($2='admin' OR m.role IN ('teacher','ta')
+ OR (m.role='student' AND c.status='published' AND l.is_published AND e.is_published AND t.is_public)) `
+
+type caseMetadata struct {
+	ID          int64  `json:"id"`
+	Number      int    `json:"case_no"`
+	Public      bool   `json:"is_public"`
+	Note        string `json:"note,omitempty"`
+	InputBytes  int64  `json:"input_bytes"`
+	OutputBytes int64  `json:"output_bytes"`
+}
+
+func caseError(w http.ResponseWriter, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(w, 403, "当前账号无法访问该测试点")
+		return
+	}
+	managementError(w, err)
+}
+func (s *Server) listCases(w http.ResponseWriter, r *http.Request, u user) {
+	if u.ID == 0 {
+		fail(w, 403, "请先选课")
+		return
+	}
+	rows, err := s.DB.QueryContext(r.Context(), `SELECT t.id,t.case_no,t.is_public,
+ CASE WHEN $2='admin' OR m.role IN ('teacher','ta') THEN t.note ELSE '' END,
+ t.input_rel_path,t.output_rel_path,t.input_bytes,t.output_bytes`+caseAccess+" AND e.id=$3 ORDER BY t.case_no", u.ID, u.GlobalRole, id(r))
+	if err != nil {
+		caseError(w, err)
+		return
+	}
+	defer rows.Close()
+	cases := []caseMetadata{}
+	for rows.Next() {
+		var v caseMetadata
+		var in, out string
+		var inputSize, outputSize sql.NullInt64
+		if err = rows.Scan(&v.ID, &v.Number, &v.Public, &v.Note, &in, &out, &inputSize, &outputSize); err != nil {
+			caseError(w, err)
+			return
+		}
+		if v.InputBytes, err = s.caseSize(in, inputSize); err != nil {
+			caseError(w, err)
+			return
+		}
+		if v.OutputBytes, err = s.caseSize(out, outputSize); err != nil {
+			caseError(w, err)
+			return
+		}
+		cases = append(cases, v)
+	}
+	if err = rows.Err(); err != nil {
+		caseError(w, err)
+		return
+	}
+	reply(w, 200, cases)
+}
+
+func (s *Server) caseFile(name string) (*os.File, error) {
+	if s.CaseDirectory == "" || !fs.ValidPath(name) || name == "." {
+		return nil, fs.ErrInvalid
+	}
+	rel, err := filepath.Localize(name)
+	if err != nil {
+		return nil, err
+	}
+	return os.OpenInRoot(s.CaseDirectory, rel)
+}
+func (s *Server) caseSize(name string, size sql.NullInt64) (int64, error) {
+	if size.Valid {
+		return size.Int64, nil
+	} // Legacy demo metadata predates stored sizes.
+	f, err := s.caseFile(name)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	return stat.Size(), nil
+}
+
+type previewPart struct {
+	Text      string `json:"text"`
+	Truncated bool   `json:"truncated"`
+	Bytes     int64  `json:"bytes"`
+}
+
+func (s *Server) previewPart(name string) (previewPart, error) {
+	var v previewPart
+	f, err := s.caseFile(name)
+	if err != nil {
+		return v, err
+	}
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil {
+		return v, err
+	}
+	v.Bytes = stat.Size()
+	const limit = 4000
+	b, err := io.ReadAll(io.LimitReader(f, limit*utf8.UTFMax))
+	if err != nil {
+		return v, err
+	}
+	end := 0
+	for n := 0; n < limit && end < len(b); n++ {
+		r, size := utf8.DecodeRune(b[end:])
+		if r == utf8.RuneError && size == 1 {
+			return v, fs.ErrInvalid
+		}
+		end += size
+	}
+	v.Text = string(b[:end])
+	v.Truncated = int64(end) < v.Bytes
+	return v, nil
+}
+func (s *Server) caseContent(w http.ResponseWriter, r *http.Request, u user) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	var n int
+	var in, out string
+	err := s.DB.QueryRowContext(r.Context(), "SELECT t.case_no,t.input_rel_path,t.output_rel_path"+caseAccess+" AND t.id=$3", u.ID, u.GlobalRole, id(r)).Scan(&n, &in, &out)
+	if err != nil {
+		caseError(w, err)
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, "/preview") {
+		input, err := s.previewPart(in)
+		if err != nil {
+			caseError(w, err)
+			return
+		}
+		output, err := s.previewPart(out)
+		if err != nil {
+			caseError(w, err)
+			return
+		}
+		reply(w, 200, map[string]previewPart{"input": input, "output": output})
+		return
+	}
+	part := r.URL.Query().Get("part")
+	name := in
+	switch part {
+	case "out":
+		name = out
+	case "in":
+	default:
+		fail(w, 400, "请选择输入或输出文件")
+		return
+	}
+	// Only canonical paths created by the demo seeder or the importer enter the internal redirect.
+	if !fs.ValidPath(name) || strings.ContainsAny(name, "\\%?#\r\n") || name == "." {
+		caseError(w, fs.ErrInvalid)
+		return
+	}
+	filename := fmt.Sprintf("case_%d.%s", n, part)
+	if s.FileServeMode == "x-accel" {
+		w.Header().Del("Cache-Control") // supplied by the internal Nginx location
+		w.Header().Set("Content-Disposition", "attachment; filename="+filename)
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("X-Accel-Redirect", "/internal_testcases/"+name)
+		w.WriteHeader(200)
+		return
+	}
+	f, err := s.caseFile(name)
+	if err != nil {
+		caseError(w, err)
+		return
+	}
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil {
+		caseError(w, err)
+		return
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", "attachment; filename="+filename)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	http.ServeContent(w, r, filename, stat.ModTime(), f)
+}
+func (s *Server) editCase(w http.ResponseWriter, r *http.Request, u user) {
+	var b struct {
+		Public *bool   `json:"is_public"`
+		Note   *string `json:"note"`
+	}
+	if !read(w, r, &b) {
+		return
+	}
+	if b.Public == nil && b.Note == nil || b.Note != nil && (strings.ContainsRune(*b.Note, 0) || utf8.RuneCountInString(*b.Note) > 2000) {
+		fail(w, 400, "请提供有效的公开状态或备注（最多 2000 字）")
+		return
+	}
+	ctx := r.Context()
+	var course int64
+	err := s.DB.QueryRowContext(ctx, `SELECT e.course_id FROM oj_testcases t JOIN exercises e ON e.id=t.exercise_id WHERE t.id=$1`, id(r)).Scan(&course)
+	if err != nil {
+		caseError(w, err)
+		return
+	}
+	tx, err := staffTransaction(ctx, s.DB, u, course, true)
+	if err != nil {
+		caseError(w, err)
+		return
+	}
+	defer tx.Rollback()
+	var previous bool
+	err = tx.QueryRowContext(ctx, `SELECT t.is_public FROM oj_testcases t JOIN oj_problems p ON p.exercise_id=t.exercise_id AND p.testcase_version=t.testcase_version WHERE t.id=$1 FOR UPDATE OF t`, id(r)).Scan(&previous)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, `UPDATE oj_testcases SET is_public=COALESCE($2,is_public),note=COALESCE($3,note) WHERE id=$1`, id(r), b.Public, b.Note)
+	}
+	if err == nil && b.Public != nil && previous != *b.Public {
+		_, err = tx.ExecContext(ctx, "INSERT INTO testcase_visibility_changes(testcase_id,actor_id,is_public) VALUES($1,$2,$3)", id(r), u.ID, *b.Public)
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		caseError(w, err)
+		return
+	}
+	reply(w, 200, nil)
+}
+
+func (s *Server) importCases(w http.ResponseWriter, r *http.Request, u user) {
+	ctx := r.Context()
+	exercise := id(r)
+	var course int64
+	var version int
+	err := s.DB.QueryRowContext(ctx, `SELECT e.course_id,p.testcase_version FROM exercises e JOIN oj_problems p ON p.exercise_id=e.id WHERE e.id=$1`, exercise).Scan(&course, &version)
+	if err != nil {
+		caseError(w, err)
+		return
+	}
+	tx, err := staffTransaction(ctx, s.DB, u, course, true)
+	if err != nil {
+		caseError(w, err)
+		return
+	}
+	tx.Rollback()
+	r.Body = http.MaxBytesReader(w, r.Body, storage.MaxCaseArchive)
+	bundle, err := storage.ReadCaseBundle(s.CaseDirectory, r.Body)
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		switch {
+		case errors.As(err, &tooBig):
+			fail(w, 413, "测试集 ZIP 最大 50 MiB")
+		case errors.Is(err, storage.ErrCaseBundle):
+			fail(w, 400, err.Error())
+		default:
+			caseError(w, err)
+		}
+		return
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			bundle.Discard()
+		}
+	}()
+	tx, err = staffTransaction(ctx, s.DB, u, course, true)
+	if err != nil {
+		caseError(w, err)
+		return
+	}
+	defer tx.Rollback()
+	var next int
+	err = tx.QueryRowContext(ctx, `UPDATE oj_problems SET testcase_version=testcase_version+1 WHERE exercise_id=$1 AND testcase_version=$2 RETURNING testcase_version`, exercise, version).Scan(&next)
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(w, 409, "测试集已更新，请先刷新查看新版本")
+		return
+	}
+	if err == nil {
+		inputs, outputs := make([]int64, bundle.Count), make([]int64, bundle.Count)
+		for i := range inputs {
+			inputs[i] = bundle.Sizes[fmt.Sprintf("%d.in", i+1)]
+			outputs[i] = bundle.Sizes[fmt.Sprintf("%d.out", i+1)]
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO oj_testcases(exercise_id,testcase_version,case_no,input_rel_path,output_rel_path,input_bytes,output_bytes)
+   SELECT $1,$2,n,$3::text||'/'||n||'.in',$3::text||'/'||n||'.out',ins,outs FROM unnest($4::bigint[],$5::bigint[]) WITH ORDINALITY AS files(ins,outs,n)`, exercise, next, bundle.Relative, inputs, outputs)
+	}
+	if err != nil {
+		caseError(w, err)
+		return
+	}
+	// A lost commit acknowledgment cannot distinguish a rollback from a published version.
+	keep = true
+	if err = tx.Commit(); err != nil {
+		caseError(w, err)
+		return
+	}
+	reply(w, 201, map[string]int{"version": next, "count": bundle.Count})
+}

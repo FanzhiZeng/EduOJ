@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { Testcases } from "./Testcases";
 import { AdminPanel } from "./AdminPanel";
 import Markdown from "react-markdown";
 import { Account, api, ApiError, Course, Detail, explain, Grade, forgetSession, login, logout, register, Verdict } from "./api";
@@ -48,7 +49,7 @@ function Login({ success }: {success:(u:Account)=>void}) {
     </form><button className="quiet" disabled={busy} onClick={()=>{setSignup(!signup);setError("");}}>{signup?"返回登录":"创建账号"}</button></div></main>;
 }
 
-function Submission({ exercise, archived }: {exercise:Detail["exercises"][number];archived:boolean}) {
+function Submission({ exercise, archived, canEdit }: {exercise:Detail["exercises"][number];archived:boolean;canEdit:boolean}) {
   const [code,setCode]=useState(""), [sid,setSid]=useState<number>(), [result,setResult]=useState<Verdict>();
   const [busy,setBusy]=useState(false), [error,setError]=useState(""), [retry,setRetry]=useState(0);
   useEffect(()=>{
@@ -71,11 +72,12 @@ function Submission({ exercise, archived }: {exercise:Detail["exercises"][number
   return <article className="problem"><h3>{exercise.title}</h3><Markdown skipHtml>{exercise.prompt_md}</Markdown>
     <p className="meta">Python 3 · {exercise.time_limit_ms} ms · {exercise.memory_limit_mb} MiB</p>
     {exercise.samples.map((s,i)=><div className="samples" key={i}><div><strong>样例输入</strong><pre>{s.input}</pre></div><div><strong>样例输出</strong><pre>{s.output}</pre></div></div>)}
+    <Testcases exercise={exercise.id} edit={canEdit}/>
     {!archived && <form method="post" onSubmit={submit}><label htmlFor={"code-"+exercise.id}>Python 代码</label><textarea id={"code-"+exercise.id} name="source_code" required spellCheck={false} value={code} onChange={e=>setCode(e.target.value)} rows={7}/>
       <button disabled={busy}>{busy?"正在提交…":"提交判题"}</button></form>}
     {error && <p role="alert">{error} {sid && <button className="quiet" onClick={()=>{setError("");setRetry(n=>n+1);}}>刷新结果</button>}</p>}
     {sid && <div aria-live="polite" className="verdict"><strong>提交 #{sid}</strong> · {result?.status??"Pending"}{result?.score!=null && " · "+result.score+" 分"}
-      {result?.cases.map(c=><p key={c.case_no}>测试点 {c.case_no}　{c.status}　{c.time_ms} ms　{c.memory_kb} KiB</p>)}</div>}
+      {result?.cases.map(c=><p key={c.case_no}>测试点 {c.case_no}　{c.status}　{c.time_ms} ms　{c.memory_kb} KiB{c.note && <small>　教学备注：{c.note}</small>}</p>)}</div>}
   </article>;
 }
 
@@ -150,7 +152,7 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
       }).map(l=><div className="panel lesson" key={l.id}>
         <small>{data.chapters?.find(c=>c.id===l.chapter_id)?.title}</small><h2>{l.title}</h2>{canEdit && <LessonEditor key={l.revision} course={course} chapters={data.chapters} lesson={l} done={()=>setRevision(n=>n+1)}/>}
         {l.asset_id?<Suspense fallback={<p>加载阅读器…</p>}><FileReaderView key={l.asset_id} id={l.asset_id} kind={l.content_type??"docx"} name={l.filename??"课件"}/></Suspense>:l.content_type==="slide_md" && l.content_md?<Suspense fallback={<p>加载演示…</p>}><Slides text={l.content_md}/></Suspense>:l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>加入课程后可阅读。</p>}
-        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission key={e.id} exercise={e} archived={archived}/>)}</div>)}</>}
+        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission key={e.id} exercise={e} archived={archived} canEdit={canEdit}/>)}</div>)}</>}
   </main>;
 }
 

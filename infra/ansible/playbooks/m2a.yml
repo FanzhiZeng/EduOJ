@@ -19,6 +19,14 @@
         group: eduoj-files
         mode: '2770'
 
+    - name: Provision shared versioned testcase imports
+      ansible.builtin.file:
+        path: /srv/eduoj/testcases/imports
+        state: directory
+        owner: root
+        group: eduoj-files
+        mode: '2770'
+
     - name: Install packaged demo testcase files on the NFS server
       ansible.builtin.copy:
         src: "{{ eduoj_root }}/backend/internal/teaching/demo/testcases/"
