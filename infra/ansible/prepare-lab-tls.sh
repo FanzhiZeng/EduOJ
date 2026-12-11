@@ -18,7 +18,7 @@ fi
 openssl x509 -in ca.crt -checkend 86400 -noout
 for node in vm2 vm3; do
   if [[ -e "$node.key" && -e "$node.crt" ]] && openssl verify -purpose sslserver -verify_ip "$vip" -CAfile ca.crt "$node.crt" >/dev/null && openssl x509 -in "$node.crt" -checkend 604800 -noout; then continue; fi
-  openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$vip" -keyout "$node.key.tmp" -out "$node.csr"
+  openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$node.eduoj.invalid" -keyout "$node.key.tmp" -out "$node.csr"
   openssl x509 -req -in "$node.csr" -CA ca.crt -CAkey ca.key -CAcreateserial -days 180 -sha256 -out "$node.crt.tmp" \
     -extfile <(printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' "subjectAltName=IP:$vip")
   openssl verify -purpose sslserver -verify_ip "$vip" -CAfile ca.crt "$node.crt.tmp"
