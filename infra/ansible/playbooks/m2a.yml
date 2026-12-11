@@ -1,4 +1,6 @@
 ---
+- import_playbook: judge-compilers.yml
+
 - name: Prepare the M2a database and versioned demo cases
   hosts: data
   become: true

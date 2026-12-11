@@ -1,0 +1,12 @@
+---
+- name: Install C and C++ toolchains on judge nodes
+  hosts: app_nodes
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Install compilers and development headers
+      ansible.builtin.apt:
+        name: [gcc, g++, libc6-dev]
+        state: present
+        install_recommends: false
+        cache_valid_time: 86400
