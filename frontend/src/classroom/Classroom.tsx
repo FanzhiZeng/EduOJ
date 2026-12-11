@@ -6,6 +6,8 @@ import { Account, api, ApiError, Course, Detail, explain, Grade, forgetSession, 
 import { binary } from "./api";
 import { ManageCourse, JoinCode, Chapters } from "./Management";
 import type { Format } from "./Courseware";
+const ChoiceEditor=lazy(()=>import("./Choices").then(m=>({default:m.ChoiceEditor})));
+const ChoiceProblem=lazy(()=>import("./Choices").then(m=>({default:m.ChoiceProblem})));
 const FileReaderView=lazy(()=>import("./Courseware").then(m=>({default:m.FileLesson})));
 const Slides=lazy(()=>import("./Slides"));
 const formatNames:Record<Format,string>={markdown:"Markdown",slide_md:"Markdown 幻灯片",docx:"Word 文档",slide_pdf:"PDF 幻灯片",slide_pptx:"PowerPoint 幻灯片"};
@@ -152,6 +154,8 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
       }).map(l=><div className="panel lesson" key={l.id}>
         <small>{data.chapters?.find(c=>c.id===l.chapter_id)?.title}</small><h2>{l.title}</h2>{canEdit && <LessonEditor key={l.revision} course={course} chapters={data.chapters} lesson={l} done={()=>setRevision(n=>n+1)}/>}
         {l.asset_id?<Suspense fallback={<p>加载阅读器…</p>}><FileReaderView key={l.asset_id} id={l.asset_id} kind={l.content_type??"docx"} name={l.filename??"课件"}/></Suspense>:l.content_type==="slide_md" && l.content_md?<Suspense fallback={<p>加载演示…</p>}><Slides text={l.content_md}/></Suspense>:l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>加入课程后可阅读。</p>}
+        <Suspense fallback={null}>{canEdit && <ChoiceEditor course={course} lesson={l.id} onSave={()=>setRevision(n=>n+1)}/>}
+          {data.choices?.filter(e=>e.lesson_id===l.id).map(e=><ChoiceProblem key={e.id+"-"+e.revision} item={e} course={course} edit={canEdit} answerable={data.status==="published"&&l.is_published&&e.is_published} refresh={()=>setRevision(n=>n+1)}/>)}</Suspense>
         {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission key={e.id} exercise={e} archived={archived} canEdit={canEdit}/>)}</div>)}</>}
   </main>;
 }

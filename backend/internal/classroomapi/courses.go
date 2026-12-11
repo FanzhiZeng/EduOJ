@@ -48,6 +48,12 @@ func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
         'filename',CASE WHEN c.role<>'guest' OR c.staff OR l.is_free_preview THEN (SELECT a.original_filename FROM courseware_assets a WHERE a.id=l.primary_asset_id) END,
         'content_md',CASE WHEN c.role<>'guest' OR c.staff OR l.is_free_preview THEN l.content_md END) ORDER BY l.sort_order,l.id)
         FROM lessons l WHERE l.course_id=c.id AND (l.is_published OR c.staff)),'[]'),
+      'choices',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
+        'type',e.type,'prompt_md',e.prompt_md,'max_score',e.max_score,'revision',e.grading_rule_version,
+        'is_published',e.is_published,'options',e.choice_config->'options','partial_credit',e.choice_config->'partial_credit')
+        || CASE WHEN c.staff THEN e.choice_config ELSE '{}'::jsonb END ORDER BY e.id)
+        FROM exercises e JOIN lessons l ON l.id=e.lesson_id WHERE e.course_id=c.id AND e.type<>'programming'
+        AND (c.staff OR (c.role='student' AND c.status='published' AND e.is_published AND l.is_published))), '[]'),
       'exercises',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
         'prompt_md',e.prompt_md,'samples',p.samples_json,'time_limit_ms',p.time_limit_ms,'memory_limit_mb',p.memory_limit_mb) ORDER BY e.id)
         FROM exercises e JOIN oj_problems p ON p.exercise_id=e.id JOIN lessons l ON l.id=e.lesson_id
@@ -77,8 +83,18 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) {
 	var b struct {
 		Language string
 		Source   string `json:"source_code"`
+		Answer   *[]int `json:"answer"`
+		Revision int    `json:"revision"`
 	}
 	if !read(w, r, &b) {
+		return
+	}
+	if b.Answer != nil {
+		if b.Source != "" || b.Language != "" {
+			fail(w, 400, "选择题只接受选项")
+			return
+		}
+		s.answerChoice(w, r, u, *b.Answer, b.Revision)
 		return
 	}
 	if b.Language != "python3" {
@@ -108,11 +124,11 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) {
 	reply(w, 201, map[string]int64{"submission_id": sid, "run_id": run})
 }
 func (s *Server) submission(w http.ResponseWriter, r *http.Request, u user) {
-	s.queryJSON(w, r, `SELECT jsonb_build_object('id',s.id,'exercise_id',s.exercise_id,'run_id',r.id,
+	s.queryJSON(w, r, `SELECT CASE WHEN s.choice_result IS NOT NULL THEN s.choice_result || jsonb_build_object('id',s.id,'exercise_id',s.exercise_id) ELSE jsonb_build_object('id',s.id,'exercise_id',s.exercise_id,'run_id',r.id,
       'status',r.status,'score',r.score,'judge_node',r.claimed_by,'cases',COALESCE((SELECT jsonb_agg(item || jsonb_strip_nulls(jsonb_build_object('note',NULLIF(t.note,''))) ORDER BY ord)
           FROM jsonb_array_elements(r.case_results_json) WITH ORDINALITY AS results(item,ord)
-          LEFT JOIN oj_testcases t ON t.exercise_id=s.exercise_id AND t.testcase_version=r.testcase_version AND t.case_no=(item->>'case_no')::int),'[]'))
-      FROM exercise_submissions s JOIN submission_judge_runs r ON r.id=s.current_run_id
+          LEFT JOIN oj_testcases t ON t.exercise_id=s.exercise_id AND t.testcase_version=r.testcase_version AND t.case_no=(item->>'case_no')::int),'[]')) END
+      FROM exercise_submissions s LEFT JOIN submission_judge_runs r ON r.id=s.current_run_id
       WHERE s.id=$2 AND EXISTS(SELECT 1 FROM courses c WHERE c.id=s.course_id AND c.deleted_at IS NULL) AND (s.user_id=$1 OR $3='admin' OR EXISTS
         (SELECT 1 FROM course_members m WHERE m.course_id=s.course_id AND m.user_id=$1 AND m.role IN ('ta','teacher')))`,
 		u.ID, id(r), u.GlobalRole)

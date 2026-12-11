@@ -241,6 +241,11 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 		}
 	}
 	verifyTestcaseAccess(t, a, b, teacher, student, cp, exercise, path, os.Getenv("EDUOJ_TEST_JUDGE_TOKEN_FILE") != "")
+	choiceLesson, err := lesson.ID.Int64()
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifyChoices(t, call, a, b, cp, teacher, student, other, choiceLesson)
 	call(b, "POST", "/auth/refresh", "", nil, 200, session)
 	call(a, "POST", "/auth/logout", "", nil, 200, session)
 	call(b, "GET", "/me", student, nil, 401, nil)

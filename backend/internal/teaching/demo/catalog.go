@@ -74,5 +74,25 @@ func Install(ctx context.Context, db *sql.DB, username string) error {
 			return err
 		}
 	}
+	// Revision two extends the guide once and preserves subsequent teacher edits.
+	_, err = tx.ExecContext(ctx, `WITH guide AS (
+	  SELECT c.id,(SELECT min(l.id) FROM lessons l WHERE l.course_id=c.id) AS lesson
+	  FROM courses c JOIN demo_course_revisions d ON d.course_id=c.id AND d.revision=1
+	  WHERE d.slug='eduoj-guide' AND c.deleted_at IS NULL AND c.status<>'archived'
+	), installed AS (
+	  INSERT INTO demo_course_revisions(slug,revision,course_id)
+	  SELECT 'eduoj-guide',2,id FROM guide WHERE lesson IS NOT NULL ON CONFLICT DO NOTHING RETURNING course_id
+	)
+	INSERT INTO exercises(course_id,lesson_id,title,type,prompt_md,max_score,choice_config,is_published)
+	SELECT g.id,g.lesson,v.title,v.kind,v.prompt,10,v.config::jsonb,true
+	FROM guide g JOIN installed i ON i.course_id=g.id CROSS JOIN (VALUES
+	  ('在哪里查看本题最高分？','single_choice','同一道题作答两次后，在哪里可以看到自己的历史最高分？',
+	  '{"options":["课程成绩簿","课程邀请码","集群状态页"],"correct":[0],"partial_credit":false,"explanation_md":"进入课程的**成绩簿**，找到自己的姓名和题目即可查看最高分。"}'),
+	  ('公开测试点能怎样使用？','multiple_choice','教师公开一个测试点后，已选课学生可以执行哪些操作？',
+	  '{"options":["按需查看限量预览","下载完整输入文件","直接修改预期输出"],"correct":[0,1],"partial_credit":true,"explanation_md":"展开编程题的**测试点**可以预览或下载。教师与助教负责维护原始数据。"}')
+	) AS v(title,kind,prompt,config)`)
+	if err != nil {
+		return err
+	}
 	return tx.Commit()
 }

@@ -14,11 +14,14 @@
   },
   "dependencies": {
     "docx-preview": "0.4.1",
+    "katex": "0.19.1",
     "pdfjs-dist": "6.5.438",
     "pptx-preview": "1.0.7",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
+    "rehype-katex": "7.0.1",
+    "remark-math": "6.0.0",
     "reveal.js": "6.0.2"
   },
   "devDependencies": {

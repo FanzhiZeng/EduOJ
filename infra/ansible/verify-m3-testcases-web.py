@@ -52,7 +52,13 @@ def main():
         if not preview["truncated"]:
             assert file.read_bytes() == preview["text"].encode("utf-8")
         guest = browser.new_context()
-        assert guest.request.get(response.url).status == 403
+        guest_page = guest.new_page()
+        guest_page.goto(args.url)
+        status = guest_page.evaluate(
+            "(url) => fetch(url, {credentials: 'omit', cache: 'no-store'}).then(r => r.status)",
+            response.url,
+        )
+        assert status == 403, f"anonymous download returned {status}"
         print(f"PASS: HTTPS teacher preview, complete file, protected download headers on {node}, anonymous request denied")
         browser.close()
 

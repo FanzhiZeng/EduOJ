@@ -38,7 +38,9 @@
 - [x] **多格式课件阅读与受控下载**：Markdown、Word（`.docx`）、PDF、PPT（`.pptx`）、Markdown 幻灯片在线预览及鉴权下载
 - [x] **在线编程判题（Python 3）**：安全沙箱隔离、异步任务队列、多节点故障接管与基础成绩记录
 - [x] **多机高可用自动化部署**：基于 Ansible 一键编排 LVS-DR + Keepalived + Nginx（HTTPS）+ PostgreSQL + Redis + NFSv4
-- [ ] **开发中（后续版本）**：单选/多选题、C / C++ 编译判题与代码模板（Starter Code）、测试点公开预览与批量重判、完整成绩簿导出、管理员运维看板、单机 `Docker Compose` 一键体验包与 Ansible 跨环境配置模板化
+- [x] **选择题**：单选与多选、Markdown 题干与公式、即时判分和解析、个人作答记录与历史最高分
+- [x] **测试点管理**：按版本导入 ZIP，逐点设置可见性与备注，学生按需预览或下载完整文件
+- [ ] **开发中（后续版本）**：C / C++ 编译判题与代码模板（Starter Code）、批量重判、完整成绩簿导出、管理员运维看板、单机 `Docker Compose` 一键体验包与 Ansible 跨环境配置模板化
 
 ---
 
