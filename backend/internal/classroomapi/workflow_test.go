@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"eduoj.local/backend/internal/accounts"
 	"eduoj.local/backend/internal/classroomapi"
 	"eduoj.local/backend/internal/judge"
 	"eduoj.local/backend/internal/storage"
@@ -85,6 +86,40 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 		return data.Token, cookies[0]
 	}
 	teacher, _ := signup("teacher")
+	const firstPass = "initial-test-password-only"
+	_, err = accounts.EnsureAdmin(ctx, db, func() (string, error) { return firstPass, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginAdmin := func(pass string, want int) (string, []*http.Cookie) {
+		data, cookies := call(a, "POST", "/auth/login", "", map[string]string{"login": accounts.AdminName, "password": pass}, want, nil)
+		if want == 200 {
+			var v struct {
+				Token string `json:"access_token"`
+			}
+			if err := json.Unmarshal(data, &v); err != nil {
+				t.Fatal(err)
+			}
+			return v.Token, cookies
+		}
+		return "", cookies
+	}
+	old, oldCookies := loginAdmin(firstPass, 200)
+	second, _ := loginAdmin(firstPass, 200)
+	const newPass = "changed-test-password-only"
+	change := map[string]string{"current_password": firstPass, "new_password": newPass}
+	call(a, "POST", "/admin/password", teacher, change, 403, nil)
+	call(b, "POST", "/admin/password", old, map[string]string{"current_password": "wrong", "new_password": newPass}, 403, nil)
+	call(b, "POST", "/admin/password", old, change, 200, nil)
+	call(a, "GET", "/me", second, nil, 401, nil)
+	call(a, "POST", "/auth/refresh", "", nil, 401, oldCookies[0])
+	_, err = accounts.EnsureAdmin(ctx, db, func() (string, error) { t.Fatal("redeploy tried to reset administrator password"); return "", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginAdmin(firstPass, 401)
+	loginAdmin(newPass, 200)
+
 	student, session := signup("student")
 	other, _ := signup("other")
 	if err = demo.Install(ctx, db, "teacher"); err != nil {

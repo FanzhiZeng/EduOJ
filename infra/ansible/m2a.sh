@@ -32,7 +32,7 @@ if [[ ! -f "$sandbox" ]]; then
   mv "$transfer" "$sandbox"
 fi
 ( cd "$repo/backend"
-  for target in worker migrate demo api; do
+  for target in worker migrate demo api admin-init; do
     go build -trimpath -o "bin/eduoj-$target" "./cmd/$target"
   done
 )
@@ -46,3 +46,5 @@ if [[ "${1:-}" == web ]]; then
 fi
 ansible-playbook --syntax-check "${plays[@]}"
 ANSIBLE_FORCE_COLOR=0 ansible-playbook -K --vault-password-file "$HOME/.config/eduoj/m1/vault.key" -e "@$HOME/.config/eduoj/m1/credentials.yml" "${plays[@]}" | tee "$state/apply.log"
+
+if [[ "${1:-}" == web ]]; then bash show-admin.sh; fi

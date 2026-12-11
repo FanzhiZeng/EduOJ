@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"eduoj.local/backend/internal/accounts"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/redis/go-redis/v9"
@@ -43,6 +44,10 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	b.Username = strings.ToLower(strings.TrimSpace(b.Username))
 	b.Email = strings.ToLower(strings.TrimSpace(b.Email))
 	b.DisplayName = strings.TrimSpace(b.DisplayName)
+	if b.Username == accounts.AdminName || b.Email == accounts.AdminEmail {
+		fail(w, 409, "账号或邮箱已被使用")
+		return
+	}
 	addr, err := mail.ParseAddress(b.Email)
 	if err != nil || addr.Address != b.Email || len(b.Email) > 254 || !usernameRE.MatchString(b.Username) ||
 		len(b.Password) < 8 || len(b.Password) > 72 || utf8.RuneCountInString(b.DisplayName) > 80 {
@@ -81,11 +86,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !read(w, r, &b) {
 		return
 	}
-	var id int64
+	var id, version int64
 	var hash string
 	var active bool
-	err := s.DB.QueryRowContext(r.Context(), "SELECT id,password_hash,is_active FROM users WHERE username=$1 OR email=$1",
-		strings.ToLower(strings.TrimSpace(b.Login))).Scan(&id, &hash, &active)
+	err := s.DB.QueryRowContext(r.Context(), "SELECT id,password_hash,is_active,password_version FROM users WHERE username=$1 OR email=$1",
+		strings.ToLower(strings.TrimSpace(b.Login))).Scan(&id, &hash, &active, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		hash = string(dummyHash)
 	} else if err != nil {
@@ -102,7 +107,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sid := sessionID(token)
-	if err = s.Cache.Set(r.Context(), "eduoj:session:"+sid, id, sessionTTL).Err(); err != nil {
+	sessionValue := strconv.FormatInt(id, 10)
+	if version != 1 {
+		sessionValue += ":" + strconv.FormatInt(version, 10)
+	}
+	if err = s.Cache.Set(r.Context(), "eduoj:session:"+sid, sessionValue, sessionTTL).Err(); err != nil {
 		fail(w, 503, "会话暂不可用")
 		return
 	}
@@ -128,11 +137,20 @@ func (s *Server) access(w http.ResponseWriter, id int64, sid string) {
 }
 func (s *Server) session(ctx context.Context, sid string) (user, error) {
 	var u user
-	uid, err := s.Cache.Get(ctx, "eduoj:session:"+sid).Int64()
+	value, err := s.Cache.Get(ctx, "eduoj:session:"+sid).Result()
 	if err != nil {
 		return u, err
 	}
-	err = s.DB.QueryRowContext(ctx, "SELECT id,username,display_name,global_role FROM users WHERE id=$1 AND is_active", uid).
+	uid, version, found := strings.Cut(value, ":")
+	if !found {
+		version = "1"
+	} // Existing M2a sessions predate the password-version column.
+	userID, parseErr := strconv.ParseInt(uid, 10, 64)
+	v, versionErr := strconv.ParseInt(version, 10, 64)
+	if parseErr != nil || versionErr != nil {
+		return u, redis.Nil
+	}
+	err = s.DB.QueryRowContext(ctx, "SELECT id,username,display_name,global_role FROM users WHERE id=$1 AND password_version=$2 AND is_active", userID, v).
 		Scan(&u.ID, &u.Username, &u.DisplayName, &u.GlobalRole)
 	return u, err
 }
@@ -192,4 +210,52 @@ func (s *Server) withUser(next userHandler) http.HandlerFunc {
 		}
 		next(w, r, u)
 	}
+}
+
+func (s *Server) changeAdminPassword(w http.ResponseWriter, r *http.Request, u user) {
+	if u.GlobalRole != "admin" {
+		fail(w, 403, "需要全局管理员权限")
+		return
+	}
+	var b struct {
+		Current string `json:"current_password"`
+		New     string `json:"new_password"`
+	}
+	if !read(w, r, &b) {
+		return
+	}
+	if len(b.New) < 12 || len(b.New) > 72 || b.New == b.Current {
+		fail(w, 400, "新密码需为 12–72 字节且与当前密码不同")
+		return
+	}
+	if !s.allow(w, r, "change-password:"+strconv.FormatInt(u.ID, 10), time.Minute, 5) {
+		return
+	}
+	var current string
+	if err := s.DB.QueryRowContext(r.Context(), "SELECT password_hash FROM users WHERE id=$1 AND global_role='admin' AND is_active", u.ID).Scan(&current); err != nil {
+		fail(w, 503, "密码修改暂不可用")
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(current), []byte(b.Current)) != nil {
+		fail(w, 403, "当前密码不正确")
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(b.New), 12)
+	if err != nil {
+		fail(w, 400, "新密码无效")
+		return
+	}
+	var version int64
+	err = s.DB.QueryRowContext(r.Context(), `UPDATE users SET password_hash=$2,password_version=password_version+1
+        WHERE id=$1 AND password_hash=$3 AND is_active AND global_role='admin' RETURNING password_version`, u.ID, string(hash), current).Scan(&version)
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(w, 409, "账号状态已变化，请重新登录")
+		return
+	}
+	if err != nil {
+		fail(w, 503, "密码修改暂不可用")
+		return
+	}
+	http.SetCookie(w, sessionCookie("", -1))
+	reply(w, 200, nil)
 }

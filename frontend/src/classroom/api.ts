@@ -55,9 +55,10 @@ export async function login(name: string, password: string) {
 export async function register(username: string, email: string, password: string) {
   await request("/auth/register","POST",{username,email,password});
 }
+export function forgetSession() { generation++; accessToken = ""; }
 export async function logout() {
   await request("/auth/logout","POST");
-  generation++; accessToken = "";
+  forgetSession();
 }
 export function explain(e: unknown) {
   if (e instanceof ApiError) return e.message;

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { AdminPanel } from "./AdminPanel";
 import Markdown from "react-markdown";
-import { Account, api, ApiError, Course, Detail, explain, Grade, login, logout, register, Verdict } from "./api";
+import { Account, api, ApiError, Course, Detail, explain, Grade, forgetSession, login, logout, register, Verdict } from "./api";
 import "./classroom.css";
 
 function useLoad<T>(path: string, revision = 0) {
@@ -127,8 +128,9 @@ function Courses({select}:{select:(id:number)=>void}){
     {data?.length===0&&<p>暂无已发布课程。</p>}</main>;
 }
 export function Classroom(){
+  const [admin,setAdmin]=useState(false), [notice,setNotice]=useState("");
   const [user,setUser]=useState<Account>(),[boot,setBoot]=useState(true),[error,setError]=useState(""),[course,setCourse]=useState<number>();
   useEffect(()=>{const c=new AbortController();api<Account>("/me","GET",undefined,c.signal).then(u=>{if(!c.signal.aborted)setUser(u);}).catch(e=>{if(!c.signal.aborted && !(e instanceof ApiError&&e.status===401))setError(explain(e));}).finally(()=>{if(!c.signal.aborted)setBoot(false);});return()=>c.abort();},[]);
-  return <div className="classroom"><header><a href="/">EduOJ</a><nav><a href="/status">集群状态</a>{user && <><span>{user.display_name}</span><button className="quiet" onClick={async()=>{try{await logout();setUser(undefined);setCourse(undefined);setError("");}catch(e){setError(explain(e));}}}>退出</button></>}</nav></header>
-    {error&&<p role="alert">{error}</p>}{boot?<main>正在读取会话…</main>:!user?<Login success={u=>{setError("");setUser(u);}}/>:course?<CoursePage course={course} user={user} back={()=>setCourse(undefined)}/>:<Courses select={setCourse}/>}</div>;
+  return <div className="classroom"><header><a href="/">EduOJ</a><nav><a href="/status">集群状态</a>{user && <>{user.global_role==="admin" && <button className="quiet" onClick={()=>setAdmin(v=>!v)}>{admin?"课程首页":"管理员后台"}</button>}<span>{user.display_name}</span><button className="quiet" onClick={async()=>{try{await logout();setAdmin(false);setUser(undefined);setCourse(undefined);setError("");}catch(e){setError(explain(e));}}}>退出</button></>}</nav></header>
+    {notice && <p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}{boot?<main>正在读取会话…</main>:!user?<Login success={u=>{setError("");setNotice("");setUser(u);}}/>:admin && user.global_role==="admin"?<AdminPanel signedOut={()=>{forgetSession();setUser(undefined);setCourse(undefined);setAdmin(false);setNotice("密码已更新，请用新密码重新登录。");}}/>:course?<CoursePage course={course} user={user} back={()=>setCourse(undefined)}/>:<Courses select={setCourse}/>}</div>;
 }
