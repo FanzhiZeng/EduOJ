@@ -1,0 +1,44 @@
+"""Verify C17 and C++17 submissions in the deployed demo exercise with a dedicated account."""
+import argparse
+import getpass
+import os
+import re
+from playwright.sync_api import expect, sync_playwright
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--teacher", default="eduoj_teacher")
+    args = parser.parse_args()
+    password = os.getenv("EDUOJ_VERIFY_TEACHER_PASSWORD") or getpass.getpass("Demo teacher password: ")
+    programs = [
+        ("c", "C17", '#include <stdio.h>\nint main(void){long long a,b;if(scanf("%lld%lld",&a,&b)==2)printf("%lld",a+b);return 0;}'),
+        ("cpp", "C++17", "#include <iostream>\nint main(){long long a,b;std::cin>>a>>b;std::cout<<a+b;}"),
+    ]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome", headless=True, args=["--no-proxy-server"])
+        page = browser.new_page()
+        page.goto(args.url)
+        page.get_by_label("用户名或邮箱").fill(args.teacher)
+        page.get_by_label("密码", exact=True).fill(password)
+        page.get_by_role("button", name="登录", exact=True).click()
+        page.get_by_role("button", name=re.compile("Python 语言入门")).click()
+        exercise = page.locator("article.problem").filter(has=page.get_by_role("heading", name="两数之和", exact=True))
+        for lang, label, source in programs:
+            exercise.get_by_label("提交语言").select_option(lang)
+            editor = exercise.get_by_label(label + " 代码")
+            editor.click()
+            editor.press("ControlOrMeta+a")
+            page.keyboard.insert_text(source)
+            with page.expect_response(lambda r: r.url.endswith("/submissions") and r.request.method == "POST") as sent:
+                exercise.get_by_role("button", name="提交判题").click()
+            assert sent.value.status == 201, (lang, sent.value.status)
+            sid = sent.value.json()["data"]["submission_id"]
+            verdict = exercise.locator(".verdict")
+            expect(verdict).to_contain_text(f"提交 #{sid}")
+            expect(verdict).to_contain_text("AC · 100 分", timeout=45000)
+            print(f"PASS: {label}, submission {sid}, 100/100")
+        browser.close()
+
+if __name__ == "__main__":
+    main()

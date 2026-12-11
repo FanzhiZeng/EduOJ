@@ -140,8 +140,8 @@ func TestTakeoverAcrossSandboxes(t *testing.T) {
 		t.Fatal("healthy node did not recover the transient failure", verdict, score, attempt)
 	}
 	for _, sample := range []struct{ lang, node, src, want string }{
-		{"c", "vm2", "#include <stdio.h>\nint main(void){int a,b; scanf(\"%d%d\",&a,&b); printf(\"%d\\n\",a+b);}", "AC"},
-		{"cpp", "vm3", "#include <iostream>\nint main(){int a,b; std::cin>>a>>b; std::cout<<a+b;}", "AC"},
+		{"c", "vm2", "#include <stdio.h>\nint main(void){long long a,b; scanf(\"%lld%lld\",&a,&b); printf(\"%lld\\n\",a+b);}", "AC"},
+		{"cpp", "vm3", "#include <iostream>\nint main(){long long a,b; std::cin>>a>>b; std::cout<<a+b;}", "AC"},
 		{"cpp", "vm2", "int main(){return ; + ;}", "CE"},
 		{"c", "vm3", "int main(void){return 0;}", "WA"},
 		{"python3", "vm3", "def invalid(:", "CE"},
