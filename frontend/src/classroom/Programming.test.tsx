@@ -2,6 +2,7 @@ import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {EditorView} from "@codemirror/view";
 import {afterEach,expect,it,vi} from "vitest";
 import {Programming} from "./Programming";
+import "./test-editor-layout";
 import type {Detail} from "./api";
 
 afterEach(()=>{cleanup();localStorage.clear();vi.restoreAllMocks()});

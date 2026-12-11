@@ -84,3 +84,11 @@ python infra/ansible/verify-m2a-web.py --url https://192.168.3.210 --student edu
 集群配置使用 EDUOJ_STORAGE_DIR=/mnt/eduoj 与 EDUOJ_FILE_SERVE_MODE=x-accel，授权通过后由 Nginx 从 internal 目录下发原件。单机可以把存储根设为可写本地目录，并设 EDUOJ_FILE_SERVE_MODE=direct，由 Go 处理鉴权后的内容与 Range 请求。Word/PPTX 在浏览器隔离框架内解析，复杂版式建议另附 PDF。
 
 隔离回归入口仍为 bash infra/ansible/test-m2a.sh both，覆盖课程角色、私有邀请码、最后教师保护、匿名试看与撤权、跨课程文件引用、两种文件分发方式及沙箱接管。Windows 的真实浏览器验收脚本为 infra/ansible/verify-m2b-web.py，需要 Chrome、Python Playwright、python-docx 和 python-pptx；使用教师与演示学生验证，不读取管理员凭据。
+
+## 多语言判题与模板
+
+完整部署入口为 vm1 上的 `bash infra/ansible/m2a.sh web`。编译器剧本使用 inventory 的 app_nodes 分组安装 GCC、G++ 和 C 开发头文件。部署会在各节点的 go-judge 容器中检查两个编译器。编译与运行均使用节点本地沙箱。C17 和 C++17 每次领取任务时编译一次，各测试点复用同一产物；Worker 完成后清理，沙箱另设 24 小时缓存过期。Python 3 先检查语法，再逐点执行。编译阶段的时钟和 CPU 限额均为 10 秒，内存为 512 MiB；运行阶段使用题目限额。
+
+教师或助教在编程题内展开「设置语言与起始代码」即可修改语言白名单和公开模板。代码编辑器按账号、题目和语言保存草稿；模板更新后，已有草稿可以手动重置。提交保存实际源码、语言和提交时的模板版本，旧客户端的 Python 提交仍可使用。
+
+隔离验收在 vm1 仓库执行 `bash infra/ansible/test-m2a.sh both`。真实 Chrome 验收从 Windows 执行 `python infra/ansible/verify-m3-languages-web.py --url https://192.168.3.210`，在终端输入演示教师密码；脚本会在「两数之和」产生 C、C++ 两条练习提交。

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Classroom } from "./Classroom";
 import { logout } from "./api";
+import "./test-editor-layout";
 
 function jsonResp(data: unknown, status = 200, code = status < 400 ? 0 : 1, message = status < 400 ? "ok" : "error"): Response {
   return {
