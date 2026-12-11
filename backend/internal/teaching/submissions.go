@@ -13,10 +13,14 @@ import (
 var ErrSource = errors.New("Python source must be valid UTF-8 and 1 to 65536 bytes")
 var ErrUnavailable = errors.New("exercise is unavailable for submission")
 
+func ValidSource(source string) bool {
+	return len(source) > 0 && len(source) <= 65536 && utf8.ValidString(source) && !strings.ContainsRune(source, 0)
+}
+
 // Submit records the source, pins the grading inputs and creates a durable delivery
 // obligation. A worker can never observe a partially created submission.
 func Submit(ctx context.Context, db *sql.DB, user, exercise int64, source string) (int64, int64, error) {
-	if len(source) == 0 || len(source) > 65536 || (!utf8.ValidString(source) || strings.ContainsRune(source, 0)) {
+	if !ValidSource(source) {
 		return 0, 0, ErrSource
 	}
 	tx, err := db.BeginTx(ctx, nil)
@@ -32,9 +36,9 @@ WITH eligible AS (
         (SELECT count(*) FROM oj_testcases t WHERE t.exercise_id=e.id AND t.testcase_version=p.testcase_version) AS n
  FROM exercises e JOIN lessons l ON l.id=e.lesson_id JOIN courses c ON c.id=e.course_id
  JOIN oj_problems p ON p.exercise_id=e.id
- JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
- JOIN users u ON u.id=m.user_id
- WHERE e.id=$2 AND u.is_active AND c.status='published' AND l.is_published AND e.is_published
+ JOIN users u ON u.id=$1
+ LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=u.id
+ WHERE e.id=$2 AND u.is_active AND (m.user_id IS NOT NULL OR u.global_role='admin') AND c.status='published' AND l.is_published AND e.is_published
 ), submission AS (
  INSERT INTO exercise_submissions(course_id,exercise_id,user_id,language,source_code)
  SELECT course_id,id,$1,'python3',$3 FROM eligible WHERE n>0 RETURNING id
@@ -74,7 +78,7 @@ func ClaimRun(ctx context.Context, db *sql.DB, run int64, node string) (Claim, b
 	err := db.QueryRowContext(ctx, `UPDATE submission_judge_runs SET
       status='Judging', claim_attempt=claim_attempt+1, claimed_by=$2,
       lease_expires_at=statement_timestamp() + interval '25 seconds' +
-        (time_limit_ms::bigint * testcase_count) * interval '1 millisecond'
+        ((greatest(2*time_limit_ms,time_limit_ms+2000)::bigint+3000) * testcase_count) * interval '1 millisecond'
       WHERE id=$1 AND (status='Pending' OR (status='Judging' AND lease_expires_at<=statement_timestamp()))
       RETURNING claim_attempt,testcase_count,time_limit_ms,memory_limit_mb`, run, node).
 		Scan(&c.Attempt, &c.CaseCount, &c.TimeLimitMS, &c.MemoryLimitMB)

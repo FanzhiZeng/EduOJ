@@ -3,9 +3,11 @@ package judge
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io/fs"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,5 +111,32 @@ func TestTakeoverAcrossSandboxes(t *testing.T) {
      FROM submission_judge_runs r JOIN judge_jobs j ON j.run_id=r.id CROSS JOIN exercise_grades g WHERE r.id=$1`, run).Scan(&verdict, &node, &attempt, &score, &job))
 	if verdict != "AC" || node != "vm3" || attempt != 2 || score != 100 || job != "done" {
 		t.Fatalf("unexpected final state: %s %s %d %d %s", verdict, node, attempt, score, job)
+	}
+
+	// An unavailable sandbox must leave the outbox open for another node.
+	// The real replacement also checks trailing blanks and empty lines in stdout.
+	_, run, err = teaching.Submit(ctx, db, owner, exercise, "print(int(input())+int(input()),end='  \\n\\n')")
+	must(err)
+	dispatch()
+	offline := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
+	defer offline.Close()
+	bad := worker("vm2")
+	bad.Sandbox = Sandbox{URL: offline.URL, Client: offline.Client(), Token: "fixture"}
+	if err = bad.Grade(ctx, run); !errors.Is(err, errSandboxUnavailable) {
+		t.Fatalf("expected recoverable sandbox error, got %v", err)
+	}
+	must(db.QueryRowContext(ctx, "SELECT r.status,j.dispatch_status FROM submission_judge_runs r JOIN judge_jobs j ON j.run_id=r.id WHERE r.id=$1", run).Scan(&verdict, &job))
+	if verdict != "Judging" || job == "done" {
+		t.Fatal("temporary failure closed a student submission")
+	}
+	_, err = db.ExecContext(ctx, "UPDATE submission_judge_runs SET lease_expires_at=now()-interval '1 second' WHERE id=$1", run)
+	must(err)
+	_, err = db.ExecContext(ctx, "UPDATE judge_jobs SET next_retry_at=now() WHERE run_id=$1", run)
+	must(err)
+	dispatch()
+	must(worker("vm3").Grade(ctx, run))
+	must(db.QueryRowContext(ctx, "SELECT status,score::integer,claim_attempt FROM submission_judge_runs WHERE id=$1", run).Scan(&verdict, &score, &attempt))
+	if verdict != "AC" || score != 100 || attempt != 2 {
+		t.Fatal("healthy node did not recover the transient failure", verdict, score, attempt)
 	}
 }

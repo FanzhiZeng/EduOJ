@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -26,7 +27,7 @@ type Worker struct {
 
 // Each worker grades one submission at a time. Its independent dispatcher
 // can recover outstanding jobs while grading is busy.
-func (w Worker) Serve(ctx context.Context) {
+func (w Worker) Serve(ctx context.Context, concurrency int) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -40,7 +41,15 @@ func (w Worker) Serve(ctx context.Context) {
 			}
 		}
 	}()
-	defer func() { <-done }()
+	var slots sync.WaitGroup
+	for i := 0; i < concurrency; i++ {
+		slots.Add(1)
+		go func() { defer slots.Done(); w.consume(ctx) }()
+	}
+	slots.Wait()
+	<-done
+}
+func (w Worker) consume(ctx context.Context) {
 	for ctx.Err() == nil {
 		run, ok, err := teaching.NextRun(ctx, w.Cache)
 		if err == nil && ok {
@@ -48,6 +57,16 @@ func (w Worker) Serve(ctx context.Context) {
 		}
 		if err != nil && ctx.Err() == nil {
 			log.Printf("grade run %d: %v", run, err)
+		}
+		if errors.Is(err, errSandboxUnavailable) {
+			// Leave the claim open for takeover. Resume dequeuing only once this node can run a bounded job again.
+			for ctx.Err() == nil {
+				pause(ctx, 2*time.Second)
+				result, probeErr := w.Sandbox.Run(ctx, teaching.Claim{TimeLimitMS: 1000, MemoryLimitMB: 64}, 1, "print(1)", "", "1")
+				if probeErr == nil && result.Status == "AC" {
+					break
+				}
+			}
 		}
 		if !ok || err != nil {
 			pause(ctx, 500*time.Millisecond)
@@ -138,6 +157,9 @@ func (w Worker) evaluate(ctx context.Context, claim teaching.Claim) ([]teaching.
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
+			}
+			if errors.Is(err, errSandboxUnavailable) {
+				return nil, err
 			}
 			log.Printf("sandbox run %d case %d: %v", run, f.number, err)
 			result.Status = "SE"

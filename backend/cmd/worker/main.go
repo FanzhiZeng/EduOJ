@@ -11,7 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
-	"sync"
+
 	"syscall"
 
 	"eduoj.local/backend/internal/judge"
@@ -65,10 +65,5 @@ func main() {
 	defer cancel()
 	worker := judge.Worker{DB: services.Database(), Cache: services.Cache(), Cases: storage.FileStore{Source: root.FS(), CacheDir: os.Getenv("EDUOJ_CASE_CACHE")}, Node: node,
 		Sandbox: judge.Sandbox{URL: judgeURL.JoinPath("run").String(), Token: token, Client: &http.Client{Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}}
-	var group sync.WaitGroup
-	for i := 0; i < concurrency; i++ {
-		group.Add(1)
-		go func() { defer group.Done(); worker.Serve(ctx) }()
-	}
-	group.Wait()
+	worker.Serve(ctx, concurrency)
 }

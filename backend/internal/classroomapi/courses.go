@@ -79,6 +79,10 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) {
 		fail(w, 400, "本题使用 Python 3")
 		return
 	}
+	if !teaching.ValidSource(b.Source) {
+		fail(w, 400, "请输入有效的 Python 源码（最大 64 KiB）")
+		return
+	}
 	if !s.allow(w, r, "submit:"+strconv.FormatInt(u.ID, 10), 10*time.Second, 2) {
 		return
 	}

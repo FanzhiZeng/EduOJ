@@ -15,6 +15,8 @@ import (
 	"eduoj.local/backend/internal/teaching"
 )
 
+var errSandboxUnavailable = errors.New("sandbox temporarily unavailable")
+
 type Sandbox struct {
 	URL    string
 	Client *http.Client
@@ -24,14 +26,15 @@ type Sandbox struct {
 func (s Sandbox) Run(ctx context.Context, c teaching.Claim, number int, source, input, expected string) (teaching.CaseResult, error) {
 	result := teaching.CaseResult{Number: number, Status: "SE"}
 	limit := time.Duration(c.TimeLimitMS) * time.Millisecond
-	ctx, cancel := context.WithTimeout(ctx, limit+3*time.Second)
+	wall := max(2*limit, limit+2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, wall+3*time.Second)
 	defer cancel()
 	command := map[string]any{
 		"args":     []string{"/usr/bin/python3", "-I", "-B", "main.py"},
 		"env":      []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"},
 		"files":    []any{map[string]string{"content": input}, map[string]any{"name": "stdout", "max": 1 << 20, "pipe": true}, map[string]any{"name": "stderr", "max": 64 << 10, "pipe": true}},
 		"copyIn":   map[string]any{"main.py": map[string]string{"content": source}},
-		"cpuLimit": limit.Nanoseconds(), "clockLimit": limit.Nanoseconds(),
+		"cpuLimit": limit.Nanoseconds(), "clockLimit": wall.Nanoseconds(),
 		"memoryLimit": int64(c.MemoryLimitMB) << 20, "procLimit": 32,
 	}
 	body, err := json.Marshal(map[string]any{"cmd": []any{command}})
@@ -46,9 +49,12 @@ func (s Sandbox) Run(ctx context.Context, c teaching.Claim, number int, source, 
 	req.Header.Set("Authorization", "Bearer "+s.Token)
 	resp, err := s.Client.Do(req)
 	if err != nil {
-		return result, err
+		return result, fmt.Errorf("%w: %v", errSandboxUnavailable, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+		return result, fmt.Errorf("%w: HTTP %d", errSandboxUnavailable, resp.StatusCode)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return result, fmt.Errorf("sandbox returned HTTP %d", resp.StatusCode)
 	}
@@ -92,5 +98,9 @@ func (s Sandbox) Run(ctx context.Context, c teaching.Claim, number int, source, 
 }
 
 func normalize(output string) string {
-	return strings.TrimSuffix(strings.ReplaceAll(output, "\r\n", "\n"), "\n")
+	lines := strings.Split(strings.ReplaceAll(output, "\r\n", "\n"), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, " \t")
+	}
+	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }

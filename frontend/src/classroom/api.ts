@@ -26,8 +26,8 @@ async function request<T>(path: string, method: string, body?: unknown, signal?:
       ...(accessToken ? { Authorization: "Bearer " + accessToken } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = await response.json();
-  if (!response.ok || data.code !== 0) throw new ApiError(response.status, data.message || "请求失败");
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data || data.code !== 0) throw new ApiError(response.status, typeof data?.message === "string" ? data.message : "请求失败（HTTP " + response.status + "）");
   return data.data as T;
 }
 async function refresh() {
