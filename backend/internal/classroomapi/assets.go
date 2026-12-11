@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"eduoj.local/backend/internal/storage"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // An upload is staged outside the database transaction. Recheck the course
@@ -72,6 +74,12 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	if err = tx.Commit(); err != nil {
+		// A lost connection can also mean the commit succeeded. Keep its file
+		// unless PostgreSQL confirmed it rejected the transaction.
+		var pgErr *pgconn.PgError
+		if errors.Is(err, pgx.ErrTxCommitRollback) || (errors.As(err, &pgErr) && strings.HasPrefix(pgErr.Code, "23")) {
+			_ = s.Files.Discard(a.Key)
+		}
 		managementError(w, err)
 		return
 	}
@@ -94,13 +102,13 @@ func (s *Server) assetContent(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	w.Header().Set("Content-Type", storage.AssetMIME(kind))
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if s.FileServeMode == "x-accel" {
 		w.Header().Set("X-Accel-Redirect", "/internal_uploads/courseware/"+url.PathEscape(key))
 		w.WriteHeader(200)
 		return
 	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	f, err := s.Files.Open(key)
 	if err != nil {
 		fail(w, 503, "文件暂不可用")

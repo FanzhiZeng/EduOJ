@@ -48,7 +48,7 @@ function Login({ success }: {success:(u:Account)=>void}) {
     </form><button className="quiet" disabled={busy} onClick={()=>{setSignup(!signup);setError("");}}>{signup?"返回登录":"创建账号"}</button></div></main>;
 }
 
-function Submission({ exercise }: {exercise:Detail["exercises"][number]}) {
+function Submission({ exercise, archived }: {exercise:Detail["exercises"][number];archived:boolean}) {
   const [code,setCode]=useState(""), [sid,setSid]=useState<number>(), [result,setResult]=useState<Verdict>();
   const [busy,setBusy]=useState(false), [error,setError]=useState(""), [retry,setRetry]=useState(0);
   useEffect(()=>{
@@ -71,8 +71,8 @@ function Submission({ exercise }: {exercise:Detail["exercises"][number]}) {
   return <article className="problem"><h3>{exercise.title}</h3><Markdown skipHtml>{exercise.prompt_md}</Markdown>
     <p className="meta">Python 3 · {exercise.time_limit_ms} ms · {exercise.memory_limit_mb} MiB</p>
     {exercise.samples.map((s,i)=><div className="samples" key={i}><div><strong>样例输入</strong><pre>{s.input}</pre></div><div><strong>样例输出</strong><pre>{s.output}</pre></div></div>)}
-    <form method="post" onSubmit={submit}><label htmlFor={"code-"+exercise.id}>Python 代码</label><textarea id={"code-"+exercise.id} name="source_code" required spellCheck={false} value={code} onChange={e=>setCode(e.target.value)} rows={7}/>
-      <button disabled={busy}>{busy?"正在提交…":"提交判题"}</button></form>
+    {!archived && <form method="post" onSubmit={submit}><label htmlFor={"code-"+exercise.id}>Python 代码</label><textarea id={"code-"+exercise.id} name="source_code" required spellCheck={false} value={code} onChange={e=>setCode(e.target.value)} rows={7}/>
+      <button disabled={busy}>{busy?"正在提交…":"提交判题"}</button></form>}
     {error && <p role="alert">{error} {sid && <button className="quiet" onClick={()=>{setError("");setRetry(n=>n+1);}}>刷新结果</button>}</p>}
     {sid && <div aria-live="polite" className="verdict"><strong>提交 #{sid}</strong> · {result?.status??"Pending"}{result?.score!=null && " · "+result.score+" 分"}
       {result?.cases.map(c=><p key={c.case_no}>测试点 {c.case_no}　{c.status}　{c.time_ms} ms　{c.memory_kb} KiB</p>)}</div>}
@@ -93,6 +93,7 @@ function LessonEditor({course,lesson,chapters,done}:{course:number;chapters?:Det
   const [published,setPublished]=useState(lesson?.is_published??false);
   const [kind,setKind]=useState<Format>(lesson?.content_type??"markdown"),[asset,setAsset]=useState(lesson?.asset_id??null);
   const [file,setFile]=useState<File>(),[preview,setPreview]=useState(lesson?.is_free_preview??false);
+  const extension=kind==="docx"?".docx":kind==="slide_pdf"?".pdf":".pptx";
   const textKind=kind==="markdown"||kind==="slide_md";
   async function save(event:FormEvent){
     event.preventDefault();setBusy(true);setError("");
@@ -101,6 +102,7 @@ function LessonEditor({course,lesson,chapters,done}:{course:number;chapters?:Det
     try{
       let assetId=textKind?null:asset;
       if(!textKind && file){
+        if(!file.name.toLowerCase().endsWith(extension))throw new ApiError(400,"请选择 "+extension+" 文件");
         if(file.size>30*1024*1024)throw new ApiError(413,"单文件上限为 30 MiB");
         const r=await binary("/courses/"+course+"/assets?name="+encodeURIComponent(file.name),{method:"POST",body:file,headers:{"Content-Type":file.type||"application/octet-stream"}});
         const uploaded=(await r.json()).data;
@@ -121,7 +123,7 @@ function LessonEditor({course,lesson,chapters,done}:{course:number;chapters?:Det
     <label>课时排序号<input type="number" name="order" defaultValue={lesson?.sort_order??0}/></label>
     {textKind?<><label htmlFor={"md-"+key}>Markdown 正文</label><textarea id={"md-"+key} name="content_md" rows={10} required value={markdown} onChange={e=>setMarkdown(e.target.value)}/>{kind==="slide_md"&&<small>用单独一行的 --- 分页。</small>}
       <details><summary>正文预览</summary><Markdown skipHtml>{markdown}</Markdown></details></>:
-      <label>课件文件（最大 30 MiB）<input key={kind} type="file" required={!asset} accept={kind==="docx"?".docx":kind==="slide_pdf"?".pdf":".pptx"} onChange={e=>setFile(e.target.files?.[0])}/>{lesson?.filename&&<small>{lesson.filename}</small>}</label>}
+      <label>课件文件（最大 30 MiB）<input key={kind} type="file" required={!asset} accept={extension} onChange={e=>setFile(e.target.files?.[0])}/>{lesson?.filename&&<small>{lesson.filename}</small>}</label>}
     <label><input type="checkbox" checked={preview} onChange={e=>setPreview(e.target.checked)}/> 允许未选课用户试看</label>
     <label><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)}/> 设为已发布课时</label>
     {error&&<p role="alert">{error}</p>}<div><button disabled={busy}>保存课时</button> <button className="quiet" type="button" disabled={busy} onClick={()=>setOpen(false)}>取消</button></div>
@@ -131,29 +133,31 @@ function LessonEditor({course,lesson,chapters,done}:{course:number;chapters?:Det
 function CoursePage({ course, user, back }: {course:number;user:Account;back:()=>void}) {
   const [revision,setRevision]=useState(0), {data,error}=useLoad<Detail>("/courses/"+course,revision);
   const [grades,setGrades]=useState(false),[manage,setManage]=useState(false), [busy,setBusy]=useState(false), [problem,setProblem]=useState("");
+  const archived=data?.status==="archived";
+  const canEdit=!!data && !archived && (data.role==="teacher" || data.role==="ta" || user.global_role==="admin");
   async function action(name:string){setBusy(true);setProblem("");try{await api("/courses/"+course+"/"+name,"POST");setRevision(n=>n+1);}catch(e){setProblem(explain(e));}finally{setBusy(false);}}
   return <main><button className="quiet" onClick={back}>← 全部课程</button>{error && <p role="alert">{error}</p>}
-    {data && <><h1>{data.title}</h1>
+    {data && <><h1>{data.title}</h1>{archived && <p>已归档</p>}
       {data.status==="draft" && (data.role==="teacher"||user.global_role==="admin") && <button disabled={busy} onClick={()=>action("publish")}>发布课程与习题</button>}
       {data.role==="guest" && user.id!==0 && data.status==="published" && !data.invite_required && <button disabled={busy} onClick={()=>action("join")}>加入课程</button>}
       {problem && <p role="alert">{problem}</p>}
-      {(data.role!=="guest" || user.global_role==="admin") && <nav className="tabs"><button aria-pressed={!grades} onClick={()=>{setManage(false);setGrades(false);}}>课程内容</button><button aria-pressed={grades} onClick={()=>{setManage(false);setGrades(true);}}>成绩簿</button>{(data.role==="teacher"||user.global_role==="admin")&&<button aria-pressed={manage} onClick={()=>{setManage(true);setGrades(false);}}>成员与设置</button>}</nav>}
-      {!grades && !manage && (data.role==="teacher"||data.role==="ta"||user.global_role==="admin") && <><Chapters course={data} refresh={()=>setRevision(n=>n+1)}/><LessonEditor course={course} chapters={data.chapters} done={()=>setRevision(n=>n+1)}/></>}
+      {(data.role!=="guest" || user.global_role==="admin") && <nav className="tabs"><button aria-pressed={!grades && !manage} onClick={()=>{setManage(false);setGrades(false);}}>课程内容</button><button aria-pressed={grades} onClick={()=>{setManage(false);setGrades(true);}}>成绩簿</button>{(data.role==="teacher"||user.global_role==="admin")&&<button aria-pressed={manage} onClick={()=>{setManage(true);setGrades(false);}}>成员与设置</button>}</nav>}
+      {!grades && !manage && canEdit && <><Chapters course={data} refresh={()=>setRevision(n=>n+1)}/><LessonEditor course={course} chapters={data.chapters} done={()=>setRevision(n=>n+1)}/></>}
       {data.role==="guest" && user.id!==0 && data.invite_required&&<JoinCode joined={()=>setRevision(n=>n+1)}/>}
       {manage?<ManageCourse course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:grades?<Grades course={course}/>:data.lessons.slice().sort((a,b)=>{
         const pos=(ch?:number)=>data.chapters?.findIndex(x=>x.id===ch)??-1;
         return pos(a.chapter_id)-pos(b.chapter_id)||(a.sort_order??0)-(b.sort_order??0)||a.id-b.id;
       }).map(l=><div className="panel lesson" key={l.id}>
-        <small>{data.chapters?.find(c=>c.id===l.chapter_id)?.title}</small><h2>{l.title}</h2>{(data.role==="teacher"||data.role==="ta"||user.global_role==="admin") && <LessonEditor key={l.revision} course={course} chapters={data.chapters} lesson={l} done={()=>setRevision(n=>n+1)}/>}
+        <small>{data.chapters?.find(c=>c.id===l.chapter_id)?.title}</small><h2>{l.title}</h2>{canEdit && <LessonEditor key={l.revision} course={course} chapters={data.chapters} lesson={l} done={()=>setRevision(n=>n+1)}/>}
         {l.asset_id?<Suspense fallback={<p>加载阅读器…</p>}><FileReaderView key={l.asset_id} id={l.asset_id} kind={l.content_type??"docx"} name={l.filename??"课件"}/></Suspense>:l.content_type==="slide_md" && l.content_md?<Suspense fallback={<p>加载演示…</p>}><Slides text={l.content_md}/></Suspense>:l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>加入课程后可阅读。</p>}
-        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission key={e.id} exercise={e}/>)}</div>)}</>}
+        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission key={e.id} exercise={e} archived={archived}/>)}</div>)}</>}
   </main>;
 }
 
 function Courses({select,guest=false}:{select:(id:number)=>void;guest?:boolean}){
   const {data,error}=useLoad<Course[]>("/courses");
   return <main><h1>课程</h1>{!guest&&<JoinCode joined={select}/>} {error&&<p role="alert">{error}</p>}{!data&&!error&&<p>正在读取课程…</p>}
-    <div className="catalog">{data?.map(c=><button className="card" key={c.id} onClick={()=>select(c.id)}><small>{c.status==="draft"?"待发布":c.role==="guest"?"开放选课":"我的课程"}</small><strong>{c.title}</strong><span>进入课程 →</span></button>)}</div>
+    <div className="catalog">{data?.map(c=><button className="card" key={c.id} onClick={()=>select(c.id)}><small>{c.status==="archived"?"已归档":c.status==="draft"?"待发布":c.role==="guest"?"开放选课":"我的课程"}</small><strong>{c.title}</strong><span>进入课程 →</span></button>)}</div>
     {data?.length===0&&<p>暂无已发布课程。</p>}</main>;
 }
 export function Classroom(){

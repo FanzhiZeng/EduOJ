@@ -61,6 +61,7 @@ server {
     location /internal_uploads/ {
         internal;
         alias /mnt/eduoj/uploads/;
+        add_header X-EduOJ-Node "{{ inventory_hostname }}" always;
         add_header Cache-Control "private, no-store" always;
         add_header X-Content-Type-Options nosniff always;
     }
@@ -68,6 +69,7 @@ server {
     location /internal_testcases/ {
         internal;
         alias /mnt/eduoj/testcases/;
+        add_header X-EduOJ-Node "{{ inventory_hostname }}" always;
         add_header X-Content-Type-Options nosniff always;
         add_header Cache-Control "private, no-store" always;
     }

@@ -177,13 +177,13 @@ func validateCourseware(f *os.File, a AssetFile) error {
 }
 
 func (s Courseware) Open(key string) (*os.File, error) {
-	if s.Directory == "" || !filepath.IsLocal(key) || filepath.Base(key) != key {
+	if s.Directory == "" || key == "." || !filepath.IsLocal(key) || filepath.Base(key) != key {
 		return nil, ErrCourseware
 	}
 	return os.Open(filepath.Join(s.Directory, key))
 }
 func (s Courseware) Discard(key string) error {
-	if !filepath.IsLocal(key) || filepath.Base(key) != key {
+	if s.Directory == "" || key == "." || !filepath.IsLocal(key) || filepath.Base(key) != key {
 		return ErrCourseware
 	}
 	return os.Remove(filepath.Join(s.Directory, key))

@@ -21,6 +21,10 @@ func validTitle(v string) bool {
 }
 
 func staffTransaction(ctx context.Context, db *sql.DB, actor user, course int64, allowTA bool) (*sql.Tx, error) {
+	return courseStaffTransaction(ctx, db, actor, course, allowTA, false)
+}
+
+func courseStaffTransaction(ctx context.Context, db *sql.DB, actor user, course int64, allowTA, includeArchived bool) (*sql.Tx, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -32,7 +36,7 @@ func staffTransaction(ctx context.Context, db *sql.DB, actor user, course int64,
 	// Lock before reading membership. After waiting for a simultaneous membership
 	// change, the following SELECT observes the newly committed role.
 	var id int64
-	err = tx.QueryRowContext(ctx, "SELECT id FROM courses WHERE id=$1 AND status<>'archived' FOR UPDATE", course).Scan(&id)
+	err = tx.QueryRowContext(ctx, "SELECT id FROM courses WHERE id=$1 AND deleted_at IS NULL AND ($2 OR status<>'archived') FOR UPDATE", course, includeArchived).Scan(&id)
 	if err == nil {
 		var allowed bool
 		err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users u WHERE u.id=$1 AND u.is_active AND
@@ -91,7 +95,7 @@ func (s *Server) createCourse(w http.ResponseWriter, r *http.Request, u user) {
 	if b.Visibility == "" {
 		b.Visibility = "public"
 	}
-	if !validTitle(b.Title) || !slugRE.MatchString(b.Slug) || (b.Visibility != "public" && b.Visibility != "private") || len(b.Description) > 8192 {
+	if !validTitle(b.Title) || !slugRE.MatchString(b.Slug) || (b.Visibility != "public" && b.Visibility != "private") || len(b.Description) > 8192 || strings.ContainsRune(b.Description, 0) {
 		fail(w, 400, "请核对课程名称、标识和可见性")
 		return
 	}
@@ -134,7 +138,7 @@ func (s *Server) createCourse(w http.ResponseWriter, r *http.Request, u user) {
 	reply(w, 201, map[string]any{"id": course, "join_code": code})
 }
 func (s *Server) members(w http.ResponseWriter, r *http.Request, u user) {
-	tx, err := staffTransaction(r.Context(), s.DB, u, id(r), false)
+	tx, err := courseStaffTransaction(r.Context(), s.DB, u, id(r), false, true)
 	if err != nil {
 		managementError(w, err)
 		return
