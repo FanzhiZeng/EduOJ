@@ -1,0 +1,66 @@
+export type Account = { id: number; username: string; display_name: string; global_role: string };
+export type Course = { id: number; title: string; status: string; role: string };
+export type Detail = Course & {
+  lessons: { id: number; title: string; content_md: string | null }[];
+  exercises: { id: number; lesson_id: number; title: string; prompt_md: string;
+    time_limit_ms: number; memory_limit_mb: number; samples: { input: string; output: string }[] }[];
+};
+export type Grade = { user_id: number; student: string; exercise_id: number; title: string; score: number };
+export type Verdict = { id: number; status: string; score: number | null; judge_node: string | null;
+  cases: {case_no: number; status: string; time_ms: number; memory_kb: number}[] };
+
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+let accessToken = "";
+let generation = 0;
+let refreshing: Promise<void> | undefined;
+
+async function request<T>(path: string, method: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const timeout = AbortSignal.timeout(10000);
+  const response = await fetch("/api/v1" + path, {
+    method, credentials: "same-origin", cache: "no-store",
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    headers: { ...(body === undefined ? {} : {"Content-Type": "application/json"}),
+      ...(accessToken ? { Authorization: "Bearer " + accessToken } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok || data.code !== 0) throw new ApiError(response.status, data.message || "请求失败");
+  return data.data as T;
+}
+async function refresh() {
+  if (!refreshing) {
+    const start = generation;
+    refreshing = request<{access_token: string}>("/auth/refresh","POST").then(result => {
+      if (generation === start) accessToken = result.access_token;
+    }).finally(() => { refreshing = undefined; });
+  }
+  return refreshing;
+}
+export async function api<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+  try { return await request<T>(path,method,body,signal); }
+  catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401 || signal?.aborted) throw e;
+    await refresh();
+    return request<T>(path, method, body, signal);
+  }
+}
+export async function login(name: string, password: string) {
+  const data = await request<{access_token: string}>("/auth/login","POST",{login:name,password});
+  generation++; accessToken = data.access_token;
+  return api<Account>("/me");
+}
+export async function register(username: string, email: string, password: string) {
+  await request("/auth/register","POST",{username,email,password});
+}
+export async function logout() {
+  await request("/auth/logout","POST");
+  generation++; accessToken = "";
+}
+export function explain(e: unknown) {
+  if (e instanceof ApiError) return e.message;
+  if (e instanceof DOMException && e.name === "TimeoutError") return "请求超时，请重试。";
+  return "暂时无法连接教学服务，请重试。";
+}

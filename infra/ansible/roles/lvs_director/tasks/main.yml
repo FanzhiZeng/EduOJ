@@ -47,6 +47,11 @@
     enabled: false
   when: "'nginx.service' in ansible_facts.services"
 
+- name: Check whether HTTPS application nodes have been deployed
+  ansible.builtin.stat:
+    path: /etc/keepalived/eduoj-https.enabled
+  register: eduoj_web_tls
+
 - name: Install and validate Keepalived configuration
   ansible.builtin.template:
     src: keepalived.conf.j2

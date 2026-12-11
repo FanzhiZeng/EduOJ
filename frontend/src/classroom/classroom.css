@@ -1,0 +1,33 @@
+.classroom { min-height:100vh; background:#f5f6f1; color:#20332b; }
+.classroom header { background:#153c35; display:flex; align-items:center; justify-content:space-between; gap:1rem; min-height:3rem; }
+.classroom header a { color:white; text-decoration:none; }
+.classroom header>a { font-size:1.35rem; letter-spacing:.02em; }
+.classroom header nav,.classroom .tabs { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; }
+.classroom header .quiet { color:white; margin:0; }
+.classroom main { max-width:54rem; margin:2.8rem auto; }
+.classroom main.entry { max-width:26rem; }
+.classroom h1 { margin:.75rem 0 1.6rem; font-size:clamp(1.8rem,5vw,2.6rem); }
+.classroom h2 { font-size:1.4rem; }
+.classroom .panel,.classroom .card { border:1px solid #cbd6cc; border-radius:.75rem; background:white; padding:clamp(1.25rem,4vw,2.2rem); margin-bottom:1rem; }
+.classroom .catalog,.classroom .samples { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:1rem; }
+.classroom .card { display:grid; gap:.9rem; text-align:left; color:inherit; margin:0; }
+.classroom .card:hover { border-color:#437b65; }
+.classroom .card strong { font-size:1.35rem; }
+.classroom .card span,.classroom small,.classroom .meta { color:#476455; }
+.classroom form { display:grid; gap:.55rem; }
+.classroom label { font-weight:600; margin-top:.6rem; }
+.classroom input,.classroom textarea { padding:.7rem; border:1px solid #849d8c; border-radius:.35rem; font:inherit; color:inherit; min-width:0; }
+.classroom textarea,.classroom code,.classroom pre { font-family:ui-monospace,Consolas,monospace; }
+.classroom textarea { resize:vertical; }
+.classroom button { justify-self:start; }
+.classroom .quiet { background:transparent; padding:.5rem 0; color:#23614f; }
+.classroom .tabs { margin:1rem 0; }
+.classroom .tabs button { margin:0; color:#285844; background:#e1ebe3; }
+.classroom .tabs [aria-pressed=true] { background:#215645; color:white; }
+.classroom .lesson p,.classroom .lesson li { line-height:1.8; }
+.classroom pre,.classroom .verdict { padding:1rem; border-radius:.35rem; background:#eef2ed; overflow:auto; }
+.classroom .problem { border-top:1px solid #d2ddd4; margin-top:1.5rem; }
+.classroom .samples { margin:1rem 0; }
+.classroom table { width:100%; border-collapse:collapse; margin-top:1rem; }
+.classroom th,.classroom td { padding:.6rem; text-align:left; border-bottom:1px solid #d2ddd4; }
+.classroom [role=alert] { color:#922d26; }

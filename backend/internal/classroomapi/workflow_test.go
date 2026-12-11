@@ -128,7 +128,7 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", dir+"/judge.sock")
 		}}
 		defer transport.CloseIdleConnections()
-		worker := judge.Worker{DB: db, Cache: cache, Cases: root, Node: "sandbox-test", Sandbox: judge.Sandbox{Client: &http.Client{Transport: transport}, Token: strings.TrimSpace(string(key))}}
+		worker := judge.Worker{DB: db, Cache: cache, Cases: root, Node: "sandbox-test", Sandbox: judge.Sandbox{URL: "http://localhost/run", Client: &http.Client{Transport: transport}, Token: strings.TrimSpace(string(key))}}
 		sent, err := teaching.DispatchOne(ctx, db, cache)
 		if !sent || err != nil {
 			t.Fatal("dispatch failed", err)

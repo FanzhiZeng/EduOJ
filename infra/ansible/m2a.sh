@@ -10,12 +10,16 @@ mkdir -p "$secrets" "$state"
 # Generate once under a lock, then publish each complete token atomically.
 (
   flock 9
-  for node in vm2 vm3; do
+  for node in vm2 vm3 jwt; do
     if [[ ! -s "$secrets/$node.token" ]]; then
       openssl rand -hex 32 > "$secrets/$node.tmp"
       mv "$secrets/$node.tmp" "$secrets/$node.token"
     fi
   done
+  if [[ ! -s "$secrets/teacher.password" ]]; then
+    openssl rand -hex 20 > "$secrets/teacher.tmp"
+    mv "$secrets/teacher.tmp" "$secrets/teacher.password"
+  fi
 ) 9>"$secrets/init.lock"
 sandbox="$HOME/.local/share/eduoj/toolchains/go-judge-1.14.2/go-judge"
 mkdir -p "$(dirname "$sandbox")"
@@ -28,9 +32,17 @@ if [[ ! -f "$sandbox" ]]; then
   mv "$transfer" "$sandbox"
 fi
 ( cd "$repo/backend"
-  for target in worker migrate demo; do
+  for target in worker migrate demo api; do
     go build -trimpath -o "bin/eduoj-$target" "./cmd/$target"
   done
 )
-ansible-playbook --syntax-check playbooks/m2a.yml
-ANSIBLE_FORCE_COLOR=0 ansible-playbook -K --vault-password-file "$HOME/.config/eduoj/m1/vault.key" -e "@$HOME/.config/eduoj/m1/credentials.yml" playbooks/m2a.yml | tee "$state/apply.log"
+plays=(playbooks/m2a.yml)
+if [[ "${1:-}" == web ]]; then
+  vip=$(ansible-inventory --host vm1 | python3 -c 'import json,sys;print(json.load(sys.stdin)["eduoj_vip"])')
+  bash prepare-lab-tls.sh "$vip"
+  export PATH="$HOME/.local/share/eduoj/toolchains/node-v24.24.0-linux-x64/bin:$PATH"
+  (cd "$repo/frontend"; npm ci --no-audit --no-fund; npm run build)
+  plays+=(playbooks/m2a-web.yml)
+fi
+ansible-playbook --syntax-check "${plays[@]}"
+ANSIBLE_FORCE_COLOR=0 ansible-playbook -K --vault-password-file "$HOME/.config/eduoj/m1/vault.key" -e "@$HOME/.config/eduoj/m1/credentials.yml" "${plays[@]}" | tee "$state/apply.log"

@@ -6,8 +6,12 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strconv"
+	"sync"
 	"syscall"
 
 	"eduoj.local/backend/internal/judge"
@@ -35,9 +39,18 @@ func main() {
 	if token == "" {
 		log.Fatal("EDUOJ_JUDGE_TOKEN is required")
 	}
-	cases := os.Getenv("EDUOJ_TESTCASE_DIR")
-	if cases == "" {
-		cases = "/mnt/eduoj/testcases"
+	dir := os.Getenv("EDUOJ_STORAGE_DIR")
+	if dir == "" {
+		log.Fatal("EDUOJ_STORAGE_DIR is required")
+	}
+	cases := filepath.Join(dir, "testcases")
+	judgeURL, err := url.Parse(os.Getenv("EDUOJ_JUDGE_URL"))
+	if err != nil || judgeURL.Host == "" || (judgeURL.Scheme != "http" && judgeURL.Scheme != "https") {
+		log.Fatal("EDUOJ_JUDGE_URL must be an HTTP(S) URL")
+	}
+	concurrency, err := strconv.Atoi(os.Getenv("EDUOJ_WORKER_CONCURRENCY"))
+	if err != nil || concurrency < 1 || concurrency > 32 {
+		log.Fatal("EDUOJ_WORKER_CONCURRENCY must be 1 to 32")
 	}
 	root, err := os.OpenRoot(cases)
 	if err != nil {
@@ -51,6 +64,11 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	worker := judge.Worker{DB: services.Database(), Cache: services.Cache(), Cases: root.FS(), Node: node,
-		Sandbox: judge.Sandbox{Token: token, Client: &http.Client{Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}}
-	worker.Serve(ctx)
+		Sandbox: judge.Sandbox{URL: judgeURL.JoinPath("run").String(), Token: token, Client: &http.Client{Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}}
+	var group sync.WaitGroup
+	for i := 0; i < concurrency; i++ {
+		group.Add(1)
+		go func() { defer group.Done(); worker.Serve(ctx) }()
+	}
+	group.Wait()
 }

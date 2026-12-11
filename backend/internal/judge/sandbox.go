@@ -16,6 +16,7 @@ import (
 )
 
 type Sandbox struct {
+	URL    string
 	Client *http.Client
 	Token  string
 }
@@ -37,7 +38,7 @@ func (s Sandbox) Run(ctx context.Context, c teaching.Claim, number int, source, 
 	if err != nil {
 		return result, err
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", "http://127.0.0.1:5050/run", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, "POST", s.URL, bytes.NewReader(body))
 	if err != nil {
 		return result, err
 	}

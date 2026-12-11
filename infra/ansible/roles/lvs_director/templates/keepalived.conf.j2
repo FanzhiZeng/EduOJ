@@ -13,16 +13,17 @@ vrrp_instance EDUOJ_VIP {
     }
 }
 
-virtual_server {{ eduoj_vip }} 80 {
+{% for port in ([80, 443] if eduoj_web_tls.stat.exists else [80]) %}
+virtual_server {{ eduoj_vip }} {{ port }} {
     delay_loop 1
     lb_algo {{ eduoj_scheduler }}
     lb_kind DR
     protocol TCP
 {% for app in groups.app_nodes %}
 
-    real_server {{ hostvars[app].ansible_host }} 80 {
+    real_server {{ hostvars[app].ansible_host }} {{ port }} {
         weight {{ hostvars[app].eduoj_weight | default(1) }}
-        HTTP_GET {
+        {{ 'SSL_GET' if port == 443 else 'HTTP_GET' }} {
             url {
                 path /healthz
                 status_code 200
@@ -34,3 +35,4 @@ virtual_server {{ eduoj_vip }} 80 {
     }
 {% endfor %}
 }
+{% endfor %}

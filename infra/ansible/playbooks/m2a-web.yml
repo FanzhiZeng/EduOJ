@@ -1,0 +1,93 @@
+---
+- name: Initialize the demo teacher and both draft courses
+  hosts: data
+  gather_facts: false
+  tasks:
+    - name: Seed editable course drafts
+      ansible.builtin.command: "{{ eduoj_root }}/backend/bin/eduoj-demo -owner eduoj_teacher"
+      environment:
+        EDUOJ_DATABASE_URL: "postgres://eduoj:{{ eduoj_pg_password }}@127.0.0.1:5432/eduoj?sslmode=disable"
+        EDUOJ_BOOTSTRAP_PASSWORD: "{{ lookup('ansible.builtin.file',lookup('env','HOME')+'/.config/eduoj/m2a/teacher.password') }}"
+      no_log: true
+      changed_when: false
+
+- name: Install the authenticated teaching site on both backends
+  hosts: app_nodes
+  serial: 1
+  become: true
+  tasks:
+    - name: Install TLS and service directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+      loop: [/etc/nginx/eduoj-server.d, /etc/eduoj/tls, /etc/systemd/system/eduoj-api.service.d]
+    - name: Install the node certificate and its private key
+      ansible.builtin.copy:
+        src: "{{ lookup('env','HOME') }}/.config/eduoj/m2a/pki/{{ inventory_hostname }}.{{ item }}"
+        dest: "/etc/eduoj/tls/web.{{ item }}"
+        owner: root
+        mode: "{{ '0600' if item == 'key' else '0644' }}"
+      loop: [crt,key]
+      no_log: true
+      notify: Apply classroom Nginx
+    - name: Enable TLS routing
+      ansible.builtin.copy:
+        dest: /etc/nginx/eduoj-server.d/tls.conf
+        mode: '0644'
+        content: |
+          listen 443 ssl;
+          ssl_certificate /etc/eduoj/tls/web.crt;
+          ssl_certificate_key /etc/eduoj/tls/web.key;
+          ssl_protocols TLSv1.2 TLSv1.3;
+      notify: Apply classroom Nginx
+    - name: Install common access-token key
+      ansible.builtin.copy:
+        dest: /etc/eduoj/auth.env
+        mode: '0600'
+        content: |
+          EDUOJ_JWT_KEY={{ lookup('ansible.builtin.file',lookup('env','HOME')+'/.config/eduoj/m2a/jwt.token') }}
+      no_log: true
+      notify: Apply classroom API
+    - name: Enable teaching API configuration
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/eduoj-api.service.d/classroom.conf
+        mode: '0644'
+        content: |
+          [Service]
+          EnvironmentFile=/etc/eduoj/auth.env
+      notify: Apply classroom API
+    - ansible.builtin.include_role: {name: eduoj_api}
+    - ansible.builtin.include_role: {name: nginx}
+    - name: Allow HTTPS on the experiment interface
+      community.general.ufw:
+        rule: allow
+        direction: in
+        interface: "{{ eduoj_interface }}"
+        from_ip: "{{ eduoj_lan }}"
+        to_port: '443'
+        proto: tcp
+  handlers:
+    - name: Apply classroom API
+      ansible.builtin.systemd_service: {name: eduoj-api, daemon_reload: true, state: restarted}
+    - name: Apply classroom Nginx
+      ansible.builtin.systemd_service: {name: nginx, state: reloaded}
+
+- name: Advertise HTTPS after both backends are ready
+  hosts: director
+  become: true
+  tasks:
+    - name: Allow HTTPS on the experiment interface
+      community.general.ufw:
+        rule: allow
+        direction: in
+        interface: "{{ eduoj_interface }}"
+        from_ip: "{{ eduoj_lan }}"
+        to_port: '443'
+        proto: tcp
+    - name: Mark TLS rollout complete
+      ansible.builtin.copy:
+        dest: /etc/keepalived/eduoj-https.enabled
+        content: "M2a\n"
+        mode: '0644'
+    - ansible.builtin.include_role: {name: lvs_director}

@@ -97,6 +97,9 @@
           RequiresMountsFor=/mnt/eduoj
           [Service]
           User=eduoj
+          Environment=EDUOJ_STORAGE_DIR=/mnt/eduoj
+          Environment=EDUOJ_JUDGE_URL=http://127.0.0.1:5050
+          Environment=EDUOJ_WORKER_CONCURRENCY={{ eduoj_worker_concurrency | default(1) }}
           EnvironmentFile=/etc/eduoj/api.env
           EnvironmentFile=/etc/eduoj/judge-token.env
           ExecStart=/usr/local/bin/eduoj-worker -serve
