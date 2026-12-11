@@ -31,3 +31,16 @@
 .classroom table { width:100%; border-collapse:collapse; margin-top:1rem; }
 .classroom th,.classroom td { padding:.6rem; text-align:left; border-bottom:1px solid #d2ddd4; }
 .classroom [role=alert] { color:#922d26; }
+
+.classroom form label:has(select),.classroom form label:has(input:not([type=checkbox])),.classroom form label:has(textarea){display:grid;gap:.4rem}
+.classroom select { font:inherit; padding:.55rem; color:inherit; max-width:100%; }
+.classroom details summary { cursor:pointer; font-weight:600; }
+.classroom .reader {margin:1rem 0}
+.classroom .reader iframe,.classroom .reveal,.classroom .pdf-reader {width:100%;min-height:24rem;border:1px solid #bac9bf;background:#fff}
+.classroom .reader iframe,.classroom .reveal {height:min(65vh,42rem)}
+.classroom .reader-tools {display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin:.5rem 0}
+.classroom .reader-tools button {margin:0}
+.classroom .pdf-reader {padding:.6rem;box-sizing:border-box;overflow:auto}
+.classroom .pdf-reader canvas {width:100%;height:auto;display:block}
+.classroom .reveal .slides section {font-size:1.65rem;box-sizing:border-box;padding:1.8rem}
+.classroom :fullscreen {background:white}

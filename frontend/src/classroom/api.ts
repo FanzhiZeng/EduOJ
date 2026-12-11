@@ -1,7 +1,9 @@
 export type Account = { id: number; username: string; display_name: string; global_role: string };
 export type Course = { id: number; title: string; status: string; role: string };
 export type Detail = Course & {
-  lessons: { id: number; title: string; content_md: string | null; revision: number; is_published: boolean }[];
+  description?:string; visibility?:"public"|"private"; join_code?:string; invite_required?:boolean;
+  chapters?:{id:number;title:string;sort_order:number}[];
+  lessons: { id: number; title: string; content_md: string | null; revision: number; is_published: boolean; content_type?:import("./Courseware").Format; chapter_id?:number; sort_order?:number; is_free_preview?:boolean; asset_id?:number; filename?:string }[];
   exercises: { id: number; lesson_id: number; title: string; prompt_md: string;
     time_limit_ms: number; memory_limit_mb: number; samples: { input: string; output: string }[] }[];
 };
@@ -64,4 +66,15 @@ export function explain(e: unknown) {
   if (e instanceof ApiError) return e.message;
   if (e instanceof DOMException && e.name === "TimeoutError") return "请求超时，请重试。";
   return "暂时无法连接教学服务，请重试。";
+}
+
+export async function binary(path:string,init:RequestInit={},signal?:AbortSignal):Promise<Response>{
+  const timeout=AbortSignal.timeout(120000);
+  const send=()=>fetch("/api/v1"+path,{...init,credentials:"same-origin",cache:"no-store",
+    signal:signal?AbortSignal.any([signal,timeout]):timeout,
+    headers:{...init.headers,...(accessToken?{Authorization:"Bearer "+accessToken}:{})}});
+  let r=await send();
+  if(r.status===401 && accessToken && !signal?.aborted){await refresh();r=await send();}
+  if(!r.ok){const d=await r.json().catch(()=>null);throw new ApiError(r.status,d?.message||"课件请求失败（HTTP "+r.status+"）");}
+  return r;
 }

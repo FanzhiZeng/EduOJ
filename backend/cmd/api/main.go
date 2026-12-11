@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"eduoj.local/backend/internal/storage"
@@ -57,6 +58,14 @@ func main() {
 			log.Fatal("invalid classroom service configuration")
 		}
 		classroom := classroomapi.Server{DB: health.Database(), Cache: health.Cache(), SigningKey: secret}
+		root := os.Getenv("EDUOJ_STORAGE_DIR")
+		if root != "" {
+			classroom.Files = storage.Courseware{Directory: filepath.Join(root, "uploads", "courseware")}
+		}
+		classroom.FileServeMode = os.Getenv("EDUOJ_FILE_SERVE_MODE")
+		if classroom.FileServeMode != "" && classroom.FileServeMode != "direct" && classroom.FileServeMode != "x-accel" {
+			log.Fatal("invalid EDUOJ_FILE_SERVE_MODE")
+		}
 		mux.Handle("/api/v1/", classroom.Handler())
 	}
 	server := &http.Server{

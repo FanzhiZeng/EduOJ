@@ -43,7 +43,7 @@ func Join(ctx context.Context, db *sql.DB, user, course int64) error {
 	var available bool
 	err := db.QueryRowContext(ctx, `WITH eligible AS (
       SELECT c.id AS course_id,u.id AS user_id FROM courses c,users u
-      WHERE c.id=$2 AND c.status='published' AND u.id=$1 AND u.is_active
+      WHERE c.id=$2 AND c.status='published' AND c.visibility='public' AND c.join_code IS NULL AND u.id=$1 AND u.is_active
     ), enrollment AS (
       INSERT INTO course_members(course_id,user_id,role)
       SELECT course_id,user_id,'student' FROM eligible ON CONFLICT DO NOTHING

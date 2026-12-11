@@ -185,6 +185,17 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, sessionCookie("", -1))
 	reply(w, 200, nil)
 }
+func (s *Server) optionalUser(next userHandler) http.HandlerFunc {
+	authenticated := s.withUser(next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "" {
+			next(w, r, user{GlobalRole: "guest"})
+			return
+		}
+		authenticated(w, r)
+	}
+}
+
 func (s *Server) withUser(next userHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")

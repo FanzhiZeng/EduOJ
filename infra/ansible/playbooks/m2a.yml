@@ -11,6 +11,14 @@
       no_log: true
       changed_when: false
 
+    - name: Provision shared teaching uploads
+      ansible.builtin.file:
+        path: /srv/eduoj/uploads/courseware
+        state: directory
+        owner: root
+        group: eduoj-files
+        mode: '2770'
+
     - name: Install packaged demo testcase files on the NFS server
       ansible.builtin.copy:
         src: "{{ eduoj_root }}/backend/internal/teaching/demo/testcases/"

@@ -46,6 +46,8 @@
         dest: /etc/eduoj/auth.env
         mode: '0600'
         content: |
+          EDUOJ_STORAGE_DIR=/mnt/eduoj
+          EDUOJ_FILE_SERVE_MODE=x-accel
           EDUOJ_JWT_KEY={{ lookup('ansible.builtin.file',lookup('env','HOME')+'/.config/eduoj/m2a/jwt.token') }}
       no_log: true
       notify: Apply classroom API

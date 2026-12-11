@@ -22,6 +22,7 @@ initdb -D "$lab/pg" -U eduoj_test --encoding=UTF8 --no-locale --auth-local=trust
 pg_ctl -D "$lab/pg" -o "-k $lab -c listen_addresses=''" -l "$lab/pg.log" -w start >/dev/null
 createdb -h "$lab" -U eduoj_test eduoj_m2a_test
 createdb -h "$lab" -U eduoj_test eduoj_m2a_http
+createdb -h "$lab" -U eduoj_test eduoj_roles_test
 createdb -h "$lab" -U eduoj_test eduoj_m2a_takeover
 redis-server --port 0 --unixsocket "$lab/redis.sock" --unixsocketperm 700 --save "" --appendonly no --dir "$lab" >"$lab/redis.log" 2>&1 &
 redis_pid=$!

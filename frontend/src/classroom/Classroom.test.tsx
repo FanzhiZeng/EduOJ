@@ -81,12 +81,12 @@ describe("Classroom", () => {
     fireEvent.click(await add());
     fireEvent.change(screen.getByLabelText("课时标题"), { target: { value: "第一节" } });
     fireEvent.change(screen.getByLabelText("Markdown 正文"), { target: { value: "课堂练习" } });
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "设为已发布课时" }));
     fireEvent.click(screen.getByRole("button", { name: "保存课时" }));
     fireEvent.click(await add());
     expect((screen.getByLabelText("课时标题") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Markdown 正文") as HTMLTextAreaElement).value).toBe("");
-    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("checkbox", { name: "设为已发布课时" }) as HTMLInputElement).checked).toBe(false);
   });
 
   it("preserves teacher editor and displays 409 conflict message on stale lesson revision", async () => {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"eduoj.local/backend/internal/storage"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -22,9 +23,11 @@ import (
 )
 
 type Server struct {
-	DB         *sql.DB
-	Cache      *redis.Client
-	SigningKey []byte
+	DB            *sql.DB
+	Cache         *redis.Client
+	SigningKey    []byte
+	Files         storage.Courseware
+	FileServeMode string
 }
 
 type user struct {
@@ -43,8 +46,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/admin/password", s.withUser(s.changeAdminPassword))
 	mux.HandleFunc("POST /api/v1/auth/logout", s.logout)
 	mux.HandleFunc("GET /api/v1/me", s.withUser(func(w http.ResponseWriter, r *http.Request, u user) { reply(w, 200, u) }))
-	mux.HandleFunc("GET /api/v1/courses", s.withUser(s.courses))
-	mux.HandleFunc("GET /api/v1/courses/{id}", s.withUser(s.course))
+	mux.HandleFunc("GET /api/v1/courses", s.optionalUser(s.courses))
+	mux.HandleFunc("POST /api/v1/courses", s.withUser(s.createCourse))
+	mux.HandleFunc("PATCH /api/v1/courses/{id}", s.withUser(s.courseSettings))
+	mux.HandleFunc("POST /api/v1/courses/join-by-code", s.withUser(s.joinByCode))
+	mux.HandleFunc("GET /api/v1/courses/{id}/members", s.withUser(s.members))
+	mux.HandleFunc("PUT /api/v1/courses/{id}/members", s.withUser(s.memberChange))
+	mux.HandleFunc("DELETE /api/v1/courses/{id}/members/{member}", s.withUser(s.memberChange))
+	mux.HandleFunc("POST /api/v1/courses/{id}/assets", s.withUser(s.upload))
+	mux.HandleFunc("GET /api/v1/assets/{id}/content", s.optionalUser(s.assetContent))
+	mux.HandleFunc("POST /api/v1/courses/{id}/chapters", s.withUser(s.chapter))
+	mux.HandleFunc("PUT /api/v1/courses/{id}/chapters/{chapter}", s.withUser(s.chapter))
+	mux.HandleFunc("POST /api/v1/courses/{id}/archive", s.withUser(s.archive))
+
+	mux.HandleFunc("GET /api/v1/courses/{id}", s.optionalUser(s.course))
 	mux.HandleFunc("POST /api/v1/courses/{id}/lessons", s.withUser(s.saveLesson))
 	mux.HandleFunc("PUT /api/v1/courses/{id}/lessons/{lesson}", s.withUser(s.saveLesson))
 	mux.HandleFunc("POST /api/v1/courses/{id}/join", s.withUser(s.join))
@@ -65,7 +80,11 @@ func (s *Server) Handler() http.Handler {
 				return
 			}
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		budget := 5 * time.Second
+		if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/assets") {
+			budget = 2 * time.Minute
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), budget)
 		defer cancel()
 		mux.ServeHTTP(w, r.WithContext(ctx))
 	})

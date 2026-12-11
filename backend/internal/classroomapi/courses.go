@@ -28,19 +28,25 @@ func (s *Server) queryJSON(w http.ResponseWriter, r *http.Request, q string, arg
 }
 func (s *Server) courses(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY v.id),'[]') FROM (
-      SELECT c.id,c.title,c.slug,c.description,c.status,COALESCE(m.role,'guest') AS role
+      SELECT c.id,c.title,c.slug,c.description,c.status,c.visibility,(c.join_code IS NOT NULL) invite_required,COALESCE(m.role,'guest') AS role
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
-      WHERE c.status='published' OR m.role IN ('teacher','ta') OR $2='admin'
+      WHERE (c.status='published' AND (c.visibility='public' OR m.user_id IS NOT NULL)) OR m.role IN ('teacher','ta') OR $2='admin'
     ) v`, u.ID, u.GlobalRole)
 }
 func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `WITH visible AS (
       SELECT c.*,COALESCE(m.role,'guest') role,($3='admin' OR m.role IN ('teacher','ta')) staff
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
-      WHERE c.id=$2 AND (c.status='published' OR m.role IN ('teacher','ta') OR $3='admin')
-    ) SELECT jsonb_build_object('id',c.id,'title',c.title,'status',c.status,'role',c.role,
+      WHERE c.id=$2 AND ((c.status='published' AND (c.visibility='public' OR m.user_id IS NOT NULL)) OR m.role IN ('teacher','ta') OR $3='admin')
+    ) SELECT jsonb_build_object('id',c.id,'title',c.title,'status',c.status,'role',c.role,'visibility',c.visibility,'description',c.description,
+      'join_code',CASE WHEN c.role='teacher' OR $3='admin' THEN c.join_code END,'invite_required',c.join_code IS NOT NULL,
+      'chapters',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',ch.id,'title',ch.title,'sort_order',ch.sort_order) ORDER BY ch.sort_order,ch.id)
+        FROM chapters ch WHERE ch.course_id=c.id),'[]'),
       'lessons',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',l.id,'title',l.title,'revision',l.revision,'is_published',l.is_published,
-        'content_md',CASE WHEN c.role<>'guest' OR c.staff THEN l.content_md END) ORDER BY l.id)
+        'chapter_id',l.chapter_id,'sort_order',l.sort_order,'is_free_preview',l.is_free_preview,'content_type',l.content_type,
+        'asset_id',CASE WHEN c.role<>'guest' OR c.staff OR l.is_free_preview THEN l.primary_asset_id END,
+        'filename',CASE WHEN c.role<>'guest' OR c.staff OR l.is_free_preview THEN (SELECT a.original_filename FROM courseware_assets a WHERE a.id=l.primary_asset_id) END,
+        'content_md',CASE WHEN c.role<>'guest' OR c.staff OR l.is_free_preview THEN l.content_md END) ORDER BY l.sort_order,l.id)
         FROM lessons l WHERE l.course_id=c.id AND (l.is_published OR c.staff)),'[]'),
       'exercises',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
         'prompt_md',e.prompt_md,'samples',p.samples_json,'time_limit_ms',p.time_limit_ms,'memory_limit_mb',p.memory_limit_mb) ORDER BY e.id)
@@ -124,49 +130,79 @@ func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
 		Markdown  string `json:"content_md"`
 		Published bool   `json:"is_published"`
 		Revision  int64  `json:"revision"`
+		Kind      string `json:"content_type"`
+		Asset     *int64 `json:"asset_id"`
+		Preview   bool   `json:"is_free_preview"`
+		Chapter   *int64 `json:"chapter_id"`
+		Order     int    `json:"sort_order"`
 	}
 	if !read(w, r, &b) {
 		return
 	}
+	if b.Kind == "" {
+		b.Kind = "markdown"
+	}
+	textLesson := b.Kind == "markdown" || b.Kind == "slide_md"
+	if !textLesson && b.Kind != "docx" && b.Kind != "slide_pdf" && b.Kind != "slide_pptx" {
+		fail(w, 400, "课件格式无效")
+		return
+	}
+	if textLesson != (b.Asset == nil) {
+		fail(w, 400, "文件课时需选择对应课件")
+		return
+	}
 	b.Title = strings.TrimSpace(b.Title)
-	if b.Title == "" || strings.ContainsRune(b.Title, 0) || utf8.RuneCountInString(b.Title) > 160 || strings.TrimSpace(b.Markdown) == "" || len(b.Markdown) > 128<<10 || strings.ContainsRune(b.Markdown, 0) {
+	if b.Title == "" || strings.ContainsRune(b.Title, 0) || utf8.RuneCountInString(b.Title) > 160 || (textLesson && strings.TrimSpace(b.Markdown) == "") || len(b.Markdown) > 128<<10 || strings.ContainsRune(b.Markdown, 0) {
 		fail(w, 400, "请填写课时标题（最多 160 字符）和 Markdown 正文（最多 128 KiB）")
 		return
 	}
 	ctx := r.Context()
-	tx, err := s.DB.BeginTx(ctx, nil)
+	course := id(r)
+	tx, err := staffTransaction(ctx, s.DB, u, course, true)
 	if err != nil {
-		fail(w, 503, "课时暂不可用")
+		managementError(w, err)
 		return
 	}
 	defer tx.Rollback()
-	var course int64
-	err = tx.QueryRowContext(ctx, `SELECT c.id FROM courses c WHERE c.id=$1 AND c.status<>'archived'
-      AND ($3='admin' OR EXISTS (SELECT 1 FROM course_members m WHERE m.course_id=c.id AND m.user_id=$2 AND m.role='teacher')) FOR UPDATE OF c`,
-		id(r), u.ID, u.GlobalRole).Scan(&course)
-	if errors.Is(err, sql.ErrNoRows) {
-		fail(w, 403, "需要课程教师权限")
-		return
+	if b.Asset != nil {
+		var ok bool
+		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM courseware_assets WHERE course_id=$1 AND id=$2 AND content_type=$3)", course, b.Asset, b.Kind).Scan(&ok)
+		if err != nil {
+			managementError(w, err)
+			return
+		}
+		if !ok {
+			fail(w, 400, "请选择本课程内的同类型课件")
+			return
+		}
 	}
-	if err != nil {
-		fail(w, 503, "课时暂不可用")
-		return
+	if b.Chapter != nil {
+		var ok bool
+		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM chapters WHERE course_id=$1 AND id=$2)", course, b.Chapter).Scan(&ok)
+		if err != nil {
+			managementError(w, err)
+			return
+		}
+		if !ok {
+			fail(w, 400, "请选择本课程的章节")
+			return
+		}
 	}
 	var lesson, revision int64
 	code := 200
 	if r.Method == "POST" {
 		code = 201
-		err = tx.QueryRowContext(ctx, "INSERT INTO lessons(course_id,title,content_md,is_published) VALUES ($1,$2,$3,$4) RETURNING id,revision",
-			course, b.Title, b.Markdown, b.Published).Scan(&lesson, &revision)
+		err = tx.QueryRowContext(ctx, "INSERT INTO lessons(course_id,title,content_md,is_published,content_type,primary_asset_id,is_free_preview,chapter_id,sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,revision",
+			course, b.Title, b.Markdown, b.Published, b.Kind, b.Asset, b.Preview, b.Chapter, b.Order).Scan(&lesson, &revision)
 	} else {
 		key, e := strconv.ParseInt(r.PathValue("lesson"), 10, 64)
 		if e != nil || key <= 0 || b.Revision <= 0 {
 			fail(w, 400, "缺少有效课时版本")
 			return
 		}
-		err = tx.QueryRowContext(ctx, `UPDATE lessons SET title=$3,content_md=$4,is_published=$5,revision=revision+1
+		err = tx.QueryRowContext(ctx, `UPDATE lessons SET title=$3,content_md=$4,is_published=$5,revision=revision+1,content_type=$7,primary_asset_id=$8,is_free_preview=$9,chapter_id=$10,sort_order=$11
           WHERE course_id=$1 AND id=$2 AND revision=$6 RETURNING id,revision`,
-			course, key, b.Title, b.Markdown, b.Published, b.Revision).Scan(&lesson, &revision)
+			course, key, b.Title, b.Markdown, b.Published, b.Revision, b.Kind, b.Asset, b.Preview, b.Chapter, b.Order).Scan(&lesson, &revision)
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 409, "课时已变更，请刷新后核对再保存")
 			return

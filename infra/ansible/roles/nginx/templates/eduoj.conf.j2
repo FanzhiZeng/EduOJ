@@ -55,6 +55,7 @@ server {
     location /internal_uploads/ {
         internal;
         alias /mnt/eduoj/uploads/;
+        add_header Cache-Control "private, no-store" always;
         add_header X-Content-Type-Options nosniff always;
     }
 
