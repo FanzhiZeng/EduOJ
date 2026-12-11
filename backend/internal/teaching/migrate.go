@@ -1,0 +1,57 @@
+package teaching
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"embed"
+	"fmt"
+	"io/fs"
+)
+
+//go:embed migrations/*.sql
+var scripts embed.FS
+
+// Migrate serializes concurrent deployers and commits schema changes with their checksum.
+func Migrate(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(10837291)"); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS eduoj_migrations (name text PRIMARY KEY, sha256 text NOT NULL)"); err != nil {
+		return err
+	}
+	names, err := fs.Glob(scripts, "migrations/*.sql")
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		data, err := scripts.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		checksum := fmt.Sprintf("%x", sha256.Sum256(data))
+		var old string
+		err = tx.QueryRowContext(ctx, "SELECT sha256 FROM eduoj_migrations WHERE name=$1", name).Scan(&old)
+		if err == nil {
+			if old != checksum {
+				return fmt.Errorf("applied migration %s has changed", name)
+			}
+			continue
+		}
+		if err != sql.ErrNoRows {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, string(data)); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO eduoj_migrations VALUES ($1,$2)", name, checksum); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

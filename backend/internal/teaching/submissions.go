@@ -1,0 +1,142 @@
+package teaching
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"unicode/utf8"
+)
+
+var ErrSource = errors.New("Python source must be valid UTF-8 and 1 to 65536 bytes")
+var ErrUnavailable = errors.New("exercise is unavailable for submission")
+
+// Submit records the source, pins the grading inputs and creates a durable delivery
+// obligation. A worker can never observe a partially created submission.
+func Submit(ctx context.Context, db *sql.DB, user, exercise int64, source string) (int64, int64, error) {
+	if len(source) == 0 || len(source) > 65536 || !utf8.ValidString(source) {
+		return 0, 0, ErrSource
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+	var sid, run int64
+	// The same statement snapshot covers publication, membership and testcase version.
+	err = tx.QueryRowContext(ctx, `
+WITH eligible AS (
+ SELECT e.id,e.course_id,p.testcase_version,e.grading_rule_version,p.time_limit_ms,p.memory_limit_mb,e.max_score,
+        (SELECT count(*) FROM oj_testcases t WHERE t.exercise_id=e.id AND t.testcase_version=p.testcase_version) AS n
+ FROM exercises e JOIN lessons l ON l.id=e.lesson_id JOIN courses c ON c.id=e.course_id
+ JOIN oj_problems p ON p.exercise_id=e.id
+ JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
+ JOIN users u ON u.id=m.user_id
+ WHERE e.id=$2 AND u.is_active AND c.status='published' AND l.is_published AND e.is_published
+), submission AS (
+ INSERT INTO exercise_submissions(course_id,exercise_id,user_id,language,source_code)
+ SELECT course_id,id,$1,'python3',$3 FROM eligible WHERE n>0 RETURNING id
+)
+INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score)
+SELECT s.id,e.testcase_version,e.grading_rule_version,e.time_limit_ms,e.memory_limit_mb,e.n,e.max_score
+FROM submission s CROSS JOIN eligible e RETURNING submission_id,id`, user, exercise, source).Scan(&sid, &run)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, ErrUnavailable
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE exercise_submissions SET current_run_id=$1 WHERE id=$2", run, sid); err != nil {
+		return 0, 0, err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO judge_jobs(run_id) VALUES ($1)", run); err != nil {
+		return 0, 0, err
+	}
+	if err = tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	return sid, run, nil
+}
+
+type Claim struct {
+	RunID, Attempt                        int64
+	Node                                  string
+	CaseCount, TimeLimitMS, MemoryLimitMB int
+}
+
+func ClaimRun(ctx context.Context, db *sql.DB, run int64, node string) (Claim, bool, error) {
+	c := Claim{RunID: run, Node: node}
+	if node == "" {
+		return c, false, errors.New("worker identity required")
+	}
+	err := db.QueryRowContext(ctx, `UPDATE submission_judge_runs SET
+      status='Judging', claim_attempt=claim_attempt+1, claimed_by=$2,
+      lease_expires_at=statement_timestamp() + interval '25 seconds' +
+        (time_limit_ms::bigint * testcase_count) * interval '1 millisecond'
+      WHERE id=$1 AND (status='Pending' OR (status='Judging' AND lease_expires_at<=statement_timestamp()))
+      RETURNING claim_attempt,testcase_count,time_limit_ms,memory_limit_mb`, run, node).
+		Scan(&c.Attempt, &c.CaseCount, &c.TimeLimitMS, &c.MemoryLimitMB)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, false, nil
+	}
+	return c, err == nil, err
+}
+
+// CaseResult contains only student-visible measurements. Test inputs, expected
+// answers and the program's output never enter the public result payload.
+type CaseResult struct {
+	Number   int    `json:"case_no"`
+	Status   string `json:"status"`
+	TimeMS   int64  `json:"time_ms"`
+	MemoryKB int64  `json:"memory_kb"`
+}
+
+func FinishRun(ctx context.Context, db *sql.DB, c Claim, results []CaseResult) (bool, error) {
+	if len(results) != c.CaseCount || len(results) == 0 {
+		return false, errors.New("incomplete case results")
+	}
+	passed, status := 0, "AC"
+	for i, r := range results {
+		if r.Number != i+1 || r.TimeMS < 0 || r.MemoryKB < 0 {
+			return false, fmt.Errorf("invalid measurements for case %d", i+1)
+		}
+		switch r.Status {
+		case "AC":
+			passed++
+		case "WA", "TLE", "MLE", "RE", "CE", "OLE", "SE":
+			if status == "AC" || r.Status == "SE" {
+				status = r.Status
+			}
+		default:
+			return false, fmt.Errorf("unknown verdict %q", r.Status)
+		}
+	}
+	detail, err := json.Marshal(results)
+	if err != nil {
+		return false, err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	var run int64
+	err = tx.QueryRowContext(ctx, `UPDATE submission_judge_runs SET status=$4,
+      score=CASE WHEN $4='SE' THEN NULL ELSE round(max_score::numeric*$5/testcase_count,2) END,
+      case_results_json=$6, finished_at=statement_timestamp()
+      WHERE id=$1 AND claimed_by=$2 AND claim_attempt=$3 AND status='Judging' AND testcase_count=$7 RETURNING id`,
+		c.RunID, c.Node, c.Attempt, status, passed, string(detail), len(results)).Scan(&run)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var closed int64
+	if err = tx.QueryRowContext(ctx, "UPDATE judge_jobs SET dispatch_status='done' WHERE run_id=$1 RETURNING run_id", run).Scan(&closed); err != nil {
+		return false, err
+	}
+	err = tx.Commit()
+	return err == nil, err
+}

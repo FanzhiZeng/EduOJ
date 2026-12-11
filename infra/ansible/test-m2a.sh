@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+export PATH="$HOME/.local/share/eduoj/toolchains/go1.27.5/bin:/usr/lib/postgresql/14/bin:$PATH"
+umask 077
+lab=$(mktemp -d /tmp/eduoj-m2a.XXXXXXXX)
+cleanup() {
+  pg_ctl -D "$lab/pg" -m fast -w stop >/dev/null 2>&1 || true
+  if [[ -n "${redis_pid:-}" ]]; then
+    kill "$redis_pid" 2>/dev/null || true
+    wait "$redis_pid" 2>/dev/null || true
+  fi
+  rm -rf -- "$lab"
+}
+trap cleanup EXIT
+initdb -D "$lab/pg" -U eduoj_test --encoding=UTF8 --no-locale --auth-local=trust --auth-host=reject >"$lab/init.log"
+pg_ctl -D "$lab/pg" -o "-k $lab -c listen_addresses=''" -l "$lab/pg.log" -w start >/dev/null
+createdb -h "$lab" -U eduoj_test eduoj_m2a_test
+redis-server --port 0 --unixsocket "$lab/redis.sock" --unixsocketperm 700 --save "" --appendonly no --dir "$lab" >"$lab/redis.log" 2>&1 &
+redis_pid=$!
+for ((i=0; i<50; i++)); do
+  [[ -S "$lab/redis.sock" ]] && break
+  sleep 0.1
+done
+cd "$repo/backend"
+EDUOJ_TEST_SOCKET_DIR="$lab" go test -count=1 -v ./internal/teaching
