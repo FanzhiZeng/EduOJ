@@ -73,6 +73,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/exercises/{id}", s.withUser(s.saveChoice))
 	mux.HandleFunc("GET /api/v1/exercises/{id}/choice-attempts", s.withUser(s.choiceHistory))
 	mux.HandleFunc("GET /api/v1/exercises/{id}/testcases", s.optionalUser(s.listCases))
+	mux.HandleFunc("PUT /api/v1/exercises/{id}/templates", s.withUser(s.saveTemplates))
 	mux.HandleFunc("POST /api/v1/exercises/{id}/testcases", s.withUser(s.importCases))
 	mux.HandleFunc("PATCH /api/v1/testcases/{id}", s.withUser(s.editCase))
 	mux.HandleFunc("GET /api/v1/testcases/{id}/preview", s.optionalUser(s.caseContent))

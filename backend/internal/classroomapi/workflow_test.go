@@ -241,6 +241,17 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 		}
 	}
 	verifyTestcaseAccess(t, a, b, teacher, student, cp, exercise, path, os.Getenv("EDUOJ_TEST_JUDGE_TOKEN_FILE") != "")
+	templates := "/exercises/" + exercise + "/templates"
+	update := map[string]any{"template_version": 1, "languages": []string{"python3", "c"}, "starter_codes": map[string]string{"c": "/* 教学模板 */"}}
+	call(a, "PUT", templates, student, update, 403, nil)
+	call(a, "PUT", templates, teacher, update, 200, nil)
+	call(b, "PUT", templates, teacher, update, 409, nil)
+	detail, _ := call(b, "GET", cp, student, nil, 200, nil)
+	if !bytes.Contains(detail, []byte("教学模板")) {
+		t.Fatal("template not visible")
+	}
+	call(a, "POST", "/exercises/"+exercise+"/submissions", other, map[string]any{"language": "cpp", "source_code": "int main(){}"}, 403, nil)
+	call(b, "POST", "/exercises/"+exercise+"/submissions", other, map[string]any{"language": "c", "template_version": 1, "source_code": "int main(){}"}, 409, nil)
 	choiceLesson, err := lesson.ID.Int64()
 	if err != nil {
 		t.Fatal(err)

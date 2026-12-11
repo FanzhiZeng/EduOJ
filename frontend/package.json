@@ -13,6 +13,11 @@
     "test": "vitest run --environment jsdom"
   },
   "dependencies": {
+    "@codemirror/lang-cpp": "6.0.3",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "codemirror": "6.0.2",
     "docx-preview": "0.4.1",
     "katex": "0.19.1",
     "pdfjs-dist": "6.5.438",

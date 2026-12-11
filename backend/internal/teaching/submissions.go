@@ -10,7 +10,8 @@ import (
 	"unicode/utf8"
 )
 
-var ErrSource = errors.New("Python source must be valid UTF-8 and 1 to 65536 bytes")
+var ErrSource = errors.New("source must be valid UTF-8 and 1 to 65536 bytes")
+var ErrTemplateChanged = errors.New("exercise template has changed")
 var ErrUnavailable = errors.New("exercise is unavailable for submission")
 
 func ValidSource(source string) bool {
@@ -20,6 +21,10 @@ func ValidSource(source string) bool {
 // Submit records the source, pins the grading inputs and creates a durable delivery
 // obligation. A worker can never observe a partially created submission.
 func Submit(ctx context.Context, db *sql.DB, user, exercise int64, source string) (int64, int64, error) {
+	return SubmitProgram(ctx, db, user, exercise, "python3", source, 0)
+}
+
+func SubmitProgram(ctx context.Context, db *sql.DB, user, exercise int64, language, source string, templateVersion int) (int64, int64, error) {
 	if !ValidSource(source) {
 		return 0, 0, ErrSource
 	}
@@ -32,25 +37,29 @@ func Submit(ctx context.Context, db *sql.DB, user, exercise int64, source string
 	// The same statement snapshot covers publication, membership and testcase version.
 	err = tx.QueryRowContext(ctx, `
 WITH eligible AS (
- SELECT e.id,e.course_id,p.testcase_version,e.grading_rule_version,p.time_limit_ms,p.memory_limit_mb,e.max_score,
+ SELECT e.id,e.course_id,p.template_version,p.testcase_version,e.grading_rule_version,p.time_limit_ms,p.memory_limit_mb,e.max_score,
         (SELECT count(*) FROM oj_testcases t WHERE t.exercise_id=e.id AND t.testcase_version=p.testcase_version) AS n
  FROM exercises e JOIN lessons l ON l.id=e.lesson_id JOIN courses c ON c.id=e.course_id
  JOIN oj_problems p ON p.exercise_id=e.id
  JOIN users u ON u.id=$1
  LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=u.id
- WHERE e.id=$2 AND u.is_active AND (m.user_id IS NOT NULL OR u.global_role='admin') AND c.status='published' AND l.is_published AND e.is_published
+ WHERE e.id=$2 AND $4=ANY(p.allowed_languages) AND c.deleted_at IS NULL AND u.is_active AND (m.user_id IS NOT NULL OR u.global_role='admin') AND c.status='published' AND l.is_published AND e.is_published
 ), submission AS (
- INSERT INTO exercise_submissions(course_id,exercise_id,user_id,language,source_code)
- SELECT course_id,id,$1,'python3',$3 FROM eligible WHERE n>0 RETURNING id
-)
+ INSERT INTO exercise_submissions(course_id,exercise_id,user_id,language,source_code,template_version)
+ SELECT course_id,id,$1,$4,$3,template_version FROM eligible WHERE n>0 AND ($5::integer=0 OR template_version=$5) RETURNING id
+), created AS (
 INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score)
 SELECT s.id,e.testcase_version,e.grading_rule_version,e.time_limit_ms,e.memory_limit_mb,e.n,e.max_score
-FROM submission s CROSS JOIN eligible e RETURNING submission_id,id`, user, exercise, source).Scan(&sid, &run)
+FROM submission s CROSS JOIN eligible e RETURNING submission_id,id)
+SELECT COALESCE(r.submission_id,0),COALESCE(r.id,0) FROM eligible e LEFT JOIN created r ON true WHERE e.n>0`, user, exercise, source, language, templateVersion).Scan(&sid, &run)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, ErrUnavailable
 	}
 	if err != nil {
 		return 0, 0, err
+	}
+	if sid == 0 {
+		return 0, 0, ErrTemplateChanged
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE exercise_submissions SET current_run_id=$1 WHERE id=$2", run, sid); err != nil {
 		return 0, 0, err
@@ -121,6 +130,18 @@ func FinishRun(ctx context.Context, db *sql.DB, c Claim, results []CaseResult) (
 	if err != nil {
 		return false, err
 	}
+	return finishJudging(ctx, db, c, status, passed, string(detail), "")
+}
+
+// A failed compilation precedes all test cases, so it has no per-case measurements.
+func FinishPreparation(ctx context.Context, db *sql.DB, c Claim, status, diagnostic string) (bool, error) {
+	if status != "CE" && status != "SE" {
+		return false, errors.New("invalid preparation verdict")
+	}
+	return finishJudging(ctx, db, c, status, 0, "[]", diagnostic)
+}
+
+func finishJudging(ctx context.Context, db *sql.DB, c Claim, status string, passed int, detail, diagnostic string) (bool, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -129,9 +150,9 @@ func FinishRun(ctx context.Context, db *sql.DB, c Claim, results []CaseResult) (
 	var run int64
 	err = tx.QueryRowContext(ctx, `UPDATE submission_judge_runs SET status=$4,
       score=CASE WHEN $4='SE' THEN NULL ELSE round(max_score::numeric*$5/testcase_count,2) END,
-      case_results_json=$6, finished_at=statement_timestamp()
+      case_results_json=$6, compile_output=$8, finished_at=statement_timestamp()
       WHERE id=$1 AND claimed_by=$2 AND claim_attempt=$3 AND status='Judging' AND testcase_count=$7 RETURNING id`,
-		c.RunID, c.Node, c.Attempt, status, passed, string(detail), len(results)).Scan(&run)
+		c.RunID, c.Node, c.Attempt, status, passed, detail, c.CaseCount, diagnostic).Scan(&run)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

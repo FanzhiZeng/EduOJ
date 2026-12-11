@@ -6,6 +6,7 @@ import { Account, api, ApiError, Course, Detail, explain, Grade, forgetSession, 
 import { binary } from "./api";
 import { ManageCourse, JoinCode, Chapters } from "./Management";
 import type { Format } from "./Courseware";
+const Programming=lazy(()=>import("./Programming").then(m=>({default:m.Programming})));
 const ChoiceEditor=lazy(()=>import("./Choices").then(m=>({default:m.ChoiceEditor})));
 const ChoiceProblem=lazy(()=>import("./Choices").then(m=>({default:m.ChoiceProblem})));
 const FileReaderView=lazy(()=>import("./Courseware").then(m=>({default:m.FileLesson})));
@@ -51,9 +52,9 @@ function Login({ success }: {success:(u:Account)=>void}) {
     </form><button className="quiet" disabled={busy} onClick={()=>{setSignup(!signup);setError("");}}>{signup?"返回登录":"创建账号"}</button></div></main>;
 }
 
-function Submission({ exercise, archived, canEdit }: {exercise:Detail["exercises"][number];archived:boolean;canEdit:boolean}) {
-  const [code,setCode]=useState(""), [sid,setSid]=useState<number>(), [result,setResult]=useState<Verdict>();
-  const [busy,setBusy]=useState(false), [error,setError]=useState(""), [retry,setRetry]=useState(0);
+function Submission({ exercise, archived, canEdit, user, refresh }: {exercise:Detail["exercises"][number];archived:boolean;canEdit:boolean;user:number;refresh:()=>void}) {
+  const [sid,setSid]=useState<number>(), [result,setResult]=useState<Verdict>();
+  const [error,setError]=useState(""), [retry,setRetry]=useState(0);
   useEffect(()=>{
     if (!sid) return;
     const ctl=new AbortController(); let timer: ReturnType<typeof setTimeout>;
@@ -66,19 +67,15 @@ function Submission({ exercise, archived, canEdit }: {exercise:Detail["exercises
     }
     void poll(); return ()=>{ctl.abort();clearTimeout(timer);};
   },[sid,retry]);
-  async function submit(e:FormEvent){
-    e.preventDefault(); if(busy) return; setBusy(true);setError("");
-    try{const r=await api<{submission_id:number}>("/exercises/"+exercise.id+"/submissions","POST",{language:"python3",source_code:code});setResult(undefined);setSid(r.submission_id);}
-    catch(err){setError(explain(err));}finally{setBusy(false);}
-  }
+
   return <article className="problem"><h3>{exercise.title}</h3><Markdown skipHtml>{exercise.prompt_md}</Markdown>
-    <p className="meta">Python 3 · {exercise.time_limit_ms} ms · {exercise.memory_limit_mb} MiB</p>
+    <p className="meta">{exercise.time_limit_ms} ms · {exercise.memory_limit_mb} MiB</p>
     {exercise.samples.map((s,i)=><div className="samples" key={i}><div><strong>样例输入</strong><pre>{s.input}</pre></div><div><strong>样例输出</strong><pre>{s.output}</pre></div></div>)}
     <Testcases exercise={exercise.id} edit={canEdit}/>
-    {!archived && <form method="post" onSubmit={submit}><label htmlFor={"code-"+exercise.id}>Python 代码</label><textarea id={"code-"+exercise.id} name="source_code" required spellCheck={false} value={code} onChange={e=>setCode(e.target.value)} rows={7}/>
-      <button disabled={busy}>{busy?"正在提交…":"提交判题"}</button></form>}
+    <Suspense fallback={<p>正在加载代码编辑器…</p>}><Programming exercise={exercise} archived={archived} canEdit={canEdit} user={user} refresh={refresh} onSent={id=>{setResult(undefined);setError("");setSid(id)}}/></Suspense>
     {error && <p role="alert">{error} {sid && <button className="quiet" onClick={()=>{setError("");setRetry(n=>n+1);}}>刷新结果</button>}</p>}
     {sid && <div aria-live="polite" className="verdict"><strong>提交 #{sid}</strong> · {result?.status??"Pending"}{result?.score!=null && " · "+result.score+" 分"}
+      {result?.compile_output && <pre>{result.compile_output}</pre>}
       {result?.cases.map(c=><p key={c.case_no}>测试点 {c.case_no}　{c.status}　{c.time_ms} ms　{c.memory_kb} KiB{c.note && <small>　教学备注：{c.note}</small>}</p>)}</div>}
   </article>;
 }
@@ -156,7 +153,7 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
         {l.asset_id?<Suspense fallback={<p>加载阅读器…</p>}><FileReaderView key={l.asset_id} id={l.asset_id} kind={l.content_type??"docx"} name={l.filename??"课件"}/></Suspense>:l.content_type==="slide_md" && l.content_md?<Suspense fallback={<p>加载演示…</p>}><Slides text={l.content_md}/></Suspense>:l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>加入课程后可阅读。</p>}
         <Suspense fallback={null}>{canEdit && <ChoiceEditor course={course} lesson={l.id} onSave={()=>setRevision(n=>n+1)}/>}
           {data.choices?.filter(e=>e.lesson_id===l.id).map(e=><ChoiceProblem key={e.id+"-"+e.revision} item={e} course={course} edit={canEdit} answerable={data.status==="published"&&l.is_published&&e.is_published} refresh={()=>setRevision(n=>n+1)}/>)}</Suspense>
-        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission key={e.id} exercise={e} archived={archived} canEdit={canEdit}/>)}</div>)}</>}
+        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission key={e.id} exercise={e} archived={archived} canEdit={canEdit} user={user.id} refresh={()=>setRevision(n=>n+1)}/>)}</div>)}</>}
   </main>;
 }
 

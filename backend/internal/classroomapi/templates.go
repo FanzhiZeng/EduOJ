@@ -1,0 +1,75 @@
+package classroomapi
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"strings"
+)
+
+func supportedLanguage(lang string) bool { return lang == "c" || lang == "cpp" || lang == "python3" }
+
+func (s *Server) saveTemplates(w http.ResponseWriter, r *http.Request, u user) {
+	var b struct {
+		Version   int               `json:"template_version"`
+		Languages []string          `json:"languages"`
+		Codes     map[string]string `json:"starter_codes"`
+	}
+	if !read(w, r, &b) {
+		return
+	}
+	seen := map[string]bool{}
+	for _, lang := range b.Languages {
+		if !supportedLanguage(lang) || seen[lang] {
+			fail(w, 400, "语言选项无效或重复")
+			return
+		}
+		seen[lang] = true
+	}
+	if len(seen) == 0 {
+		fail(w, 400, "请至少启用一种语言")
+		return
+	}
+	for lang, src := range b.Codes {
+		if !supportedLanguage(lang) || len(src) > 65536 || strings.ContainsRune(src, 0) {
+			fail(w, 400, "无效的模板或模板超过 64 KiB")
+			return
+		}
+	}
+	var course int64
+	ctx := r.Context()
+	err := s.DB.QueryRowContext(ctx, "SELECT course_id FROM exercises WHERE id=$1 AND type='programming'", id(r)).Scan(&course)
+	if err != nil {
+		managementError(w, err)
+		return
+	}
+	tx, err := staffTransaction(ctx, s.DB, u, course, true)
+	if err != nil {
+		managementError(w, err)
+		return
+	}
+	defer tx.Rollback()
+	var next int
+	err = tx.QueryRowContext(ctx, "UPDATE oj_problems SET allowed_languages=$2,template_version=template_version+1 WHERE exercise_id=$1 AND template_version=$3 RETURNING template_version", id(r), b.Languages, b.Version).Scan(&next)
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(w, 409, "模板已更新，请刷新后编辑")
+		return
+	}
+	if err != nil {
+		managementError(w, err)
+		return
+	}
+	for lang, src := range b.Codes {
+		_, err = tx.ExecContext(ctx, `INSERT INTO oj_problem_templates(exercise_id,language,starter_code) VALUES($1,$2,$3)
+ ON CONFLICT(exercise_id,language) DO UPDATE SET starter_code=EXCLUDED.starter_code`, id(r), lang, src)
+		if err != nil {
+			managementError(w, err)
+			return
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		managementError(w, err)
+		return
+	}
+	reply(w, 200, map[string]int{"template_version": next})
+}

@@ -28,7 +28,7 @@ func TestTakeoverAcrossSandboxes(t *testing.T) {
 		t.Skip("requires test-m2a.sh both")
 	}
 	dir := os.Getenv("EDUOJ_TEST_SOCKET_DIR")
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	must := func(err error) {
 		t.Helper()
@@ -46,7 +46,7 @@ func TestTakeoverAcrossSandboxes(t *testing.T) {
 	must(db.QueryRowContext(ctx, "INSERT INTO users(username,email,display_name,password_hash) VALUES ('owner','owner@example.invalid','Owner','disabled') RETURNING id").Scan(&owner))
 	must(demo.Install(ctx, db, "owner"))
 	var course, exercise int64
-	must(db.QueryRowContext(ctx, "SELECT course_id,id FROM exercises").Scan(&course, &exercise))
+	must(db.QueryRowContext(ctx, "SELECT course_id,id FROM exercises WHERE type='programming'").Scan(&course, &exercise))
 	must(teaching.Publish(ctx, db, owner, course))
 	_, run, err := teaching.Submit(ctx, db, owner, exercise, "print(int(input())+int(input()))")
 	must(err)
@@ -138,5 +138,23 @@ func TestTakeoverAcrossSandboxes(t *testing.T) {
 	must(db.QueryRowContext(ctx, "SELECT status,score::integer,claim_attempt FROM submission_judge_runs WHERE id=$1", run).Scan(&verdict, &score, &attempt))
 	if verdict != "AC" || score != 100 || attempt != 2 {
 		t.Fatal("healthy node did not recover the transient failure", verdict, score, attempt)
+	}
+	for _, sample := range []struct{ lang, node, src, want string }{
+		{"c", "vm2", "#include <stdio.h>\nint main(void){int a,b; scanf(\"%d%d\",&a,&b); printf(\"%d\\n\",a+b);}", "AC"},
+		{"cpp", "vm3", "#include <iostream>\nint main(){int a,b; std::cin>>a>>b; std::cout<<a+b;}", "AC"},
+		{"cpp", "vm2", "int main(){return ; + ;}", "CE"},
+		{"c", "vm3", "int main(void){return 0;}", "WA"},
+		{"python3", "vm3", "def invalid(:", "CE"},
+	} {
+		_, run, err = teaching.SubmitProgram(ctx, db, owner, exercise, sample.lang, sample.src, 1)
+		must(err)
+		dispatch()
+		must(worker(sample.node).Grade(ctx, run))
+		var cases int
+		var diagnostic string
+		must(db.QueryRowContext(ctx, "SELECT status,jsonb_array_length(case_results_json),compile_output FROM submission_judge_runs WHERE id=$1", run).Scan(&verdict, &cases, &diagnostic))
+		if verdict != sample.want || (verdict == "CE" && (diagnostic == "" || cases != 0)) || (verdict != "CE" && cases != 4) {
+			t.Fatalf("%s on %s: %s (%d cases), %s", sample.lang, sample.node, verdict, cases, diagnostic)
+		}
 	}
 }

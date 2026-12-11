@@ -1,4 +1,4 @@
-// Package judge runs student Python only through the local go-judge service.
+// Package judge compiles and runs student programs in the local go-judge service.
 package judge
 
 import (
@@ -24,19 +24,38 @@ type Sandbox struct {
 }
 
 func (s Sandbox) Run(ctx context.Context, c teaching.Claim, number int, source, input, expected string) (teaching.CaseResult, error) {
+	return s.runProgram(ctx, c, number, pythonProgram(source), input, expected)
+}
+
+func (s Sandbox) runProgram(ctx context.Context, c teaching.Claim, number int, p program, input, expected string) (teaching.CaseResult, error) {
 	result := teaching.CaseResult{Number: number, Status: "SE"}
 	limit := time.Duration(c.TimeLimitMS) * time.Millisecond
 	wall := max(2*limit, limit+2*time.Second)
 	ctx, cancel := context.WithTimeout(ctx, wall+3*time.Second)
 	defer cancel()
 	command := map[string]any{
-		"args":     []string{"/usr/bin/python3", "-I", "-B", "main.py"},
+		"args":     p.args,
 		"env":      []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"},
 		"files":    []any{map[string]string{"content": input}, map[string]any{"name": "stdout", "max": 1 << 20, "pipe": true}, map[string]any{"name": "stderr", "max": 64 << 10, "pipe": true}},
-		"copyIn":   map[string]any{"main.py": map[string]string{"content": source}},
+		"copyIn":   p.files,
 		"cpuLimit": limit.Nanoseconds(), "clockLimit": wall.Nanoseconds(),
 		"memoryLimit": int64(c.MemoryLimitMB) << 20, "procLimit": 32,
 	}
+	r, err := s.execute(ctx, command)
+	if err != nil {
+		return result, err
+	}
+	return caseVerdict(result, r, expected)
+}
+
+type sandboxResult struct {
+	Status         string
+	Files, FileIDs map[string]string
+	Time, Memory   int64
+}
+
+func (s Sandbox) execute(ctx context.Context, command map[string]any) (sandboxResult, error) {
+	var result sandboxResult
 	body, err := json.Marshal(map[string]any{"cmd": []any{command}})
 	if err != nil {
 		return result, err
@@ -58,18 +77,17 @@ func (s Sandbox) Run(ctx context.Context, c teaching.Claim, number int, source, 
 	if resp.StatusCode != http.StatusOK {
 		return result, fmt.Errorf("sandbox returned HTTP %d", resp.StatusCode)
 	}
-	var rows []struct {
-		Status       string
-		Files        map[string]string
-		Time, Memory int64
-	}
+	var rows []sandboxResult
 	if err = json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&rows); err != nil {
 		return result, err
 	}
 	if len(rows) != 1 {
 		return result, errors.New("expected one sandbox result")
 	}
-	r := rows[0]
+	return rows[0], nil
+}
+
+func caseVerdict(result teaching.CaseResult, r sandboxResult, expected string) (teaching.CaseResult, error) {
 	result.TimeMS = (r.Time + 999999) / 1000000
 	result.MemoryKB = (r.Memory + 1023) / 1024
 	switch r.Status {

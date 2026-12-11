@@ -38,7 +38,7 @@
         mode: '0640'
         directory_mode: '2750'
 
-- name: Deploy the Python judge on the two application nodes
+- name: Deploy the programming judge on the application nodes
   hosts: app_nodes
   serial: 1
   become: true
@@ -91,12 +91,12 @@
         mode: '0644'
         content: |
           [Unit]
-          Description=EduOJ local Python sandbox
+          Description=EduOJ local programming sandbox
           After=network.target
           [Service]
           WorkingDirectory=/var/lib/eduoj-go-judge
           EnvironmentFile=/etc/eduoj/judge-token.env
-          ExecStart=/usr/local/bin/eduoj-go-judge -http-addr 127.0.0.1:5050 -parallelism 1 -no-fallback -container-cred-start 10000 -src-prefix /var/lib/eduoj-go-judge/inputs -tmp-fs-param size=32m,nr_inodes=1024 -output-limit 4m -copy-out-limit 2m
+          ExecStart=/usr/local/bin/eduoj-go-judge -http-addr 127.0.0.1:5050 -parallelism 1 -no-fallback -container-cred-start 10000 -src-prefix /var/lib/eduoj-go-judge/inputs -tmp-fs-param size=32m,nr_inodes=1024 -output-limit 4m -copy-out-limit 2m -file-timeout 24h
           Restart=on-failure
           RestartSec=2
           [Install]
@@ -109,7 +109,7 @@
         mode: '0644'
         content: |
           [Unit]
-          Description=EduOJ Python judge worker
+          Description=EduOJ programming judge worker
           After=network-online.target eduoj-go-judge.service
           Wants=network-online.target eduoj-go-judge.service
           RequiresMountsFor=/mnt/eduoj
@@ -176,6 +176,27 @@
               procLimit: 32
       register: sandbox_python
       failed_when: sandbox_python.json[0].status != 'Accepted' or sandbox_python.json[0].files.stdout | trim != '5'
+      no_log: true
+
+    - name: Verify both compilers are visible inside the sandbox
+      ansible.builtin.uri:
+        url: http://127.0.0.1:5050/run
+        method: POST
+        headers:
+          Authorization: "Bearer {{ judge_token }}"
+        body_format: json
+        body:
+          cmd:
+            - args: ["/usr/bin/{{ item }}", "--version"]
+              files: [{content: ''}, {name: stdout, max: 8192}, {name: stderr, max: 8192}]
+              cpuLimit: 1000000000
+              clockLimit: 2000000000
+              memoryLimit: 67108864
+              procLimit: 8
+        use_proxy: false
+      loop: [gcc, g++]
+      register: sandbox_compiler
+      failed_when: sandbox_compiler.json[0].status != 'Accepted'
       no_log: true
 
   handlers:

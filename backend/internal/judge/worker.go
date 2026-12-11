@@ -91,6 +91,11 @@ func (w Worker) Grade(ctx context.Context, run int64) error {
 		return err
 	}
 	results, err := w.evaluate(ctx, claim)
+	var prep *preparationFailure
+	if errors.As(err, &prep) {
+		_, err = teaching.FinishPreparation(ctx, w.DB, claim, prep.status, prep.message)
+		return err
+	}
 	if err != nil {
 		return err
 	}
@@ -100,13 +105,24 @@ func (w Worker) Grade(ctx context.Context, run int64) error {
 
 func (w Worker) evaluate(ctx context.Context, claim teaching.Claim) ([]teaching.CaseResult, error) {
 	run := claim.RunID
-	var source string
+	var source, language string
 	var exercise, version int64
-	err := w.DB.QueryRowContext(ctx, `SELECT s.source_code,s.exercise_id,r.testcase_version
+	err := w.DB.QueryRowContext(ctx, `SELECT s.source_code,s.language,s.exercise_id,r.testcase_version
       FROM submission_judge_runs r JOIN exercise_submissions s ON s.id=r.submission_id WHERE r.id=$1`, run).
-		Scan(&source, &exercise, &version)
+		Scan(&source, &language, &exercise, &version)
 	if err != nil {
 		return nil, err
+	}
+	program, err := w.Sandbox.prepare(ctx, language, source)
+	if err != nil {
+		return nil, err
+	}
+	if program.fileID != "" {
+		defer func() {
+			if err := w.Sandbox.release(program.fileID); err != nil {
+				log.Printf("cleanup executable for run %d: %v", run, err)
+			}
+		}()
 	}
 	rows, err := w.DB.QueryContext(ctx, `SELECT case_no,input_rel_path,output_rel_path FROM oj_testcases
       WHERE exercise_id=$1 AND testcase_version=$2 ORDER BY case_no`, exercise, version)
@@ -153,7 +169,7 @@ func (w Worker) evaluate(ctx context.Context, claim teaching.Claim) ([]teaching.
 			results = append(results, teaching.CaseResult{Number: f.number, Status: "SE"})
 			continue
 		}
-		result, err := w.Sandbox.Run(ctx, claim, f.number, source, in, out)
+		result, err := w.Sandbox.runProgram(ctx, claim, f.number, program, in, out)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()

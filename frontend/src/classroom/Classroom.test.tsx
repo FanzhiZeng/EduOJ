@@ -189,7 +189,9 @@ describe("Classroom", () => {
     expect(container.querySelector("script")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Python 代码"), { target: { value: "print(int(input()) + int(input()))" } });
+    const {EditorView}=await import("@codemirror/view");
+    const view=EditorView.findFromDOM(await screen.findByLabelText("Python 3 代码"))!;
+    view.dispatch({changes:{from:0,to:view.state.doc.length,insert:"print(int(input()) + int(input()))"}});
     fireEvent.click(screen.getByRole("button", { name: "提交判题" }));
 
     await waitFor(() => expect(screen.getByText(/提交 #99/)).toBeTruthy());

@@ -55,7 +55,8 @@ func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
         FROM exercises e JOIN lessons l ON l.id=e.lesson_id WHERE e.course_id=c.id AND e.type<>'programming'
         AND (c.staff OR (c.role='student' AND c.status='published' AND e.is_published AND l.is_published))), '[]'),
       'exercises',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
-        'prompt_md',e.prompt_md,'samples',p.samples_json,'time_limit_ms',p.time_limit_ms,'memory_limit_mb',p.memory_limit_mb) ORDER BY e.id)
+        'prompt_md',e.prompt_md,'samples',p.samples_json,'languages',p.allowed_languages,'template_version',p.template_version,
+        'starter_codes',COALESCE((SELECT jsonb_object_agg(t.language,t.starter_code) FROM oj_problem_templates t WHERE t.exercise_id=e.id AND (c.staff OR t.language=ANY(p.allowed_languages))),'{}'::jsonb),'time_limit_ms',p.time_limit_ms,'memory_limit_mb',p.memory_limit_mb) ORDER BY e.id)
         FROM exercises e JOIN oj_problems p ON p.exercise_id=e.id JOIN lessons l ON l.id=e.lesson_id
         WHERE e.course_id=c.id AND (c.role<>'guest' OR c.staff) AND ((e.is_published AND l.is_published) OR c.staff)),'[]'))
       FROM visible c`, u.ID, id(r), u.GlobalRole)
@@ -81,10 +82,11 @@ func (s *Server) action(w http.ResponseWriter, err error) {
 }
 func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) {
 	var b struct {
-		Language string
-		Source   string `json:"source_code"`
-		Answer   *[]int `json:"answer"`
-		Revision int    `json:"revision"`
+		Language        string
+		Source          string `json:"source_code"`
+		Answer          *[]int `json:"answer"`
+		Revision        int    `json:"revision"`
+		TemplateVersion int    `json:"template_version"`
 	}
 	if !read(w, r, &b) {
 		return
@@ -100,24 +102,28 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) {
 		s.answerChoice(w, r, u, *b.Answer, b.Revision)
 		return
 	}
-	if b.Language != "python3" {
-		fail(w, 400, "本题使用 Python 3")
+	if !supportedLanguage(b.Language) {
+		fail(w, 400, "请选择 C、C++ 或 Python 3")
 		return
 	}
 	if !teaching.ValidSource(b.Source) {
-		fail(w, 400, "请输入有效的 Python 源码（最大 64 KiB）")
+		fail(w, 400, "请输入有效的源码（最大 64 KiB）")
 		return
 	}
 	if !s.allow(w, r, "submit:"+strconv.FormatInt(u.ID, 10), 10*time.Second, 2) {
 		return
 	}
-	sid, run, err := teaching.Submit(r.Context(), s.DB, u.ID, id(r), b.Source)
+	sid, run, err := teaching.SubmitProgram(r.Context(), s.DB, u.ID, id(r), b.Language, b.Source, b.TemplateVersion)
+	if errors.Is(err, teaching.ErrTemplateChanged) {
+		fail(w, 409, "题目模板已更新，请刷新后确认草稿再提交")
+		return
+	}
 	if errors.Is(err, teaching.ErrSource) {
 		fail(w, 400, "代码不能为空，最大 64 KiB")
 		return
 	}
 	if errors.Is(err, teaching.ErrUnavailable) {
-		fail(w, 403, "请先选课并确认习题已发布")
+		fail(w, 403, "请确认已选课、习题已发布且语言仍可用，刷新后重试")
 		return
 	}
 	if err != nil {
@@ -128,7 +134,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) {
 }
 func (s *Server) submission(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `SELECT CASE WHEN s.choice_result IS NOT NULL THEN s.choice_result || jsonb_build_object('id',s.id,'exercise_id',s.exercise_id) ELSE jsonb_build_object('id',s.id,'exercise_id',s.exercise_id,'run_id',r.id,
-      'status',r.status,'score',r.score,'judge_node',r.claimed_by,'cases',COALESCE((SELECT jsonb_agg(item || jsonb_strip_nulls(jsonb_build_object('note',NULLIF(t.note,''))) ORDER BY ord)
+      'status',r.status,'score',r.score,'judge_node',r.claimed_by,'language',s.language,'compile_output',r.compile_output,'cases',COALESCE((SELECT jsonb_agg(item || jsonb_strip_nulls(jsonb_build_object('note',NULLIF(t.note,''))) ORDER BY ord)
           FROM jsonb_array_elements(r.case_results_json) WITH ORDINALITY AS results(item,ord)
           LEFT JOIN oj_testcases t ON t.exercise_id=s.exercise_id AND t.testcase_version=r.testcase_version AND t.case_no=(item->>'case_no')::int),'[]')) END
       FROM exercise_submissions s LEFT JOIN submission_judge_runs r ON r.id=s.current_run_id
