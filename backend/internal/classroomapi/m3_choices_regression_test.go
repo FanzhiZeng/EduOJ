@@ -291,9 +291,12 @@ func TestM3ChoicesAccessConcurrencyAndDemoIdempotency(t *testing.T) {
 	call("POST", choicePath+"/submissions", tokens["ch_teacher"], answer, 429)
 	call("POST", choicePath+"/submissions", tokens["ch_stu"], answer, 201)
 
-	// 6. Member revocation immediately blocks new submissions.
+	// 6. Member revocation immediately blocks both new submissions and previous answers.
 	call("DELETE", fmt.Sprintf("%s/members/%d", baseA, userIDs["ch_stu"]), tokens["ch_teacher"], nil, 200)
 	call("POST", choicePath+"/submissions", tokens["ch_stu"], map[string]any{"answer": []int{1}, "revision": 3}, 403)
+
+	call("GET", choicePath+"/choice-attempts", tokens["ch_stu"], nil, 404)
+	call("GET", fmt.Sprintf("%s/choice-attempts?before=%d", choicePath, secondID), tokens["ch_stu"], nil, 404)
 
 	// 7. Demo revision 2 idempotency: repeated demo.Install preserves teacher edits and avoids duplicates.
 	if err := demo.Install(ctx, db, "ch_demo_owner"); err != nil {

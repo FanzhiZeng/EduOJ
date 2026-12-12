@@ -19,7 +19,7 @@ func (s *Server) rejudge(w http.ResponseWriter, r *http.Request, u user, single 
 	var b struct {
 		Reason string `json:"reason"`
 	}
-	if r.ContentLength != 0 && !read(w, r, &b) {
+	if !readJSON(w, r, &b, true) {
 		return
 	}
 	b.Reason = strings.TrimSpace(b.Reason)

@@ -135,11 +135,17 @@ func send(w http.ResponseWriter, status, code int, msg string, data any) {
 func reply(w http.ResponseWriter, status int, data any)  { send(w, status, 0, "ok", data) }
 func fail(w http.ResponseWriter, status int, msg string) { send(w, status, 1, msg, nil) }
 func read(w http.ResponseWriter, r *http.Request, v any) bool {
+	return readJSON(w, r, v, false)
+}
+func readJSON(w http.ResponseWriter, r *http.Request, v any, allowEmpty bool) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
 	body, err := io.ReadAll(r.Body)
 	if err != nil || !utf8.Valid(body) {
 		fail(w, 400, "请求内容无效")
 		return false
+	}
+	if allowEmpty && len(body) == 0 {
+		return true
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()

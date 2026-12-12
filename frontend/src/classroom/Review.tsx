@@ -35,7 +35,7 @@ function useReview<T>(path:string,revision:number,waiting:(data:T)=>boolean):{da
   return state?.path===path?state:{};
 }
 const waitingRows=(rows:Row[])=>rows.some(row=>inProgress(row.status));
-const waitingHistory=(h:History)=>inProgress(h.runs[0].status);
+const waitingHistory=(h:History)=>inProgress(h.runs[0]?.status ?? "");
 
 function Rejudge({target,label,done}:{target:string;label:string;done:(msg:string)=>void}){
   const [busy,setBusy]=useState(false),[error,setError]=useState("");

@@ -225,8 +225,11 @@ func (s *Server) choiceHistory(w http.ResponseWriter, r *http.Request, u user) {
 		}
 		before = n
 	}
-	s.queryJSON(w, r, `SELECT COALESCE(jsonb_agg(v.data ORDER BY v.id DESC),'[]') FROM (
+	s.queryJSON(w, r, `SELECT COALESCE((SELECT jsonb_agg(v.data ORDER BY v.id DESC) FROM (
  SELECT s.id,s.choice_result||jsonb_build_object('id',s.id,'created_at',s.created_at) AS data
- FROM exercise_submissions s JOIN courses c ON c.id=s.course_id WHERE c.deleted_at IS NULL AND s.exercise_id=$1
- AND s.user_id=$2 AND s.choice_result IS NOT NULL AND ($3::bigint=0 OR s.id<$3) ORDER BY s.id DESC LIMIT 20) v`, id(r), u.ID, before)
+ FROM exercise_submissions s WHERE s.exercise_id=e.id AND s.user_id=$2 AND s.choice_result IS NOT NULL
+ AND ($3::bigint=0 OR s.id<$3) ORDER BY s.id DESC LIMIT 20) v),'[]')
+ FROM exercises e JOIN courses c ON c.id=e.course_id
+ WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND ($4='admin' OR EXISTS (
+ SELECT 1 FROM course_members m WHERE m.course_id=c.id AND m.user_id=$2))`, id(r), u.ID, before, u.GlobalRole)
 }
