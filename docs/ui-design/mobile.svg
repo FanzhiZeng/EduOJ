@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 756" width="1200" height="756" font-family="Arial, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<title>手机端三种任务 · 单列示意 · 设计示意</title>
+<rect x="0" y="0" width="1200" height="756" rx="0" fill="#f5f8fc" stroke="none"/>
+<g transform="translate(34 24)">
+<text x="4" y="28" fill="#142849" font-size="19" font-weight="700" text-anchor="start">01    课内目录</text>
+<rect x="0" y="56" width="358" height="646" rx="16" fill="#fff" stroke="#d9e2ef"/>
+<g transform="translate(20 73) scale(.9)" fill="none">
+<path fill="#1854ea" d="M2 5q10-1 18 5 8-6 18-5v27q-10-1-18 4-8-5-18-4z"/>
+<path fill="#4c89ff" d="M2 5q10-1 18 5v26q-8-5-18-4z"/>
+<path d="m13 15-5 4 5 4m14-8 5 4-5 4m-5-10-4 13" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="64" y="100" fill="#142849" font-size="26" font-weight="700" text-anchor="start">Edu<tspan fill="#1854ea">OJ</tspan></text>
+<text x="337" y="98" fill="#1D55D9" font-size="14" font-weight="600" text-anchor="end">全部课程</text>
+<rect x="0" y="125" width="358" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="20" y="169" fill="#142849" font-size="23" font-weight="700" text-anchor="start">EduOJ 使用教学</text>
+<rect x="20" y="189" width="84" height="30" rx="15" fill="#e3f7f1" stroke="none"/>
+<text x="62" y="208.9" fill="#067054" font-size="14" font-weight="600" text-anchor="middle">已开放</text>
+<text x="118" y="210" fill="#536681" font-size="14" font-weight="400" text-anchor="start">学生</text>
+<text x="20" y="261" fill="#1D55D9" font-size="16" font-weight="700" text-anchor="start">课程内容</text>
+<text x="126" y="261" fill="#536681" font-size="16" font-weight="400" text-anchor="start">我的提交</text>
+<text x="235" y="261" fill="#536681" font-size="16" font-weight="400" text-anchor="start">成绩簿</text>
+<rect x="20" y="277" width="318" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<rect x="20" y="275" width="65" height="3" rx="1" fill="#1D55D9" stroke="none"/>
+<rect x="18" y="299" width="322" height="48" rx="9" fill="#eaf1ff" stroke="none"/>
+<text x="34" y="329" fill="#1D55D9" font-size="15" font-weight="600" text-anchor="start">课程目录   /   6 课时</text>
+<text x="317" y="330" fill="#1D55D9" font-size="19" font-weight="600" text-anchor="end">⌃</text>
+<rect x="20" y="357" width="317" height="37" rx="6" fill="#f1f6ff" stroke="none"/>
+<text x="32" y="381" fill="#1D55D9" font-size="14" font-weight="600" text-anchor="start">01</text>
+<text x="69" y="381" fill="#1D55D9" font-size="15" font-weight="600" text-anchor="start">从选课到看成绩</text>
+<text x="32" y="427" fill="#536681" font-size="14" font-weight="600" text-anchor="start">02</text>
+<text x="69" y="427" fill="#142849" font-size="15" font-weight="400" text-anchor="start">认识判题结果</text>
+<rect x="26" y="444" width="306" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="32" y="474" fill="#536681" font-size="14" font-weight="600" text-anchor="start">课件阅读与下载</text>
+<text x="32" y="515" fill="#536681" font-size="14" font-weight="600" text-anchor="start">03</text>
+<text x="69" y="515" fill="#142849" font-size="15" font-weight="400" text-anchor="start">阅读 Word 课件</text>
+<text x="32" y="561" fill="#536681" font-size="14" font-weight="600" text-anchor="start">04</text>
+<text x="69" y="561" fill="#142849" font-size="15" font-weight="400" text-anchor="start">翻阅 PDF 幻灯片</text>
+<text x="32" y="607" fill="#536681" font-size="14" font-weight="600" text-anchor="start">05</text>
+<text x="69" y="607" fill="#142849" font-size="15" font-weight="400" text-anchor="start">预览 PowerPoint 幻灯片</text>
+<text x="32" y="653" fill="#536681" font-size="14" font-weight="600" text-anchor="start">06</text>
+<text x="69" y="653" fill="#142849" font-size="15" font-weight="400" text-anchor="start">使用 Markdown 幻灯片</text>
+</g>
+<g transform="translate(420 24)">
+<text x="4" y="28" fill="#142849" font-size="19" font-weight="700" text-anchor="start">02    提交审阅</text>
+<rect x="0" y="56" width="358" height="646" rx="16" fill="#fff" stroke="#d9e2ef"/>
+<g transform="translate(20 73) scale(.9)" fill="none">
+<path fill="#1854ea" d="M2 5q10-1 18 5 8-6 18-5v27q-10-1-18 4-8-5-18-4z"/>
+<path fill="#4c89ff" d="M2 5q10-1 18 5v26q-8-5-18-4z"/>
+<path d="m13 15-5 4 5 4m14-8 5 4-5 4m-5-10-4 13" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="64" y="100" fill="#142849" font-size="26" font-weight="700" text-anchor="start">Edu<tspan fill="#1854ea">OJ</tspan></text>
+<text x="337" y="98" fill="#1D55D9" font-size="14" font-weight="600" text-anchor="end">全部课程</text>
+<rect x="0" y="125" width="358" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="20" y="169" fill="#142849" font-size="23" font-weight="700" text-anchor="start">Python 语言入门</text>
+<text x="20" y="212" fill="#142849" font-size="18" font-weight="700" text-anchor="start">提交审阅</text>
+<rect x="238" y="182" width="97" height="44" rx="9" fill="#fff" stroke="#b6c9e7"/>
+<text x="286.5" y="210" fill="#1D55D9" font-size="16" font-weight="600" text-anchor="middle">筛选</text>
+<rect x="19" y="243" width="320" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="20" y="276" fill="#536681" font-size="14" font-weight="400" text-anchor="start">全部题目    /    最新提交在前</text>
+<rect x="19" y="298" width="320" height="112" rx="9" fill="#f7f9fc" stroke="none"/>
+<text x="33" y="328" fill="#142849" font-size="16" font-weight="600" text-anchor="start">#11    两数之和</text>
+<text x="249" y="328" font-size="14" fill="#142849" text-anchor="end">100 / 100</text>
+<rect x="268" y="309" width="56" height="26" rx="13" fill="#ddf6ef" stroke="none"/>
+<text x="296" y="326.9" fill="#067054" font-size="14" font-weight="600" text-anchor="middle">AC</text>
+<text x="33" y="361" fill="#536681" font-size="14" font-weight="400" text-anchor="start">示例学生   /   Python 3</text>
+<text x="32" y="391" fill="#142849" font-size="15" font-weight="700" text-anchor="start">12-12  15:45</text>
+<text x="322" y="391" fill="#1D55D9" font-size="14" font-weight="600" text-anchor="end">查看详情  →</text>
+<rect x="19" y="423" width="320" height="112" rx="9" fill="#f7f9fc" stroke="none"/>
+<text x="33" y="453" fill="#142849" font-size="16" font-weight="600" text-anchor="start">#10    两数之和</text>
+<text x="249" y="453" font-size="14" fill="#142849" text-anchor="end">0 / 100</text>
+<rect x="268" y="434" width="56" height="26" rx="13" fill="#fff0eb" stroke="none"/>
+<text x="296" y="451.9" fill="#aa351b" font-size="14" font-weight="600" text-anchor="middle">RE</text>
+<text x="33" y="486" fill="#536681" font-size="14" font-weight="400" text-anchor="start">示例学生   /   Python 3</text>
+<text x="32" y="516" fill="#142849" font-size="15" font-weight="700" text-anchor="start">12-12  15:41</text>
+<text x="322" y="516" fill="#1D55D9" font-size="14" font-weight="600" text-anchor="end">查看详情  →</text>
+<rect x="19" y="548" width="320" height="112" rx="9" fill="#f7f9fc" stroke="none"/>
+<text x="33" y="578" fill="#142849" font-size="16" font-weight="600" text-anchor="start">#9    两数之和</text>
+<text x="249" y="578" font-size="14" fill="#142849" text-anchor="end">100 / 100</text>
+<rect x="268" y="559" width="56" height="26" rx="13" fill="#ddf6ef" stroke="none"/>
+<text x="296" y="576.9" fill="#067054" font-size="14" font-weight="600" text-anchor="middle">AC</text>
+<text x="33" y="611" fill="#536681" font-size="14" font-weight="400" text-anchor="start">教师 · 试答   /   Python 3</text>
+<text x="32" y="641" fill="#142849" font-size="15" font-weight="700" text-anchor="start">12-12  15:36</text>
+<text x="322" y="641" fill="#1D55D9" font-size="14" font-weight="600" text-anchor="end">查看详情  →</text>
+</g>
+<g transform="translate(806 24)">
+<text x="4" y="28" fill="#142849" font-size="19" font-weight="700" text-anchor="start">03    逐人成绩</text>
+<rect x="0" y="56" width="358" height="646" rx="16" fill="#fff" stroke="#d9e2ef"/>
+<g transform="translate(20 73) scale(.9)" fill="none">
+<path fill="#1854ea" d="M2 5q10-1 18 5 8-6 18-5v27q-10-1-18 4-8-5-18-4z"/>
+<path fill="#4c89ff" d="M2 5q10-1 18 5v26q-8-5-18-4z"/>
+<path d="m13 15-5 4 5 4m14-8 5 4-5 4m-5-10-4 13" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="64" y="100" fill="#142849" font-size="26" font-weight="700" text-anchor="start">Edu<tspan fill="#1854ea">OJ</tspan></text>
+<text x="337" y="98" fill="#1D55D9" font-size="14" font-weight="600" text-anchor="end">全部课程</text>
+<rect x="0" y="125" width="358" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="20" y="169" fill="#142849" font-size="23" font-weight="700" text-anchor="start">EduOJ 使用教学</text>
+<text x="20" y="211" fill="#142849" font-size="18" font-weight="700" text-anchor="start">成绩簿</text>
+<text x="338" y="211" fill="#1D55D9" font-size="15" font-weight="600" text-anchor="end">导出全班 CSV</text>
+<rect x="20" y="232" width="318" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<rect x="20" y="254" width="318" height="46" rx="7" fill="#fff" stroke="#a6b8cf"/>
+<text x="35" y="283" fill="#536681" font-size="15" font-weight="400" text-anchor="start">查找学生</text>
+<rect x="20" y="320" width="110" height="36" rx="18" fill="#eaf1ff" stroke="none"/>
+<text x="75" y="343.25" fill="#1D55D9" font-size="15" font-weight="600" text-anchor="middle">逐人查看</text>
+<text x="152" y="344" fill="#536681" font-size="15" font-weight="600" text-anchor="start">全班矩阵</text>
+<rect x="20" y="380" width="318" height="236" rx="12" fill="#f6f9ff" stroke="none"/>
+<text x="34" y="415" fill="#142849" font-size="17" font-weight="700" text-anchor="start">示例学生</text>
+<text x="322" y="415" fill="#1D55D9" font-size="18" font-weight="700" text-anchor="end">15 / 20</text>
+<rect x="34" y="435" width="287" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="34" y="469" fill="#142849" font-size="15" font-weight="500" text-anchor="start">在哪里查看本题最高分？</text>
+<text x="34" y="496" fill="#536681" font-size="14" font-weight="400" text-anchor="start">计分作业 · 单选</text>
+<text x="322" y="495" fill="#142849" font-size="15" font-weight="600" text-anchor="end">10 / 10</text>
+<rect x="34" y="514" width="287" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="34" y="548" fill="#142849" font-size="15" font-weight="500" text-anchor="start">公开测试点能怎样使用？</text>
+<text x="34" y="575" fill="#536681" font-size="14" font-weight="400" text-anchor="start">计分作业 · 多选</text>
+<text x="322" y="575" fill="#142849" font-size="15" font-weight="600" text-anchor="end">5 / 10</text>
+<text x="20" y="657" fill="#536681" font-size="14" font-weight="400" text-anchor="start">仅筛选当前列表，导出仍包含全班。</text>
+</g>
+</svg>

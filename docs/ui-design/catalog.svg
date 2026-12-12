@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 623" width="1200" height="623" font-family="Arial, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<title>学生课程列表 · 两门课均无简介 · 设计示意</title>
+<rect x="0" y="0" width="1200" height="623" rx="0" fill="#f5f8fc" stroke="none"/>
+<rect x="0" y="0" width="1200" height="74" rx="0" fill="#fff" stroke="none"/>
+<g transform="translate(61 18) scale(.9)" fill="none">
+<path fill="#1854ea" d="M2 5q10-1 18 5 8-6 18-5v27q-10-1-18 4-8-5-18-4z"/>
+<path fill="#4c89ff" d="M2 5q10-1 18 5v26q-8-5-18-4z"/>
+<path d="m13 15-5 4 5 4m14-8 5 4-5 4m-5-10-4 13" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="105" y="45" fill="#142849" font-size="26" font-weight="700" text-anchor="start">Edu<tspan fill="#1854ea">OJ</tspan></text>
+<rect x="0" y="73" width="1200" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="858" y="44" fill="#536681" font-size="15" font-weight="500" text-anchor="start">集群状态</text>
+<rect x="976" y="21" width="94" height="34" rx="17" fill="#f5f8fc" stroke="none"/>
+<text x="1023" y="42.9" fill="#142849" font-size="14" font-weight="600" text-anchor="middle">演示账号</text>
+<text x="1100" y="44" fill="#536681" font-size="15" font-weight="400" text-anchor="start">退出</text>
+<text x="72" y="157" fill="#142849" font-size="36" font-weight="700" text-anchor="start">课程</text>
+<rect x="935" y="120" width="195" height="44" rx="9" fill="#fff" stroke="#b6c9e7"/>
+<text x="1032.5" y="148" fill="#1D55D9" font-size="16" font-weight="600" text-anchor="middle">使用邀请码加入课程</text>
+<g transform="translate(550 -76)">
+<rect x="72" y="196" width="288" height="44" rx="9" fill="#fff" stroke="#a6b8cf"/>
+<g stroke="#536681" stroke-width="2" fill="none">
+<circle cx="100" cy="218" r="8"/>
+<path d="M106 224l7 7"/>
+</g>
+<text x="128" y="227" fill="#536681" font-size="16" font-weight="400" text-anchor="start">搜索课程名称或简介</text>
+</g>
+<text x="271" y="154" fill="#536681" font-size="16" font-weight="400" text-anchor="end">共 2 门课程</text>
+<g transform="translate(0 -70)">
+<rect x="72" y="279" width="513" height="334" rx="16" fill="#fff" stroke="#d9e2ef"/>
+<g transform="translate(85 292)">
+<rect x="0" y="0" width="487" height="162" rx="10" fill="#dbeaff" stroke="none"/>
+<path d="M4 104 Q 140 18 246 86 T 484 46 M4 116 Q 140 30 246 98 T 484 58 M4 128 Q 140 42 246 110 T 484 70" fill="none" stroke="#b2cdfc" stroke-width="1.4"/>
+<g transform="translate(243 80) rotate(-8)">
+<path d="M-82-40Q-44-59 0-34Q44-59 82-40V54Q45 40 0 61Q-45 40-82 54Z" fill="#153cca"/>
+<path d="M-74-44Q-36-59 0-35L0 50Q-37 28-74 40Z" fill="#fff"/>
+<path d="M74-44Q36-59 0-35L0 50Q37 28 74 40Z" fill="#f1f7ff"/>
+<path d="M-58-19l37 4M-58-5l37 4M-58 9l25 3" stroke="#72a5ff" stroke-width="5" stroke-linecap="round"/>
+<path d="M30-11 17 0l13 11M51-11 64 0 51 11M45-17 36 17" fill="none" stroke="#1d55d9" stroke-width="4.5" stroke-linejoin="round"/>
+</g>
+<path d="M348 27l6 16 16 6-16 6-6 16-6-16-16-6 16-6Z" fill="#ffab15"/>
+<circle cx="128" cy="106" r="8" fill="#28c2a3"/>
+</g>
+<rect x="98" y="476" width="76" height="30" rx="15" fill="#eaf1ff" stroke="none"/>
+<text x="136" y="495.9" fill="#1D55D9" font-size="14" font-weight="600" text-anchor="middle">已加入</text>
+<text x="189" y="497" fill="#536681" font-size="15" font-weight="400" text-anchor="start">公开课</text>
+<text x="98" y="543" fill="#142849" font-size="24" font-weight="700" text-anchor="start">EduOJ 使用教学</text>
+<text x="98" y="586" fill="#1D55D9" font-size="16" font-weight="600" text-anchor="start">进入课程   →</text>
+<text x="556" y="585" fill="#067054" font-size="15" font-weight="500" text-anchor="end">已开课</text>
+<rect x="618" y="279" width="513" height="334" rx="16" fill="#fff" stroke="#d9e2ef"/>
+<g transform="translate(631 292)">
+<rect x="0" y="0" width="487" height="162" rx="10" fill="#102c51" stroke="none"/>
+<path d="M4 104 Q 140 18 246 86 T 484 46 M4 116 Q 140 30 246 98 T 484 58 M4 128 Q 140 42 246 110 T 484 70" fill="none" stroke="#235a78" stroke-width="1.4"/>
+<g transform="translate(151 22) rotate(4 91 56)">
+<rect x="0" y="0" width="183" height="117" rx="10" fill="#173c67" stroke="#76b4fa"/>
+<rect x="13" y="14" width="8" height="8" rx="4" fill="#faad42" stroke="none"/>
+<rect x="27" y="14" width="8" height="8" rx="4" fill="#5eead4" stroke="none"/>
+<rect x="41" y="14" width="8" height="8" rx="4" fill="#9bbcff" stroke="none"/>
+<text x="20" y="65" fill="#8eeacf" font-size="23" font-weight="600" text-anchor="start">print</text>
+<text x="74" y="65" fill="#ffdb92" font-size="22" font-weight="400" text-anchor="start">('Hi')</text>
+<text x="21" y="98" fill="#b0cfff" font-size="18" font-weight="600" text-anchor="start">>>>   </text>
+</g>
+<rect x="305" y="94" width="84" height="44" rx="22" fill="#ffcc49" stroke="none"/>
+<text x="347" y="123.7" fill="#142849" font-size="22" font-weight="600" text-anchor="middle">.py</text>
+</g>
+<rect x="644" y="476" width="76" height="30" rx="15" fill="#eaf1ff" stroke="none"/>
+<text x="682" y="495.9" fill="#1D55D9" font-size="14" font-weight="600" text-anchor="middle">已加入</text>
+<text x="735" y="497" fill="#536681" font-size="15" font-weight="400" text-anchor="start">公开课</text>
+<text x="644" y="543" fill="#142849" font-size="24" font-weight="700" text-anchor="start">Python 语言入门</text>
+<text x="644" y="586" fill="#1D55D9" font-size="16" font-weight="600" text-anchor="start">进入课程   →</text>
+<text x="1102" y="585" fill="#067054" font-size="15" font-weight="500" text-anchor="end">已开课</text>
+</g>
+</svg>

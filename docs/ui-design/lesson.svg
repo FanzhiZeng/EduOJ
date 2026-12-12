@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 844" width="1200" height="844" font-family="Arial, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<title>学生课内阅读与选择题 · 设计示意</title>
+<rect x="0" y="0" width="1200" height="844" rx="0" fill="#f5f8fc" stroke="none"/>
+<rect x="0" y="0" width="1200" height="74" rx="0" fill="#fff" stroke="none"/>
+<g transform="translate(61 18) scale(.9)" fill="none">
+<path fill="#1854ea" d="M2 5q10-1 18 5 8-6 18-5v27q-10-1-18 4-8-5-18-4z"/>
+<path fill="#4c89ff" d="M2 5q10-1 18 5v26q-8-5-18-4z"/>
+<path d="m13 15-5 4 5 4m14-8 5 4-5 4m-5-10-4 13" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="105" y="45" fill="#142849" font-size="26" font-weight="700" text-anchor="start">Edu<tspan fill="#1854ea">OJ</tspan></text>
+<rect x="0" y="73" width="1200" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="858" y="44" fill="#536681" font-size="15" font-weight="500" text-anchor="start">集群状态</text>
+<rect x="976" y="21" width="94" height="34" rx="17" fill="#f5f8fc" stroke="none"/>
+<text x="1023" y="42.9" fill="#142849" font-size="14" font-weight="600" text-anchor="middle">演示账号</text>
+<text x="1100" y="44" fill="#536681" font-size="15" font-weight="400" text-anchor="start">退出</text>
+<text x="64" y="118" fill="#1D55D9" font-size="15" font-weight="600" text-anchor="start">←  全部课程</text>
+<text x="64" y="173" fill="#142849" font-size="34" font-weight="700" text-anchor="start">EduOJ 使用教学</text>
+<rect x="340" y="145" width="86" height="30" rx="15" fill="#ddf6ef" stroke="none"/>
+<text x="383" y="164.9" fill="#067054" font-size="14" font-weight="600" text-anchor="middle">已开放</text>
+<text x="1135" y="168" fill="#536681" font-size="15" font-weight="500" text-anchor="end">学生   /   已加入</text>
+<text x="66" y="222" fill="#1D55D9" font-size="17" font-weight="700" text-anchor="start">课程内容</text>
+<text x="184" y="222" fill="#536681" font-size="17" font-weight="400" text-anchor="start">我的提交</text>
+<text x="304" y="222" fill="#536681" font-size="17" font-weight="400" text-anchor="start">成绩簿</text>
+<rect x="64" y="240" width="1072" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<rect x="63" y="238" width="76" height="3" rx="1" fill="#1D55D9" stroke="none"/>
+<rect x="64" y="270" width="278" height="456" rx="16" fill="#fff" stroke="#d9e2ef"/>
+<text x="86" y="312" fill="#142849" font-size="20" font-weight="700" text-anchor="start">课程目录</text>
+<text x="317" y="311" fill="#536681" font-size="14" font-weight="400" text-anchor="end">6 课时</text>
+<rect x="84" y="337" width="238" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="86" y="371" fill="#536681" font-size="15" font-weight="600" text-anchor="start">导学</text>
+<rect x="76" y="384" width="254" height="42" rx="7" fill="#eaf1ff" stroke="none"/>
+<rect x="76" y="388" width="3" height="34" rx="1" fill="#1D55D9" stroke="none"/>
+<text x="89" y="411" fill="#1D55D9" font-size="13" font-weight="600" text-anchor="start">01</text>
+<text x="121" y="411" fill="#1D55D9" font-size="15" font-weight="700" text-anchor="start">从选课到看成绩</text>
+<text x="312" y="411" fill="#1D55D9" font-size="13" font-weight="500" text-anchor="end">2 题</text>
+<text x="89" y="458" fill="#536681" font-size="13" font-weight="600" text-anchor="start">02</text>
+<text x="121" y="458" fill="#142849" font-size="15" font-weight="400" text-anchor="start">认识判题结果</text>
+<rect x="84" y="485" width="238" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="86" y="526" fill="#536681" font-size="15" font-weight="600" text-anchor="start">课件阅读与下载</text>
+<text x="89" y="567" fill="#536681" font-size="13" font-weight="600" text-anchor="start">03</text>
+<text x="121" y="567" fill="#142849" font-size="15" font-weight="400" text-anchor="start">阅读 Word 课件</text>
+<text x="89" y="614" fill="#536681" font-size="13" font-weight="600" text-anchor="start">04</text>
+<text x="121" y="614" fill="#142849" font-size="15" font-weight="400" text-anchor="start">翻阅 PDF 幻灯片</text>
+<text x="89" y="661" fill="#536681" font-size="13" font-weight="600" text-anchor="start">05</text>
+<text x="121" y="661" fill="#142849" font-size="15" font-weight="400" text-anchor="start">预览 PowerPoint 幻灯片</text>
+<text x="89" y="708" fill="#536681" font-size="13" font-weight="600" text-anchor="start">06</text>
+<text x="121" y="708" fill="#142849" font-size="15" font-weight="400" text-anchor="start">使用 Markdown 幻灯片</text>
+<rect x="366" y="270" width="770" height="534" rx="16" fill="#fff" stroke="#d9e2ef"/>
+<text x="403" y="316" fill="#1D55D9" font-size="15" font-weight="600" text-anchor="start">01    /    导学</text>
+<text x="1095" y="316" fill="#1D55D9" font-size="15" font-weight="600" text-anchor="end">下一课时   →</text>
+<text x="403" y="363" fill="#142849" font-size="27" font-weight="700" text-anchor="start">从选课到看成绩</text>
+<text x="403" y="401" fill="#536681" font-size="16" font-weight="400" text-anchor="start">第一次使用 EduOJ？从这节课开始，了解怎样提交练习和查看成绩。</text>
+<rect x="403" y="430" width="688" height="1" rx="0" fill="#d9e2ef" stroke="none"/>
+<text x="403" y="468" fill="#142849" font-size="20" font-weight="700" text-anchor="start">在哪里查看本题最高分？</text>
+<rect x="900" y="445" width="92" height="30" rx="15" fill="#eaf1ff" stroke="none"/>
+<text x="946" y="464.9" fill="#1D55D9" font-size="14" font-weight="600" text-anchor="middle">计分作业</text>
+<text x="1096" y="467" fill="#536681" font-size="15" font-weight="500" text-anchor="end">单选 · 10 分</text>
+<rect x="403" y="493" width="692" height="50" rx="8" fill="#eff5ff" stroke="#1D55D9"/>
+<circle cx="430" cy="518" r="9" fill="white" stroke="#1D55D9" stroke-width="1.8"/>
+<circle cx="430" cy="518" r="5" fill="#1D55D9"/>
+<text x="455" y="524" fill="#1D55D9" font-size="16" font-weight="500" text-anchor="start">A   课程成绩簿</text>
+<rect x="403" y="555" width="692" height="50" rx="8" fill="#fff" stroke="#d9e2ef"/>
+<circle cx="430" cy="580" r="9" fill="white" stroke="#7588a5" stroke-width="1.8"/>
+<text x="455" y="586" fill="#142849" font-size="16" font-weight="500" text-anchor="start">B   课程邀请码</text>
+<rect x="403" y="617" width="692" height="50" rx="8" fill="#fff" stroke="#d9e2ef"/>
+<circle cx="430" cy="642" r="9" fill="white" stroke="#7588a5" stroke-width="1.8"/>
+<text x="455" y="648" fill="#142849" font-size="16" font-weight="500" text-anchor="start">C   集群状态页</text>
+<rect x="403" y="700" width="133" height="44" rx="9" fill="#1D55D9" stroke="none"/>
+<text x="469.5" y="728" fill="#fff" font-size="16" font-weight="600" text-anchor="middle">提交答案</text>
+<text x="560" y="729" fill="#1D55D9" font-size="15" font-weight="600" text-anchor="start">我的作答记录</text>
+<text x="403" y="778" fill="#536681" font-size="14" font-weight="400" text-anchor="start">提交后可查看本次得分和解析。</text>
+</svg>
