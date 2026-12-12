@@ -11,16 +11,17 @@ export function UserManagement(){
  <td>{u.global_role==="admin"?"管理员":<button className="quiet" onClick={()=>{if(u.is_active&&!window.confirm("停用 "+u.username+" 并撤销已有会话？"))return;void toggle(u.id,!u.is_active);}}>{u.is_active?"停用":"启用"}</button>}</td></tr>)}</tbody></table></section>;
 }
 export function CreateCourse(){
+  const [reset,setReset]=useState(0);
   const [msg,setMsg]=useState(""),[busy,setBusy]=useState(false);
   async function create(e:FormEvent<HTMLFormElement>){
     e.preventDefault();const form=e.currentTarget, data=new FormData(form);setBusy(true);setMsg("");
-    try{await api("/courses","POST",Object.fromEntries(data));form.reset();setMsg("课程草稿已创建，可返回课程首页查看。");}
+    try{await api("/courses","POST",Object.fromEntries(data));form.reset();setReset(n=>n+1);setMsg("课程已创建，学习入口默认关闭。");}
     catch(e){setMsg(explain(e));}finally{setBusy(false);}
   }
   return <section className="panel"><h2>创建课程</h2><form onSubmit={create} method="post">
     <label>课程名称<input name="title" required maxLength={160}/></label><label>课程标识<input name="slug" required pattern="[a-z0-9][a-z0-9\-]{1,62}" aria-describedby="slug-help"/></label><small id="slug-help">2–63 位小写字母、数字或连字符</small>
-    <label>首位教师的用户名或邮箱<input name="teacher" required/></label><label>课程可见性<select name="visibility"><option value="public">公开</option><option value="private">私有</option></select></label>
-    <button disabled={busy}>创建课程草稿</button><p role="status">{msg}</p></form></section>;
+    <label>首位教师的用户名或邮箱<input name="teacher" required/></label><Enrollment key={reset}/>
+    <button disabled={busy}>创建课程</button><p role="status">{msg}</p></form></section>;
 }
 export function JoinCode({joined}:{joined:(id:number)=>void}){
  const [error,setError]=useState("");
@@ -29,23 +30,114 @@ export function JoinCode({joined}:{joined:(id:number)=>void}){
 }
 type Member={id:number;username:string;display_name:string;role:string};
 const names:Record<string,string>={student:"学生",ta:"助教",teacher:"教师"};
+
+function Enrollment({course}:{course?:Detail}){
+  const [visibility,setVisibility]=useState(course?.visibility??"private");
+  const [mode,setMode]=useState(course?.enrollment_mode??"manual");
+  return <>
+    <label>课程展示
+      <select name="visibility" value={visibility} onChange={e=>{
+        const scope=e.target.value as "private"|"public";
+        setVisibility(scope);
+        if(scope==="private"&&mode==="self")setMode("manual");
+      }}>
+        <option value="private">私有</option>
+        <option value="public">公开</option>
+      </select>
+    </label>
+    <label>加入方式
+      <select name="enrollment_mode" value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>
+        <option value="manual">仅手动添加</option>
+        <option value="invite">凭码加入</option>
+        {visibility==="public"&&<option value="self">自助选课</option>}
+      </select>
+    </label>
+    <small>{visibility==="private"?"私有课不在课程广场展示。":"访客可在课程广场看到课程简介。"}学习入口单独控制。</small>
+    {mode==="invite"&&(course?.join_code
+      ? <><p>当前邀请码　<code>{course.join_code}</code></p>
+          <label><input type="checkbox" name="rotate_code"/> 更换邀请码，保存后旧码失效</label></>
+      : <small>保存后生成邀请码。</small>)}
+    {mode!=="invite"&&course?.join_code&&<p role="status">保存后当前邀请码失效。</p>}
+  </>;
+}
+
 export function ManageCourse({course,refresh,back,manageMembers}:{course:Detail;manageMembers:boolean;refresh:()=>void;back:()=>void}){
- const base="/courses/"+course.id;
- const archived=course.status==="archived";
- const [members,setMembers]=useState<Member[]>([]),[msg,setMsg]=useState(""),[tick,setTick]=useState(0),[busy,setBusy]=useState(false);
- useEffect(()=>{if(!manageMembers)return;const c=new AbortController();api<Member[]>(base+"/members","GET",undefined,c.signal).then(v=>{if(!c.signal.aborted)setMembers(v);}).catch(e=>{if(!c.signal.aborted)setMsg(explain(e));});return()=>c.abort();},[base,tick,manageMembers]);
- async function change(path:string,method:string,body?:unknown,finish?:()=>void){setBusy(true);setMsg("");try{await api(base+path,method,body);setTick(n=>n+1);finish?.();}catch(e){setMsg(explain(e));}finally{setBusy(false);}}
- return <div className="panel"><h2>{manageMembers?"成员与课程设置":"课程设置"}</h2><p role="alert">{msg}</p>
- {manageMembers&&<>
- {!archived && <form onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void change("/members","PUT",Object.fromEntries(d));}}>
- <label>用户名或邮箱<input name="login" required/></label><label>课程角色<select name="role">{Object.entries(names).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><button disabled={busy}>添加或更新成员</button></form>}
- <table><thead><tr><th>成员</th><th>用户名</th><th>角色</th>{!archived && <th>操作</th>}</tr></thead><tbody>{members.map(m=><tr key={m.id}><td>{m.display_name}</td><td>{m.username}</td><td>{names[m.role]}</td>{!archived && <td><button disabled={busy} onClick={()=>{if(window.confirm("从本课程移除 "+m.username+"？"))void change("/members/"+m.id,"DELETE");}}>移除</button></td>}</tr>)}</tbody></table></>}
- {!archived && <>{manageMembers&&<h3>课程设置</h3>}<form onSubmit={e=>{e.preventDefault();void change("","PATCH",Object.fromEntries(new FormData(e.currentTarget)),refresh);}}>
- <label>课程名称<input name="title" defaultValue={course.title} required/></label><label>简介<textarea name="description" defaultValue={course.description}/></label>
- <label>可见性<select name="visibility" defaultValue={course.visibility}><option value="public">公开</option><option value="private">私有</option></select></label>
- <label>邀请码<select name="invite"><option value="keep">保持当前设置</option><option value="rotate">生成新的邀请码</option><option value="off">关闭邀请码</option></select></label>
- <p>当前邀请码：{course.join_code||"未启用"}</p><button disabled={busy}>保存设置</button></form></>}
- {manageMembers && <>{!archived && <button className="quiet" disabled={busy} onClick={()=>{if(window.confirm("归档后学生将无法继续进入这门课程。确认归档？"))void change("/archive","POST",{},back);}}>归档课程</button>} <button className="quiet" disabled={busy} onClick={()=>{if(window.prompt("请输入课程名称以确认删除："+course.title)===course.title)void change("","DELETE",undefined,back);}}>删除课程</button></>}</div>;
+  const base="/courses/"+course.id;
+  const archived=course.status==="archived";
+  const [members,setMembers]=useState<Member[]>([]),[tick,setTick]=useState(0);
+  const [msg,setMsg]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  useEffect(()=>{
+    const c=new AbortController();
+    api<Member[]>(base+"/members","GET",undefined,c.signal)
+      .then(v=>{if(!c.signal.aborted)setMembers(v)})
+      .catch(e=>{if(!c.signal.aborted)setError(explain(e))});
+    return ()=>c.abort();
+  },[base,tick]);
+
+  async function change(path:string,method:string,body:unknown,finish:(result:{added?:boolean})=>void){
+    setBusy(true);setMsg("");setError("");
+    try{
+      const result=await api<{added?:boolean}>(base+path,method,body);
+      finish(result??{});
+    }catch(e){setError(explain(e))}finally{setBusy(false)}
+  }
+  function saveMember(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    const form=e.currentTarget,data=new FormData(form);
+    const login=String(data.get("login")).trim();
+    if(!login){setError("请填写用户名或邮箱");return}
+    if(manageMembers){
+      void change("/members","PUT",{login,role:data.get("role")},()=>{form.reset();setTick(n=>n+1);setMsg("成员已更新。");refresh()});
+    }else{
+      void change("/students","POST",{login},result=>{
+        setTick(n=>n+1);form.reset();
+        setMsg(result.added?"学生已添加。":"该用户已在本课，角色未改变。");
+      });
+    }
+  }
+  function settings(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    const data=new FormData(e.currentTarget);
+    void change("","PATCH",{...Object.fromEntries(data),rotate_code:data.has("rotate_code"),revision:course.revision},refresh);
+  }
+  function toggleArchive(){
+    const tip=archived?"确认解除归档？将恢复原学习入口，仅允许手动添加学生。旧邀请码不会恢复。":"归档后学生可复习和查分，不能再提交。停止招生并废止邀请码。确认归档？";
+    if(window.confirm(tip))void change(archived?"/restore":"/archive","POST",{revision:course.revision},refresh);
+  }
+  return <section className="panel course-admin">
+    <h2>选课与成员</h2>
+    {error&&<p role="alert">{error} <button className="quiet" onClick={refresh}>刷新课程</button></p>}
+    {msg&&<p role="status">{msg}</p>}
+    {!archived&&<form aria-label="成员操作" onSubmit={saveMember} method="post">
+      <label>用户名或邮箱<input name="login" required/></label>
+      {manageMembers?<label>课程角色<select name="role">{Object.entries(names).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        :<small>仅能添加新学生，已有成员的角色将保持不变。</small>}
+      <button disabled={busy}>{manageMembers?"添加或更新成员":"添加学生"}</button>
+    </form>}
+    <div className="roster-scroll" role="region" aria-label="本课成员名单" tabIndex={0}>
+      <table><thead><tr><th scope="col">成员</th><th scope="col">用户名</th><th scope="col">角色</th>{manageMembers&&!archived&&<th scope="col">操作</th>}</tr></thead>
+        <tbody>{members.map(m=><tr key={m.id}>
+          <th scope="row">{m.display_name}</th><td>{m.username}</td><td>{names[m.role]}</td>
+          {manageMembers&&!archived&&<td><button className="quiet" disabled={busy} onClick={()=>{
+            if(window.confirm("从本课程移除 "+m.username+"？"))void change("/members/"+m.id,"DELETE",undefined,refresh)
+          }}>移除</button></td>}
+        </tr>)}</tbody>
+      </table>
+    </div>
+    {!archived&&<form onSubmit={settings} aria-label="课程设置" method="post">
+      <h3>课程设置</h3>
+      <label>课程名称<input name="title" defaultValue={course.title} required maxLength={160}/></label>
+      <label>简介<textarea name="description" defaultValue={course.description}/></label>
+      <Enrollment course={course}/>
+      <button disabled={busy}>保存设置</button>
+    </form>}
+    {manageMembers&&<div className="course-life">
+      <button className="quiet" disabled={busy} onClick={toggleArchive}>{archived?"解除归档":"归档课程"}</button>
+      <button className="quiet" disabled={busy} onClick={()=>{
+        if(window.prompt("请输入课程名称以确认删除："+course.title)===course.title)void change("","DELETE",undefined,back)
+      }}>删除课程</button>
+    </div>}
+  </section>;
 }
 export function Chapters({course,refresh}:{course:Detail;refresh:()=>void}){
  const [error,setError]=useState("");

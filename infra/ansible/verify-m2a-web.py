@@ -75,10 +75,10 @@ def main():
         for title in ("EduOJ 使用教学", "Python 语言入门"):
             teacher.get_by_role("button", name=re.compile(title)).click()
             expect(teacher.get_by_role("heading", name=title, exact=True)).to_be_visible()
-            publish = teacher.get_by_role("button", name="公开课程内容")
-            if publish.count():
-                publish.click()
-                expect(publish).to_have_count(0)
+            opening = teacher.get_by_role("button", name="开始授课", exact=True)
+            if opening.count():
+                opening.click()
+            expect(teacher.get_by_role("button", name="关闭学习入口", exact=True)).to_be_visible()
             if title == "EduOJ 使用教学":
                 expect(teacher.get_by_role("button",name="新增课时")).to_be_visible()
                 heading = teacher.get_by_role("heading",name="认识判题结果",exact=True)
@@ -105,6 +105,7 @@ def main():
         join = student.get_by_role("button", name="加入课程",exact=True)
         if join.count():
             join.click()
+        expect(student.get_by_label("提交语言")).to_be_visible()
         student.get_by_label("提交语言").select_option("python3")
         editor = student.get_by_label("Python 3 代码")
         editor.click()

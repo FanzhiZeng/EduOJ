@@ -702,12 +702,13 @@ erDiagram
 | **答题、判题与重判** | `POST /exercises/:eid/submissions`, `GET /submissions/:sid`, `GET /submissions/:sid/runs`（查历次判题与重判追溯）, `GET /submissions/stream?id=:sid`（SSE）, `GET /courses/:cid/submissions`, `POST /submissions/:sid/rejudge`, `POST /exercises/:eid/rejudge`（整题重判 + 成绩重算）, `GET /courses/:cid/gradebook` | 本人 / 教师助教 |
 | **成绩汇总与导出** | `GET /courses/:cid/gradebook/matrix`、`GET /courses/:cid/gradebook/matrix?scope=mine`、`GET /courses/:cid/gradebook.csv` | 学生限本人。全班统计与导出限本课教师、助教和平台管理员。 |
 
-### 9.1 本轮接口变更提案（尚未上线）
+### 9.1 Batch 2 课程接口与后续提案（尚未上线）
 
-- 课程详情和列表返回展示范围、加入方式、学习入口、归档状态与允许的操作。仅教学团队及管理员可见邀请码明文。课程设置不能夹带入口或成员变更。
-- `PATCH /courses/:cid/learning-access` 仅收入口状态和修订号；`POST /courses/:cid/archive`、`POST /courses/:cid/restore` 分别归档、解除归档。旧 `POST /courses/:cid/publish` 停用，过渡期建议返回 410，禁止沿用批量更新语义。
-- `POST /courses/:cid/students` 用于按用户名或邮箱添加学生，传入角色字段须拒绝，已是成员则原角色不变。现有成员更新、删除接口仍限教师和管理员。
-- 章节、课时、题目写入支持本级显隐。`PATCH /exercises/:eid/grading` 单独校验用途、满分、原因和修订号。助教可设置和修改练习满分。通用编辑、导入和复制路径不得旁路修改 E07。应在事务内读取现有用途，若教师已将练习升级为计分作业，助教旧页面不得再改满分。成绩响应区分用途、内容可见、实际计入与排除原因。学生查询不得下发隐藏题面及答案。
+- 列表和详情返回 `visibility`、`enrollment_mode`、`learning_open`、`archived_at`、`revision` 和本课角色。客户端结合平台角色显示操作，服务端逐次鉴权。邀请码明文仅在本课教职或管理员的详情及相应设置响应中返回，不写入审计。过渡期保留 `status` 供旧页面识别。
+- 创建课程默认 `private/manual` 且学习入口关闭。修改设置时 `PATCH /courses/:cid` 提交名称、简介、展示、加入方式和版本，可选 `rotate_code`。私有与自助组合返回 400，退出凭码方式即清空旧码。课程设置不能夹带入口或角色变更。
+- `PATCH /courses/:cid/learning-access` 接收 `learning_open` 和 `revision`。`POST /courses/:cid/archive`、`POST /courses/:cid/restore` 分别归档、解除归档，均须提交版本号。设置、入口、归档或恢复版本冲突返回 409，成功后递增版本并写入审计。恢复需有在用教师，恢复后加入方式为手动，旧码失效。旧 `POST /courses/:cid/publish` 停用，已登录请求返回 410，禁止沿用批量更新语义。
+- `POST /courses/:cid/students` 用于按用户名或邮箱添加学生，传入角色字段须拒绝，只接收 `login`。新增返回 201，已有成员返回 200 和 `added=false`，角色不变。助教可读名单，不能用 PUT 或 DELETE 调整角色或移除成员。归档后不得写入。
+- **后续批次**将支持章节、课时、题目本级显隐。`PATCH /exercises/:eid/grading` 单独校验用途、满分、原因和修订号。助教可设置和修改练习满分。通用编辑、导入和复制路径不得旁路修改 E07。应在事务内读取现有用途，若教师已将练习升级为计分作业，助教旧页面不得再改满分。成绩响应区分用途、内容可见、实际计入与排除原因。学生查询不得下发隐藏题面及答案。
 
 ---
 

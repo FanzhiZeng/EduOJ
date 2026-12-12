@@ -1,5 +1,9 @@
 export type Account = { id: number; username: string; display_name: string; global_role: string };
-export type Course = { id: number; title: string; status: string; role: string };
+export type Course = {
+  id:number; title:string; status:string; role:string;
+  revision?:number; archived_at?:string|null; learning_open?:boolean;
+  enrollment_mode?:"manual"|"self"|"invite";
+};
 export type Choice = {id:number;lesson_id:number;type:"single_choice"|"multiple_choice";title:string;prompt_md:string;options:string[];
   correct?:number[];explanation_md?:string;partial_credit:boolean;max_score:number;revision:number;is_published:boolean};
 export type ChoiceAttempt = {id:number;revision:number;score:number;max_score:number;status:"correct"|"partial"|"incorrect";

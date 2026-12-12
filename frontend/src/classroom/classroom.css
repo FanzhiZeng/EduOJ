@@ -44,6 +44,15 @@
 .classroom .pdf-reader canvas {width:100%;height:auto;display:block}
 .classroom .reveal .slides section {font-size:1.65rem;box-sizing:border-box;padding:1.8rem}
 .classroom :fullscreen {background:white}
+.classroom .access-bar,.classroom .course-life {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.classroom .access-bar {padding:1rem 1.25rem;border:1px solid #cbd6cc;border-radius:.6rem;background:white}
+.classroom .access-bar p {margin:.35rem 0 0;color:#476455;font-size:.92rem}
+.classroom .access-bar button {margin:0}
+.classroom .roster-scroll {overflow:auto;max-height:22rem}
+.classroom .roster-scroll :is(td,th) {overflow-wrap:anywhere}
+.classroom .course-admin form+form,.classroom .course-life {border-top:1px solid #cbd6cc;margin-top:1.4rem}
+.classroom .course-life button:last-child {color:#922d26}
+.classroom .course-admin :is(input,select,textarea) {box-sizing:border-box;max-width:100%}
 .classroom .review-filter {grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));align-items:end}
 .classroom .review-filter label {min-width:0}
 .classroom .review summary {margin:.9rem 0}

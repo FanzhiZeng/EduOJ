@@ -25,7 +25,7 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     vi.unstubAllGlobals();
   });
 
-  it("teacher sees chapter/lesson editing and member management; TA can edit settings without roster or lifecycle controls", async () => {
+  it("teacher sees chapter/lesson editing and member management; TA sees the roster and can only add students", async () => {
     const courseDetail = (role: "teacher" | "ta") => ({
       id: 10,
       title: "数据结构",
@@ -78,11 +78,11 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     render(<Classroom />);
     fireEvent.click(await screen.findByRole("button", { name: /数据结构/ }));
 
-    expect(await screen.findByRole("button", { name: "公开课程内容" })).toBeTruthy();
-    expect(screen.getByText(/课程可见范围不变/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "开始授课" })).toBeTruthy();
+    expect(screen.getByText(/不会自动显示隐藏内容/)).toBeTruthy();
     expect(screen.getByText("编排章节")).toBeTruthy();
     expect(screen.getByRole("button", { name: "新增课时" })).toBeTruthy();
-    const manageTab = screen.getByRole("button", { name: "成员与设置" });
+    const manageTab = screen.getByRole("button", { name: "选课与成员" });
     fireEvent.click(manageTab);
 
     expect(await screen.findByText("张老师")).toBeTruthy();
@@ -108,6 +108,8 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
       if (input === "/api/v1/courses/10") {
         return Promise.resolve(jsonResponse(courseDetail("ta")));
       }
+      if(input.endsWith("/members"))return Promise.resolve(jsonResponse(teacherMemberList));
+      if(input.endsWith("/students"))return Promise.resolve(jsonResponse({added:false}));
       throw new Error(`unexpected TA request: ${input}`);
     });
 
@@ -117,15 +119,20 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     expect(await screen.findByRole("button", { name: "新增课时" })).toBeTruthy();
     expect(screen.getByText("编排章节")).toBeTruthy();
     expect(screen.getByRole("button", { name: "编辑课时" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "成员与设置" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "公开课程内容" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", {name:"课程设置"}));
+    expect(screen.queryByRole("button",{name:"开始授课"})).toBeNull();
+    fireEvent.click(screen.getByRole("button", {name:"选课与成员"}));
+    expect(await screen.findByText("张老师")).toBeTruthy();
     expect(screen.getByRole("button",{name:"保存设置"})).toBeTruthy();
-    expect(screen.getByLabelText("邀请码")).toBeTruthy();
+    expect(screen.queryByLabelText("课程角色")).toBeNull();
+    fireEvent.change(screen.getByLabelText("用户名或邮箱"),{target:{value:"prof"}});
+    fireEvent.click(screen.getByRole("button",{name:"添加学生"}));
+    expect(await screen.findByText(/角色未改变/)).toBeTruthy();
+    expect(JSON.parse(fetchMock.mock.calls.find(([path])=>path.endsWith("/students"))![1].body)).toEqual({login:"prof"});
+    expect(screen.queryByRole("button",{name:"移除"})).toBeNull();
     for(const name of ["添加或更新成员","归档课程","删除课程"]){
       expect(screen.queryByRole("button",{name})).toBeNull();
     }
-    expect(fetchMock.mock.calls.some(([url])=>String(url).endsWith("/members"))).toBe(false);
+    expect(fetchMock.mock.calls.some(([url,init])=>String(url).endsWith("/members")&&init.method!=="GET")).toBe(false);
   });
 
   it("student hides staff tools while anonymous guest sees free preview and blocks locked lessons", async () => {
@@ -186,7 +193,7 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     expect(await screen.findByText("Word阅读练习.docx")).toBeTruthy();
     expect(screen.getByText("PDF翻页练习.pdf")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "新增课时" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "成员与设置" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "选课与成员" })).toBeNull();
     expect(screen.queryByText("编排章节")).toBeNull();
 
     // Anonymous guest perspective

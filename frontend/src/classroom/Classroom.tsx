@@ -126,21 +126,41 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
   const manageMembers=data?.role==="teacher" || user.global_role==="admin";
   const staff=manageMembers || data?.role==="ta";
   const canEdit=!!data && !archived && staff;
-  const settings=manageMembers || canEdit;
+  const settings=staff;
+  const learning=data?.learning_open??data?.status==="published";
+  async function access(){
+    if(!data||busy)return;
+    if(learning&&!window.confirm("关闭后学生将暂停学习和提交，历史成绩保留。确认关闭？"))return;
+    setBusy(true);setProblem("");
+    try{
+      await api("/courses/"+course+"/learning-access","PATCH",{learning_open:!learning,revision:data.revision});
+      setRevision(n=>n+1);
+    }catch(e){setProblem(explain(e))}finally{setBusy(false)}
+  }
   async function action(name:string){setBusy(true);setProblem("");try{await api("/courses/"+course+"/"+name,"POST");setRevision(n=>n+1);}catch(e){setProblem(explain(e));}finally{setBusy(false);}}
   return <main><button className="quiet" onClick={back}>← 全部课程</button>{error && <p role="alert">{error}</p>}
-    {data && <><h1>{data.title}</h1>{archived && <p>已归档</p>}
-      {data.status==="draft" && manageMembers && <><button disabled={busy} aria-describedby="course-open-hint" onClick={()=>action("publish")}>公开课程内容</button><p className="meta" id="course-open-hint">同时公开所有课时和习题草稿，课程可见范围不变。</p></>}
-      {data.role==="guest" && user.id!==0 && data.status==="published" && !data.invite_required && <button disabled={busy} onClick={()=>action("join")}>加入课程</button>}
-      {problem && <p role="alert">{problem}</p>}
+    {data && <><h1>{data.title}</h1>
+      {data.description&&<p>{data.description}</p>}
+      <div className="access-bar">
+        <div>
+          <strong>{archived?"已归档":learning?"学习入口已开放":"尚未开课"}</strong>
+          <p>{archived?"仅供复习和查分，已停止招生与提交。":staff?
+            (learning?"学生只能看到设为可见的内容。":"开放入口不会自动显示隐藏内容。"):
+            data.role==="student"?(learning?"按课程进度学习和提交作业。":"学习入口暂未开放，已有成绩仍可查询。"):
+            data.enrollment_mode==="manual"?"请联系教学团队添加学生。":data.enrollment_mode==="invite"?"凭课程邀请码加入。":"加入后可在开课时学习。"}</p>
+        </div>
+        {!archived&&manageMembers&&<button disabled={busy} onClick={access}>{learning?"关闭学习入口":"开始授课"}</button>}
+        {!staff&&!archived&&data.role==="guest"&&user.id!==0&&data.enrollment_mode==="self"&&<button disabled={busy} onClick={()=>action("join")}>加入课程</button>}
+      </div>
+      {problem && <p role="alert">{problem} <button className="quiet" onClick={()=>{setProblem("");setRevision(n=>n+1)}}>刷新课程</button></p>}
       {(data.role!=="guest" || user.global_role==="admin") && <nav className="tabs">
         <button aria-pressed={tab==="lessons"} onClick={()=>setTab("lessons")}>课程内容</button>
         <button aria-pressed={tab==="grades"} onClick={()=>setTab("grades")}>成绩簿</button>
         {staff&&<button aria-pressed={tab==="review"} onClick={()=>setTab("review")}>提交审阅</button>}
-        {settings&&<button aria-pressed={tab==="manage"} onClick={()=>setTab("manage")}>{manageMembers?"成员与设置":"课程设置"}</button>}
+        {settings&&<button aria-pressed={tab==="manage"} onClick={()=>setTab("manage")}>选课与成员</button>}
       </nav>}
       {tab==="lessons" && canEdit && <><Chapters course={data} refresh={()=>setRevision(n=>n+1)}/><LessonEditor course={course} chapters={data.chapters} done={()=>setRevision(n=>n+1)}/></>}
-      {data.role==="guest" && user.id!==0 && data.invite_required&&<JoinCode joined={()=>setRevision(n=>n+1)}/>}
+      {!staff&&!archived&&data.role==="guest" && user.id!==0 && data.enrollment_mode==="invite"&&<JoinCode joined={()=>setRevision(n=>n+1)}/>}
       {tab==="review"&&staff?<Review course={data}/>:tab==="manage"&&settings?<ManageCourse manageMembers={manageMembers} course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:tab==="grades"?<Grades course={course} staff={staff}/>:data.lessons.slice().sort((a,b)=>{
         const pos=(ch?:number)=>data.chapters?.findIndex(x=>x.id===ch)??-1;
         return pos(a.chapter_id)-pos(b.chapter_id)||(a.sort_order??0)-(b.sort_order??0)||a.id-b.id;
@@ -148,7 +168,7 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
         <small>{data.chapters?.find(c=>c.id===l.chapter_id)?.title}</small><h2>{l.title}</h2>{canEdit && <LessonEditor key={l.revision} course={course} chapters={data.chapters} lesson={l} done={()=>setRevision(n=>n+1)}/>}
         {l.asset_id?<Suspense fallback={<p>加载阅读器…</p>}><FileReaderView key={l.asset_id} id={l.asset_id} kind={l.content_type??"docx"} name={l.filename??"课件"}/></Suspense>:l.content_type==="slide_md" && l.content_md?<Suspense fallback={<p>加载演示…</p>}><Slides text={l.content_md}/></Suspense>:l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>加入课程后可阅读。</p>}
         <Suspense fallback={null}>{canEdit && <ChoiceEditor course={course} lesson={l.id} onSave={()=>setRevision(n=>n+1)}/>}
-          {data.choices?.filter(e=>e.lesson_id===l.id).map(e=><ChoiceProblem key={e.id+"-"+e.revision} item={e} course={course} edit={canEdit} answerable={data.status==="published"&&l.is_published&&e.is_published} refresh={()=>setRevision(n=>n+1)}/>)}</Suspense>
+          {data.choices?.filter(e=>e.lesson_id===l.id).map(e=><ChoiceProblem key={e.id+"-"+e.revision} item={e} course={course} edit={canEdit} answerable={!archived&&learning&&l.is_published&&e.is_published} refresh={()=>setRevision(n=>n+1)}/>)}</Suspense>
         {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission key={e.id} exercise={e} archived={archived} canEdit={canEdit} user={user.id} refresh={()=>setRevision(n=>n+1)}/>)}</div>)}</>}
   </main>;
 }
@@ -156,8 +176,8 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
 function Courses({select,guest=false}:{select:(id:number)=>void;guest?:boolean}){
   const {data,error}=useLoad<Course[]>("/courses");
   return <main><h1>课程</h1>{!guest&&<JoinCode joined={select}/>} {error&&<p role="alert">{error}</p>}{!data&&!error&&<p>正在读取课程…</p>}
-    <div className="catalog">{data?.map(c=><button className="card" key={c.id} onClick={()=>select(c.id)}><small>{c.status==="archived"?"已归档":c.status==="draft"?"待发布":c.role==="guest"?"开放选课":"我的课程"}</small><strong>{c.title}</strong><span>进入课程 →</span></button>)}</div>
-    {data?.length===0&&<p>暂无已发布课程。</p>}</main>;
+    <div className="catalog">{data?.map(c=><button className="card" key={c.id} onClick={()=>select(c.id)}><small>{c.status==="archived"?"已归档":!(c.learning_open??c.status==="published")?"尚未开课":c.role==="guest"?(c.enrollment_mode==="self"?"开放选课":c.enrollment_mode==="invite"?"凭码加入":"联系教师"):"我的课程"}</small><strong>{c.title}</strong><span>进入课程 →</span></button>)}</div>
+    {data?.length===0&&<p>暂无可查看的课程。</p>}</main>;
 }
 export function Classroom(){
   const [guest,setGuest]=useState(false),[admin,setAdmin]=useState(false), [notice,setNotice]=useState("");
