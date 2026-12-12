@@ -44,6 +44,11 @@
 .classroom .pdf-reader canvas {width:100%;height:auto;display:block}
 .classroom .reveal .slides section {font-size:1.65rem;box-sizing:border-box;padding:1.8rem}
 .classroom :fullscreen {background:white}
+.classroom .submission-history article {border-top:1px solid #d2ddd4;padding:.8rem 0}
+.classroom .submission-history h3 {font-size:1.05rem;margin:.4rem 0;overflow-wrap:anywhere}
+.classroom .submission-history p,.classroom .submission-history button {margin:.3rem 0}
+.classroom .submission-history pre {max-height:24rem;tab-size:4}
+.classroom .submission-history small {margin-left:.5rem}
 .classroom .access-bar,.classroom .course-life {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 .classroom .access-bar {padding:1rem 1.25rem;border:1px solid #cbd6cc;border-radius:.6rem;background:white}
 .classroom .access-bar p {margin:.35rem 0 0;color:#476455;font-size:.92rem}

@@ -41,7 +41,7 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
           title: "复杂度分析",
           content_md: "# 复杂度",
           revision: 1,
-          is_published: false,
+          is_visible: false,
           content_type: "markdown",
           chapter_id: 1,
         },
@@ -150,7 +150,7 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
           title: "阅读 Word 课件",
           content_md: role === "student" ? "" : null,
           revision: 1,
-          is_published: true,
+          is_visible: true,
           content_type: "docx",
           chapter_id: 1,
           is_free_preview: false,
@@ -162,7 +162,7 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
           title: "翻阅 PDF 幻灯片",
           content_md: "",
           revision: 1,
-          is_published: true,
+          is_visible: true,
           content_type: "slide_pdf",
           chapter_id: 1,
           is_free_preview: true,
@@ -225,7 +225,7 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
   it("recovers cleanly when FileLesson content fetch fails and renders sandboxed iframe on retry", async () => {
     let attempt = 0;
     fetchMock.mockImplementation((input: string) => {
-      if (input === "/api/v1/assets/99/content") {
+      if (input === "/api/v1/lessons/7/asset?asset_id=99") {
         attempt++;
         if (attempt === 1) {
           return Promise.resolve(jsonResponse(null, 403, 1, "当前账号无法读取该课件"));
@@ -245,7 +245,7 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
       throw new Error(`unexpected asset request: ${input}`);
     });
 
-    render(<FileLesson id={99} kind="docx" name="讲义.docx" />);
+    render(<FileLesson lesson={7} id={99} kind="docx" name="讲义.docx" />);
 
     const previewBtn = screen.getByRole("button", { name: "预览课件" });
     fireEvent.click(previewBtn);

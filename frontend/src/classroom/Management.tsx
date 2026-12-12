@@ -140,9 +140,31 @@ export function ManageCourse({course,refresh,back,manageMembers}:{course:Detail;
   </section>;
 }
 export function Chapters({course,refresh}:{course:Detail;refresh:()=>void}){
- const [error,setError]=useState("");
- async function save(e:FormEvent<HTMLFormElement>){e.preventDefault();const d=new FormData(e.currentTarget);const key=d.get("chapter");
- try{await api("/courses/"+course.id+"/chapters"+(key?"/"+key:""),key?"PUT":"POST",{title:d.get("title"),sort_order:Number(d.get("sort_order"))});refresh();}catch(e){setError(explain(e));}}
- return <details className="panel"><summary>编排章节</summary><form onSubmit={save}><label>章节<select name="chapter"><option value="">新增章节</option>{course.chapters?.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
- <label>章节名称<input name="title" required maxLength={160}/></label><label>排序号<input name="sort_order" type="number" defaultValue="0"/></label><button>保存章节</button>{error&&<p role="alert">{error}</p>}</form></details>;
+  const [error,setError]=useState(""),[key,select]=useState(""),[busy,setBusy]=useState(false);
+  const selected=course.chapters?.find(c=>String(c.id)===key);
+  async function save(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();setError("");setBusy(true);
+    const d=new FormData(e.currentTarget);
+    try{
+      await api("/courses/"+course.id+"/chapters"+(key?"/"+key:""),key?"PUT":"POST",{
+        title:d.get("title"),sort_order:Number(d.get("sort_order")),is_visible:d.has("visible"),
+        is_free_preview:d.has("preview"),course_revision:course.revision
+      });
+      refresh();
+    }catch(e){setError(explain(e))}finally{setBusy(false)}
+  }
+  return <details className="panel"><summary>编排章节</summary>
+    <label>选择章节<select value={key} onChange={e=>select(e.target.value)}>
+      <option value="">新增章节</option>
+      {course.chapters?.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}
+    </select></label>
+    <form aria-label="章节设置" key={key} onSubmit={save}>
+      <label>章节名称<input name="title" required maxLength={160} defaultValue={selected?.title}/></label>
+      <label>排序号<input name="sort_order" type="number" defaultValue={selected?.sort_order??0}/></label>
+      <label><input name="visible" type="checkbox" defaultChecked={selected?.is_visible}/> 章节可见</label>
+      <label><input name="preview" type="checkbox" defaultChecked={selected?.is_free_preview}/> 允许整章试看</label>
+      <small>隐藏章节会保留下面每个课时和习题的可见性设置。试看仅开放可见的课件。</small>
+      <button disabled={busy}>保存章节</button>{error&&<p role="alert">{error}</p>}
+    </form>
+  </details>;
 }

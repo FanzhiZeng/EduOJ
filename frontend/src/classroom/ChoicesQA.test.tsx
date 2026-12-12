@@ -57,7 +57,7 @@ describe("ChoiceEditor and ChoiceProblem QA coverage", () => {
     fireEvent.click(screen.getByLabelText("B 为正确答案"));
     fireEvent.click(screen.getByLabelText("漏选得半分，错选得零分"));
     fireEvent.change(screen.getByLabelText("提交后显示的解析（Markdown）"), { target: { value: "2 和 3 是质数" } });
-    fireEvent.click(screen.getByLabelText("发布此题"));
+    fireEvent.click(screen.getByLabelText("习题可见"));
     fireEvent.click(screen.getByRole("button", { name: "保存选择题" }));
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -71,7 +71,7 @@ describe("ChoiceEditor and ChoiceProblem QA coverage", () => {
       partial_credit: true,
       max_score: 10,
       lesson_id: 8,
-      is_published: true,
+      is_visible: true,
       revision: 0,
     });
   });
@@ -87,7 +87,7 @@ describe("ChoiceEditor and ChoiceProblem QA coverage", () => {
       partial_credit: false,
       max_score: 10,
       revision: 1,
-      is_published: true,
+      is_visible: true,
     };
 
     fetchMock.mockResolvedValueOnce(jsonResponse(null, 409, 1, "题目已更新，请重新载入后作答"));

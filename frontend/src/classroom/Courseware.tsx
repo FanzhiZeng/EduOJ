@@ -88,14 +88,14 @@ function PDF({bytes}:{bytes:ArrayBuffer}){
     {error&&<p role="alert">{error}</p>}<div ref={host}/></div>;
 }
 
-export function FileLesson({id,kind,name}:{id:number;kind:Format;name:string}){
+export function FileLesson({id,lesson,kind,name}:{id:number;lesson:number;kind:Format;name:string}){
   const [bytes,setBytes]=useState<ArrayBuffer>(),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const current=useRef<AbortController|null>(null);
   useEffect(()=>()=>current.current?.abort(),[]);
   async function get(download:boolean){
     current.current?.abort();const ctl=new AbortController();current.current=ctl;setBusy(true);setError("");
     try{
-      const r=await binary("/assets/"+id+"/content",{},ctl.signal);
+      const r=await binary("/lessons/"+lesson+"/asset?asset_id="+id,{},ctl.signal);
       if(download){
         const url=URL.createObjectURL(await r.blob());if(ctl.signal.aborted){URL.revokeObjectURL(url);return}
         const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);

@@ -63,6 +63,7 @@ def main():
         chapters=teacher.locator('select[name="chapter"]')
         if not chapters.locator("option").filter(has_text=CHAPTER).count():
             teacher.get_by_label("章节名称").fill(CHAPTER)
+            teacher.get_by_label("章节可见",exact=True).check()
             teacher.get_by_role("button",name="保存章节").click()
             expect(chapters.locator("option").filter(has_text=CHAPTER)).to_have_count(1)
         for kind,title in TITLES.items():
@@ -78,7 +79,8 @@ def main():
             else:
                 form.locator('input[type="file"]').set_input_files(str(paths[kind]))
             if kind=="slide_pdf": form.get_by_label("允许未选课用户试看").check()
-            form.get_by_label("设为已发布课时").check()
+            form.get_by_label("课时可见",exact=True).check()
+            form.get_by_label("课件可见",exact=True).check()
             form.get_by_role("button",name="保存课时").click()
             expect(lesson(teacher,title)).to_be_visible(timeout=15000)
         login(student,args.url,args.student,student_pw)
@@ -93,7 +95,7 @@ def main():
                 section.get_by_role("button",name="下一页").click()
                 expect(section.get_by_text("2 / 2",exact=True)).to_be_visible()
                 continue
-            with student.expect_response(lambda r:"/assets/" in r.url and "/content" in r.url) as event:
+            with student.expect_response(lambda r:"/lessons/" in r.url and "/asset" in r.url) as event:
                 section.get_by_role("button",name="预览课件").click()
             response=event.value
             assert response.status==200 and "no-store" in response.headers.get("cache-control","")

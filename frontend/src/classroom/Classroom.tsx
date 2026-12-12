@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Grades } from "./Grades";
+import { MySubmissions } from "./MySubmissions";
 import { Review } from "./Review";
 import { watchSubmission } from "./watchSubmission";
 import { Testcases } from "./Testcases";
@@ -55,7 +56,7 @@ function Login({ success }: {success:(u:Account)=>void}) {
     </form><button className="quiet" disabled={busy} onClick={()=>{setSignup(!signup);setError("");}}>{signup?"返回登录":"创建账号"}</button></div></main>;
 }
 
-function Submission({ exercise, archived, canEdit, user, refresh }: {exercise:Detail["exercises"][number];archived:boolean;canEdit:boolean;user:number;refresh:()=>void}) {
+function Submission({ exercise, archived, canEdit, user, refresh,courseRevision }: {courseRevision?:number;exercise:Detail["exercises"][number];archived:boolean;canEdit:boolean;user:number;refresh:()=>void}) {
   const [sid,setSid]=useState<number>(), [result,setResult]=useState<Verdict>();
   const [error,setError]=useState(""), [retry,setRetry]=useState(0);
   useEffect(()=>{
@@ -63,7 +64,19 @@ function Submission({ exercise, archived, canEdit, user, refresh }: {exercise:De
     return watchSubmission(sid,setResult,e=>setError(explain(e)));
   },[sid,retry]);
 
-  return <article className="problem"><h3>{exercise.title}</h3><Markdown skipHtml>{exercise.prompt_md}</Markdown>
+  const [changing,setChanging]=useState(false);
+  async function visibility(){
+    setChanging(true);setError("");
+    try{
+      await api("/exercises/"+exercise.id+"/visibility","PATCH",{is_visible:!exercise.is_visible,course_revision:courseRevision});
+      refresh();
+    }catch(e){setError(explain(e))}finally{setChanging(false)}
+  }
+  return <article className="problem"><h3>{exercise.title}</h3>{canEdit&&<div className="reader-tools"><button type="button" className="quiet" disabled={changing} onClick={visibility}>
+      {exercise.is_visible?"隐藏编程题":"显示编程题"}</button>
+      <small>{!exercise.is_visible?"本题已隐藏":!exercise.effective_visible?"上级已隐藏":"本题可见"} · 教职试答不计入成绩</small>
+    </div>}
+    <Markdown skipHtml>{exercise.prompt_md}</Markdown>
     <p className="meta">{exercise.time_limit_ms} ms · {exercise.memory_limit_mb} MiB</p>
     {exercise.samples.map((s,i)=><div className="samples" key={i}><div><strong>样例输入</strong><pre>{s.input}</pre></div><div><strong>样例输出</strong><pre>{s.output}</pre></div></div>)}
     <Testcases exercise={exercise.id} edit={canEdit}/>
@@ -75,10 +88,11 @@ function Submission({ exercise, archived, canEdit, user, refresh }: {exercise:De
   </article>;
 }
 
-function LessonEditor({course,lesson,chapters,done}:{course:number;chapters?:Detail["chapters"];lesson?:Detail["lessons"][number];done:()=>void}){
+function LessonEditor({course,courseRevision,lesson,chapters,done}:{course:number;courseRevision?:number;chapters?:Detail["chapters"];lesson?:Detail["lessons"][number];done:()=>void}){
   const [open,setOpen]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [title,setTitle]=useState(lesson?.title??""),[markdown,setMarkdown]=useState(lesson?.content_md??"");
-  const [published,setPublished]=useState(lesson?.is_published??false);
+  const [visible,setVisible]=useState(lesson?.is_visible??false);
+  const [material,setMaterial]=useState(lesson?.asset_visible??false);
   const [kind,setKind]=useState<Format>(lesson?.content_type??"markdown"),[asset,setAsset]=useState(lesson?.asset_id??null);
   const [file,setFile]=useState<File>(),[preview,setPreview]=useState(lesson?.is_free_preview??false);
   const extension=kind==="docx"?".docx":kind==="slide_pdf"?".pdf":".pptx";
@@ -97,7 +111,7 @@ function LessonEditor({course,lesson,chapters,done}:{course:number;chapters?:Det
         if(uploaded.content_type!==kind)throw new ApiError(400,"请选择与课时格式相符的文件");
         assetId=uploaded.id;setAsset(uploaded.id);setFile(undefined);
       }
-      await api(path,lesson?"PUT":"POST",{title,content_md:textKind?markdown:"",is_published:published,revision:lesson?.revision??0,
+      await api(path,lesson?"PUT":"POST",{title,content_md:textKind?markdown:"",is_visible:visible,asset_visible:material,course_revision:courseRevision,revision:lesson?.revision??0,
         content_type:kind,asset_id:assetId,is_free_preview:preview,chapter_id:Number(fields.get("chapter"))||null,sort_order:Number(fields.get("order"))});
       setOpen(false);done();
     }catch(e){setError(explain(e));}finally{setBusy(false);}
@@ -113,14 +127,16 @@ function LessonEditor({course,lesson,chapters,done}:{course:number;chapters?:Det
       <details><summary>正文预览</summary><Markdown skipHtml>{markdown}</Markdown></details></>:
       <label>课件文件（最大 30 MiB）<input key={kind} type="file" required={!asset} accept={extension} onChange={e=>setFile(e.target.files?.[0])}/>{lesson?.filename&&<small>{lesson.filename}</small>}</label>}
     <label><input type="checkbox" checked={preview} onChange={e=>setPreview(e.target.checked)}/> 允许未选课用户试看</label>
-    <label><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)}/> 设为已发布课时</label>
+    <label><input type="checkbox" checked={visible} onChange={e=>setVisible(e.target.checked)}/> 课时可见</label>
+    <label><input type="checkbox" checked={material} onChange={e=>setMaterial(e.target.checked)}/> 课件可见</label>
+    <small>隐藏课件保留本课时的习题。隐藏课时会同时隐藏其下的课件和习题。</small>
     {error&&<p role="alert">{error}</p>}<div><button disabled={busy}>保存课时</button> <button className="quiet" type="button" disabled={busy} onClick={()=>setOpen(false)}>取消</button></div>
   </form>;
 }
 
 function CoursePage({ course, user, back }: {course:number;user:Account;back:()=>void}) {
   const [revision,setRevision]=useState(0), {data,error}=useLoad<Detail>("/courses/"+course,revision);
-  const [tab,setTab]=useState<"lessons"|"grades"|"review"|"manage">("lessons");
+  const [tab,setTab]=useState<"lessons"|"grades"|"review"|"manage"|"history">("lessons");
   const [busy,setBusy]=useState(false), [problem,setProblem]=useState("");
   const archived=Boolean(data?.archived_at)||data?.status==="archived";
   const manageMembers=data?.role==="teacher" || user.global_role==="admin";
@@ -155,21 +171,23 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
       {problem && <p role="alert">{problem} <button className="quiet" onClick={()=>{setProblem("");setRevision(n=>n+1)}}>刷新课程</button></p>}
       {(data.role!=="guest" || user.global_role==="admin") && <nav className="tabs">
         <button aria-pressed={tab==="lessons"} onClick={()=>setTab("lessons")}>课程内容</button>
+        <button aria-pressed={tab==="history"} onClick={()=>setTab("history")}>我的提交</button>
         <button aria-pressed={tab==="grades"} onClick={()=>setTab("grades")}>成绩簿</button>
         {staff&&<button aria-pressed={tab==="review"} onClick={()=>setTab("review")}>提交审阅</button>}
         {settings&&<button aria-pressed={tab==="manage"} onClick={()=>setTab("manage")}>选课与成员</button>}
       </nav>}
-      {tab==="lessons" && canEdit && <><Chapters course={data} refresh={()=>setRevision(n=>n+1)}/><LessonEditor course={course} chapters={data.chapters} done={()=>setRevision(n=>n+1)}/></>}
+      {tab==="lessons" && canEdit && <><Chapters course={data} refresh={()=>setRevision(n=>n+1)}/><LessonEditor courseRevision={data.revision} course={course} chapters={data.chapters} done={()=>setRevision(n=>n+1)}/></>}
       {!staff&&!archived&&data.role==="guest" && user.id!==0 && data.enrollment_mode==="invite"&&<JoinCode joined={()=>setRevision(n=>n+1)}/>}
-      {tab==="review"&&staff?<Review course={data}/>:tab==="manage"&&settings?<ManageCourse manageMembers={manageMembers} course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:tab==="grades"?<Grades course={course} staff={staff}/>:data.lessons.slice().sort((a,b)=>{
+      {tab==="history"?<MySubmissions key={course} course={course}/>:tab==="review"&&staff?<Review course={data}/>:tab==="manage"&&settings?<ManageCourse manageMembers={manageMembers} course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:tab==="grades"?<Grades course={course} staff={staff}/>:data.lessons.slice().sort((a,b)=>{
         const pos=(ch?:number)=>data.chapters?.findIndex(x=>x.id===ch)??-1;
         return pos(a.chapter_id)-pos(b.chapter_id)||(a.sort_order??0)-(b.sort_order??0)||a.id-b.id;
       }).map(l=><div className="panel lesson" key={l.id}>
-        <small>{data.chapters?.find(c=>c.id===l.chapter_id)?.title}</small><h2>{l.title}</h2>{canEdit && <LessonEditor key={l.revision} course={course} chapters={data.chapters} lesson={l} done={()=>setRevision(n=>n+1)}/>}
-        {l.asset_id?<Suspense fallback={<p>加载阅读器…</p>}><FileReaderView key={l.asset_id} id={l.asset_id} kind={l.content_type??"docx"} name={l.filename??"课件"}/></Suspense>:l.content_type==="slide_md" && l.content_md?<Suspense fallback={<p>加载演示…</p>}><Slides text={l.content_md}/></Suspense>:l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>加入课程后可阅读。</p>}
-        <Suspense fallback={null}>{canEdit && <ChoiceEditor course={course} lesson={l.id} onSave={()=>setRevision(n=>n+1)}/>}
-          {data.choices?.filter(e=>e.lesson_id===l.id).map(e=><ChoiceProblem key={e.id+"-"+e.revision} item={e} course={course} edit={canEdit} answerable={!archived&&learning&&l.is_published&&e.is_published} refresh={()=>setRevision(n=>n+1)}/>)}</Suspense>
-        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission key={e.id} exercise={e} archived={archived} canEdit={canEdit} user={user.id} refresh={()=>setRevision(n=>n+1)}/>)}</div>)}</>}
+        <small>{data.chapters?.find(c=>c.id===l.chapter_id)?.title}</small><h2>{l.title}</h2>{staff&&<p className="meta">{!l.is_visible?"课时已隐藏":!l.effective_visible?"所属章节已隐藏":"课时可见"} · {l.asset_visible?"课件可见":"课件已隐藏"}</p>}
+        {canEdit && <LessonEditor courseRevision={data.revision} key={l.revision} course={course} chapters={data.chapters} lesson={l} done={()=>setRevision(n=>n+1)}/>}
+        {l.asset_id?<Suspense fallback={<p>加载阅读器…</p>}><FileReaderView lesson={l.id} key={l.asset_id} id={l.asset_id} kind={l.content_type??"docx"} name={l.filename??"课件"}/></Suspense>:l.content_type==="slide_md" && l.content_md?<Suspense fallback={<p>加载演示…</p>}><Slides text={l.content_md}/></Suspense>:l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>{l.asset_visible===false?"本课件暂未开放。":"加入课程后可阅读。"}</p>}
+        <Suspense fallback={null}>{canEdit && <ChoiceEditor courseRevision={data.revision} course={course} lesson={l.id} onSave={()=>setRevision(n=>n+1)}/>}
+          {data.choices?.filter(e=>e.lesson_id===l.id).map(e=><ChoiceProblem key={e.id+"-"+e.revision} item={e} courseRevision={data.revision} course={course} edit={canEdit} answerable={!archived&&(staff||(learning&&l.is_visible&&e.is_visible))} refresh={()=>setRevision(n=>n+1)}/>)}</Suspense>
+        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission courseRevision={data.revision} key={e.id} exercise={e} archived={archived} canEdit={canEdit} user={user.id} refresh={()=>setRevision(n=>n+1)}/>)}</div>)}</>}
   </main>;
 }
 

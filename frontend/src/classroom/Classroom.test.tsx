@@ -82,12 +82,12 @@ describe("Classroom", () => {
     fireEvent.click(await add());
     fireEvent.change(screen.getByLabelText("课时标题"), { target: { value: "第一节" } });
     fireEvent.change(screen.getByLabelText("Markdown 正文"), { target: { value: "课堂练习" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: "设为已发布课时" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "课时可见" }));
     fireEvent.click(screen.getByRole("button", { name: "保存课时" }));
     fireEvent.click(await add());
     expect((screen.getByLabelText("课时标题") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Markdown 正文") as HTMLTextAreaElement).value).toBe("");
-    expect((screen.getByRole("checkbox", { name: "设为已发布课时" }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("checkbox", { name: "课时可见" }) as HTMLInputElement).checked).toBe(false);
   });
 
   it("preserves teacher editor and displays 409 conflict message on stale lesson revision", async () => {
@@ -104,7 +104,7 @@ describe("Classroom", () => {
           title: "EduOJ 使用教学",
           status: "published",
           role: "teacher",
-          lessons: [{ id: 11, title: "第 1 节", content_md: "# 第 1 节\n原始内容", is_published: true, revision: 2 }],
+          lessons: [{ id: 11, title: "第 1 节", content_md: "# 第 1 节\n原始内容", is_visible: true, revision: 2 }],
           exercises: [],
         });
       }
@@ -147,7 +147,7 @@ describe("Classroom", () => {
           title: "Python 语言入门",
           status: "published",
           role: "student",
-          lessons: [{ id: 21, title: "输入与输出", content_md: "# 输入与输出\n正文<script>window.__xss=1</script>", is_published: true, revision: 1 }],
+          lessons: [{ id: 21, title: "输入与输出", content_md: "# 输入与输出\n正文<script>window.__xss=1</script>", is_visible: true, revision: 1 }],
           exercises: [{
             id: 31,
             lesson_id: 21,

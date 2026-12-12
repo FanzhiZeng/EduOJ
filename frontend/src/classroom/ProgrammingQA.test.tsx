@@ -129,7 +129,7 @@ describe("Programming multi-language templates, CE display, and recovery", () =>
             title: "编程课",
             status: "published",
             role: "student",
-            lessons: [{ id: 2, title: "第一课", content_md: "# 课", revision: 1, is_published: true }],
+            lessons: [{ id: 2, title: "第一课", content_md: "# 课", revision: 1, is_visible: true }],
             exercises: [{ ...exercise, starter_codes: { cpp: "broken code" } }],
           }),
         );

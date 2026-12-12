@@ -672,7 +672,7 @@ erDiagram
 
 ### 8.3 数据库迁移与兼容
 
-**Batch 1 进度**　011 与 012 已在 vm1 隔离库验证。见[操作手册](./OPS_RUNBOOK.md)。下表描述数据库层行为。旧版发布、成员写入和成绩查询接口尚未完成切换，不能据此启用新版业务或向教学库发布。
+**Batch 1 进度**　011–013 已在 vm1 隔离库验证。见[操作手册](./OPS_RUNBOOK.md)。下表描述数据库层行为。Batch 2 已替换整课发布与成员写入，Batch 3 新增 014 层级视图。成绩折算与汇总接口尚未全面切换，不能据此向教学库发布。
 
 基线为 `010_rejudge.sql`。只追加迁移，保留既有迁移校验和。011 增加访问状态、显隐、用途、试答标记和审计表。012 补强逐点与快照一致性，合并待核对清单。`submission_scores_v14` 按提交折算，`exercise_grades_v14` 按课程、用户、题目及试答标记计算最高分和是否通过。两个视图不负责鉴权或汇总范围过滤。旧 `exercise_grades` 仍供现有调用方使用。单课时当前使用一个主附件，`lessons.is_visible` 控制整课时，`lessons.asset_visible` 同时约束 Markdown、Slide 正文和文件课件，不参与同课时习题的显隐或计分判断。学生与游客的文件读取须绑定具体课时，核对 `primary_asset_id`、上级显隐和试看授权。复用同一文件时，不能凭另一课时的授权放行已隐藏课时的旧链接。
 
@@ -702,13 +702,17 @@ erDiagram
 | **答题、判题与重判** | `POST /exercises/:eid/submissions`, `GET /submissions/:sid`, `GET /submissions/:sid/runs`（查历次判题与重判追溯）, `GET /submissions/stream?id=:sid`（SSE）, `GET /courses/:cid/submissions`, `POST /submissions/:sid/rejudge`, `POST /exercises/:eid/rejudge`（整题重判 + 成绩重算）, `GET /courses/:cid/gradebook` | 本人 / 教师助教 |
 | **成绩汇总与导出** | `GET /courses/:cid/gradebook/matrix`、`GET /courses/:cid/gradebook/matrix?scope=mine`、`GET /courses/:cid/gradebook.csv` | 学生限本人。全班统计与导出限本课教师、助教和平台管理员。 |
 
-### 9.1 Batch 2 课程接口与后续提案（尚未上线）
+### 9.1 Batch 2–3 课程与内容接口（尚未上线）
 
 - 列表和详情返回 `visibility`、`enrollment_mode`、`learning_open`、`archived_at`、`revision` 和本课角色。客户端结合平台角色显示操作，服务端逐次鉴权。邀请码明文仅在本课教职或管理员的详情及相应设置响应中返回，不写入审计。过渡期保留 `status` 供旧页面识别。
 - 创建课程默认 `private/manual` 且学习入口关闭。修改设置时 `PATCH /courses/:cid` 提交名称、简介、展示、加入方式和版本，可选 `rotate_code`。私有与自助组合返回 400，退出凭码方式即清空旧码。课程设置不能夹带入口或角色变更。
 - `PATCH /courses/:cid/learning-access` 接收 `learning_open` 和 `revision`。`POST /courses/:cid/archive`、`POST /courses/:cid/restore` 分别归档、解除归档，均须提交版本号。设置、入口、归档或恢复版本冲突返回 409，成功后递增版本并写入审计。恢复需有在用教师，恢复后加入方式为手动，旧码失效。旧 `POST /courses/:cid/publish` 停用，已登录请求返回 410，禁止沿用批量更新语义。
 - `POST /courses/:cid/students` 用于按用户名或邮箱添加学生，传入角色字段须拒绝，只接收 `login`。新增返回 201，已有成员返回 200 和 `added=false`，角色不变。助教可读名单，不能用 PUT 或 DELETE 调整角色或移除成员。归档后不得写入。
-- **后续批次**将支持章节、课时、题目本级显隐。`PATCH /exercises/:eid/grading` 单独校验用途、满分、原因和修订号。助教可设置和修改练习满分。通用编辑、导入和复制路径不得旁路修改 E07。应在事务内读取现有用途，若教师已将练习升级为计分作业，助教旧页面不得再改满分。成绩响应区分用途、内容可见、实际计入与排除原因。学生查询不得下发隐藏题面及答案。
+- **Batch 3** 的 014 迁移定义 `lesson_access_v14` 与 `exercise_access_v14`。课时和习题返回本级 `is_visible` 和合并上级开关的 `effective_visible`。课件用 `asset_visible`，试看按章节或课时的 `is_free_preview` 判断。新建内容默认隐藏。教学团队可在未开课或隐藏时试答，归档或删除后禁止试答。
+- 修改章节用 `PUT /courses/:cid/chapters/:chapter`。课时和选择题用各自编辑接口。变更现有层级、显隐和试看带 `course_revision`，同时保留对象原有版本检查。编程题显隐用 `PATCH /exercises/:eid/visibility`，传 `course_revision` 和 `is_visible`。结构版本过期返回 409。事务内写入 `content.visibility`，按题号记录受影响范围的前后快照，审计异常时回滚。
+- 文件用 `GET /lessons/:lid/asset?asset_id=:aid`，服务端按课时反查文件，客户端附带预期附件 ID 防止旧链接返回替换后的文件。旧资产裸链接只允许本课教职或平台管理员。正文与附件使用同一显隐开关。
+- `GET /courses/:cid/my-submissions?before=:sid` 仅列本人记录，按提交编号倒序，每页 20 条。隐藏题或关闭入口后题名为空。编程源码按需从本人判题记录接口获取。受限字段参见第 6.3.2 节。
+- **Batch 4 待实现**　`PATCH /exercises/:eid/grading` 单独校验用途、满分、原因和修订号。助教可设置和修改练习满分。通用编辑、导入和复制路径不得旁路修改 E07。应在事务内读取现有用途，若教师已将练习升级为计分作业，助教旧页面不得再改满分。成绩响应区分用途、内容可见、实际计入与排除原因。学生查询不得下发隐藏题面及答案。
 
 ---
 

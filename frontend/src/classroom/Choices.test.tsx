@@ -5,7 +5,7 @@ import type { Choice } from "./api";
 
 afterEach(()=>{cleanup();vi.unstubAllGlobals()});
 it("renders a published choice without its explanation, then shows the saved score and history",async()=>{
-  const item:Choice={id:7,lesson_id:2,type:"multiple_choice",title:"集合",prompt_md:"计算 $1+1$。",options:["甲","乙","丙"],partial_credit:true,max_score:5,revision:3,is_published:true};
+  const item:Choice={id:7,lesson_id:2,type:"multiple_choice",title:"集合",prompt_md:"计算 $1+1$。",options:["甲","乙","丙"],partial_credit:true,max_score:5,revision:3,is_visible:true};
   const result={id:44,status:"partial",score:2.5,max_score:5,answer:[0],options:item.options,prompt_md:item.prompt_md,revision:3,explanation_md:"这是提交后的解析"};
   const response=(data:unknown)=>new Response(JSON.stringify({code:0,data}));
   const fetchMock=vi.fn().mockResolvedValueOnce(response(result)).mockResolvedValueOnce(response([result]));
