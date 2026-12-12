@@ -174,7 +174,7 @@ func (s *Server) answerChoice(w http.ResponseWriter, r *http.Request, u user, se
 	err = tx.QueryRowContext(ctx, `SELECT e.type,e.title,e.prompt_md,e.max_score,e.grading_rule_version,e.choice_config,
  ($3='admin' OR EXISTS (SELECT 1 FROM course_members WHERE course_id=c.id AND user_id=$2 AND role IN ('ta','teacher')))
  FROM exercises e JOIN courses c ON c.id=e.course_id JOIN lessons l ON l.id=e.lesson_id
- WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND c.status='published' AND e.is_published AND l.is_published
+ WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND c.learning_open AND c.archived_at IS NULL AND e.is_published AND l.is_published
  AND ($3='admin' OR EXISTS(SELECT 1 FROM course_members m WHERE m.course_id=c.id AND m.user_id=$2))`, id(r), u.ID, u.GlobalRole).Scan(&kind, &title, &prompt, &max, &version, &raw, &trial)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, 403, "请先选课并确认题目已发布")

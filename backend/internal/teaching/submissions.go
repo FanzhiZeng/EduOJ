@@ -51,7 +51,7 @@ WITH eligible AS (
  JOIN oj_problems p ON p.exercise_id=e.id
  JOIN users u ON u.id=$1
  LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=u.id
- WHERE e.id=$2 AND $4=ANY(p.allowed_languages) AND c.deleted_at IS NULL AND u.is_active AND (m.user_id IS NOT NULL OR u.global_role='admin') AND c.status='published' AND l.is_published AND e.is_published
+ WHERE e.id=$2 AND $4=ANY(p.allowed_languages) AND c.deleted_at IS NULL AND u.is_active AND (m.user_id IS NOT NULL OR u.global_role='admin') AND c.learning_open AND c.archived_at IS NULL AND l.is_published AND e.is_published
 ), submission AS (
  INSERT INTO exercise_submissions(course_id,exercise_id,user_id,language,source_code,template_version,is_trial)
  SELECT course_id,id,$1,$4,$3,template_version,trial FROM eligible WHERE n>0 AND ($5::integer=0 OR template_version=$5) RETURNING id

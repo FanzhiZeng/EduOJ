@@ -46,7 +46,7 @@ func TestRejudgeAndStream(t *testing.T) {
 	for _, name := range []string{"teacher", "student", "assistant", "outsider"} {
 		exec("INSERT INTO users(username,email,display_name,password_hash,global_role) VALUES($1,$2,$1,$3,'user')", name, name+"@test.invalid", string(hash))
 	}
-	exec(`INSERT INTO courses(slug,title,description,created_by,status) VALUES('test','lab','',1,'published');
+	exec(`INSERT INTO courses(slug,title,description,created_by,status,learning_open) VALUES('test','lab','',1,'published',true);
  INSERT INTO course_members VALUES(1,1,'teacher'),(1,2,'student'),(1,3,'ta');
  INSERT INTO lessons(course_id,title,content_md,is_published) VALUES(1,'lesson','',true);
  INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_published) VALUES(1,1,'add','',100,true);

@@ -117,12 +117,12 @@ func TestM3RejudgeFencingSEVsZeroAndCrossCourseQA(t *testing.T) {
 	}
 
 	var courseA, courseB, lessonA, exA, choiceA int64
-	if err := db.QueryRowContext(ctx, `INSERT INTO courses(slug,title,description,created_by,status)
-		VALUES ('rj-qa-a','重判课 A','', $1,'published') RETURNING id`, userIDs["rj_teacher_a"]).Scan(&courseA); err != nil {
+	if err := db.QueryRowContext(ctx, `INSERT INTO courses(slug,title,description,created_by,status,learning_open)
+		VALUES ('rj-qa-a','重判课 A','', $1,'published',true) RETURNING id`, userIDs["rj_teacher_a"]).Scan(&courseA); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRowContext(ctx, `INSERT INTO courses(slug,title,description,created_by,status)
-		VALUES ('rj-qa-b','重判课 B','', $1,'published') RETURNING id`, userIDs["rj_teacher_b"]).Scan(&courseB); err != nil {
+	if err := db.QueryRowContext(ctx, `INSERT INTO courses(slug,title,description,created_by,status,learning_open)
+		VALUES ('rj-qa-b','重判课 B','', $1,'published',true) RETURNING id`, userIDs["rj_teacher_b"]).Scan(&courseB); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO course_members VALUES ($1,$2,'teacher'),($1,$3,'ta'),($1,$4,'student'),($5,$6,'teacher')`,
