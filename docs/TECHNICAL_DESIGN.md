@@ -1,8 +1,7 @@
 # EduOJ 技术架构与工程实施方案
 
-> **版本**：v1.3.1（补充多环境适配、弹性扩缩容、Ansible 仅改清单即部署泛化与开源工程约束）  
-> **日期**：2026-12-11  
-> **配套文档**：[产品需求文档（PRD.md）](./PRD.md)  
+> **v1.4.0 · 2026-12-12 · 设计评审稿，尚未实施**
+> 产品规则见 [PRD](./PRD.md) 和 [权限表 R1–R14](./ROLE_PERMISSIONS.md)。第 7 至 9 节的新增字段、路由与迁移顺序是工程提案，基线为 `3f6a8eb`，操作与验收见[运维手册](./OPS_RUNBOOK.md)。
 > **协作分工**：Codex 负责功能实现、部署验证与缺陷修复；Gemini 负责 QA、单元测试、回归测试与 Code Review。  
 > **项目定位**：现代教学型网课 + 在线判题（OJ）一体化平台，兼顾 Linux + Nginx + LVS-DR + Ansible 生产级运维架构实践，并面向后续高校免费试用与 GitHub 开源发布。
 
@@ -409,7 +408,7 @@ infra/ansible/
 
 ### 6.1 课后习题体系设计
 
-系统统一将「课后习题」抽象为 `exercises`（归属于课程或具体章节 `lesson_id`），支持三种题型：
+本期 `exercises` 归属课时，课时可不分章。三种题型共用 `purpose` 和可见性规则。新题默认隐藏且为练习，教学团队试答与学生作答分开记录。
 
 | 题型 (`type`) | 数据结构特点 | 自动判分规则 |
 | :--- | :--- | :--- |
@@ -520,9 +519,28 @@ sequenceDiagram
 ```
 
 **版本化重判（Rejudge）与成绩簿一致性**：
-- 教师触发单条或整题重判时，系统在事务中为目标提交新建一条 `submission_judge_runs`（记录新的 `testcase_version`、`grading_rule_version`、`trigger_type='rejudge'`、`triggered_by`、`rejudge_reason`、`claim_attempt=0`）与对应 `judge_jobs`。
-- 该新 `run_id` 评测完成后，在 Fencing 校验通过的同一数据库事务中，将 `exercise_submissions.current_run_id`（及冗余展示字段 `status`/`score`/`time_used_ms`/`memory_used_kb`）原子切换为该最新有效记录，**旧的 `submission_judge_runs` 记录完整保留用于追溯**。
-- 成绩簿查询始终基于各提交的当前有效成绩（`current_run_id` 对应 `score`）按 `(course_id, exercise_id, user_id)` 动态聚合 `MAX(score)`（或整题重判完成后触发重算物化），确保例如两次提交由 `80, 90` 重判为 `100, 70` 后，成绩簿准确显示 `100` 分。
+- 教师、助教或管理员发起重判，事务内为每个目标新建判题记录和任务，保留触发人、原因与评分版本。重判不修改题目用途和可见性。
+- 通过领取编号校验后，新的有效终态与 `current_run_id` 在同一事务生效。等待中及 SE 保留原有效分，合法的 0 分会生效。选择题使用作答快照。相同满分下，80、90 重判成 100、70 后取 100。
+- **分别计算历史成绩和课程汇总**。保留每次提交的有效结果及试答标记。学生成绩只计正式作答，教职个人试答单独查询。矩阵、个人页、旧成绩接口、E07 影响预览及 CSV 复用同一折算逻辑。历史记录不因隐藏、修改满分或切换用途被重写。
+
+#### 6.3.1 先折算，再取最高分（R11）
+
+- 编程题从 `current_run_id` 指向的有效判题读取逐点结果。`round(当前满分 × AC 点数 / testcase_count, 2)` 用 PostgreSQL `numeric` 计算。CE 为有效零分，不要求逐点结果。Pending、Judging、SE 不产生有效分，重判期间仍使用旧的有效记录。仅历史页展示原始两位小数快照。
+- 选择题从同一份 `choice_result` 读取原分和原满分，用 `round(原分 × 当前满分 / 原满分, 2)`。两种题都先折算每次提交再按用户、题目、课程和试答标记取最高。SQL 输出整数百分之一分，Go 汇总避免二次浮点舍入。
+- 通过率按每名学生每题正式有效提交的 `bool_or` 计算，编程题只认 `AC`，选择题只认 `correct`。例如满分 1、通过 200/201 点，原分虽为 1.00，WA 仍未通过。改满分为 100 后得 99.50。当前计分范围另按第 7.2.1 节过滤。
+- 升级前只读检查所有成绩快照、逐点结构和当前结果引用，列出异常 ID 及原因。异常阻断迁移。新增约束先 `NOT VALID` 再验证，未完成任务及 SE 允许空分。读取时先核对 JSON 字段类型、状态、范围和分母再计算，禁止按当前满分猜测历史，禁止用 0 代替不明成绩。
+
+#### 6.3.2 历史摘要与本人源码（R12）
+
+学生请求 `choice-attempts`、提交详情或历次判题时，先检查课程未删除、会话有效、成员仍在籍及提交归属。无权访问原题时，服务端按白名单组装，不透传整份 JSON 快照。
+
+| 受限响应 | 允许返回 |
+| --- | --- |
+| 选择题 | `id / exercise_id / created_at / status / score / max_score`，不返回标题、题面、选项、作答或解析 |
+| 编程题 | 上述摘要加 `language / source_code / run_id / finished_at`，仅本人原始代码。历次判题保留逐次摘要，`cases=[]`，不返回编译日志、测试点、备注、隐藏驱动或标准答案 |
+| SSE | 仅 `id / run_id / status`。隐藏或关入口后仍可推到终态。移出成员、停用账号、会话失效或课程删除时在下次事件或心跳复查时断流 |
+
+教职审阅按 E02 独立授权。
 
 ### 6.4 测试点公开预览与大文件下载架构
 
@@ -530,7 +548,7 @@ sequenceDiagram
    - `oj_problems.samples_json` 仅存储教师主动编排的教学样例；测试点元数据按版本存放在 `oj_testcases` 表，新建或导入新版本测试集时，所有测试点默认 `is_public = false`、`note = ""`。
    - 切换测试点 `is_public` 绝不修改 `samples_json`；测试点底层目录 `/mnt/eduoj/testcases/` 始终私有（Nginx `internal`），不暴露任何静态直链。
 2. **受限预览接口（`GET /api/v1/testcases/:tid/preview`）**：
-   - 每次请求按 **`testcase → exercise → course`** 反查所属课程，校验当前用户的双层 RBAC 权限与该点实时 `is_public` 状态（教师/助教/管理员可查看隐藏测试点；学生仅当 `is_public == true` 且已加入课程时可读）。
+   - 反查当前测试集、习题、课时、可选章节和课程。教学团队及管理员可查隐藏点。学生必须在籍且有权访问题目，该点须属当前版本并公开。退出课程、隐藏上级、切换版本或撤回公开后，旧链接不得继续下发。
    - 服务端使用受限流式读取（例如最多读 `4,000 × 4 + 16` 字节），按 **UTF-8 rune（字符）边界**截断至最多 `4,000` 字符（可配置常量），避免把 20 MB 文件整体读入 Go 内存，也避免多字节中文被截断乱码；返回片段、截断布尔标记与原始字节数。
 3. **完整大文件下载接口（`GET /api/v1/testcases/:tid/download?part=in|out`）**：
    - 执行与预览完全一致的实时权限 + `is_public` 校验。
@@ -570,24 +588,39 @@ sequenceDiagram
 2. 若未登录：有效全局角色 = `guest`，有效课程角色 = `guest`。
 3. 若已登录（`global_role == 'user'`）：访问特定课程资源（`/courses/:courseId/...` 或归属某课程的课件/习题/提交）时，查询 `course_members(course_id, user_id)`；存在则取其 `role`，不存在则有效课程角色 = `guest`。
 
-### 7.2 完整权限矩阵
+### 7.2 按操作检查权限
 
-| 业务动作 | 全局 `guest` | 全局 `user` (课内 `guest`) | 课内 `student` | 课内 `ta` | 课内 `teacher` | 全局 `admin` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 浏览公开课程列表与简介 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 浏览标记为「试看」的课件 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 申请加入 / 通过邀请码加入课程 | ❌ | ✅ | — | — | — | ✅ |
-| 浏览课程全部已发布课件与下载 | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
-| 提交单选/多选/编程题、查看**本人**提交 | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
-| 查看**全班**提交记录、代码与成绩统计 | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| 发布/编辑章节、课件、习题、测试点 | ❌ | ❌ | ❌ | ✅（可配置） | ✅ | ✅ |
-| 触发单条/批量重判（Rejudge） | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| 管理课程成员（增删学生/任命助教） | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
-| 修改课程配置 / 设置邀请码 / 导出成绩 | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| 公开课程内容（整门课） / 归档 / 删除课程 | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
-| 全局用户管理 / 创建课程 / 授予教师 / 运维监控 | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+完整矩阵见 [ROLE_PERMISSIONS.md](./ROLE_PERMISSIONS.md)。下表列出需要后端单独判定的操作。所有接口按资源关系反查课程，不能只依赖前端的角色、隐藏按钮或请求中的课程编号。
 
-> **防越权（Anti-IDOR）铁律**：所有按资源 ID 访问的接口（如 `GET /api/v1/lessons/:id`、`GET /api/v1/assets/:id/content`、`GET /api/v1/submissions/:id`），后端必须先由资源 ID 反查其所属 `course_id` 与 `user_id`，再执行双层 RBAC 中间件校验——绝不允许前端传什么 `course_id` 就信什么。
+| 操作 | 允许的主体 | 服务端约束 |
+| --- | --- | --- |
+| A04–A07 建课、指派首任教师、平台账号与运维 | 平台管理员 | 普通用户在任何课任教均不得获得这些权限 |
+| D01–D02 名单与添加学生 | 本课助教、教师、管理员 | 助教仅可新增学生，已有成员不得被覆盖。自助和凭码入口同样不可更新角色 |
+| D03–D04 移除和角色变更 | 本课教师、管理员 | 在课程锁内重查角色，保留至少一名在用教师 |
+| C01–C07 内容、显隐、展示、加入方式 | 本课助教、教师、管理员 | C07 无需审批，计分变化同事务留痕。拒绝借通用编辑接口改入口、用途或计分题满分 |
+| C11、C08–C10、E07 学习入口、课程生命周期和计分方案 | 本课教师、管理员 | 归档后只允许恢复、软删除及授权只读操作。活动课程中助教仍能查班级成绩、导出、重判 |
+| B01–B07 学习与试答 | 按第 7.2.1 节 | 试看只读。教师和助教可预览隐藏内容，试答不得计入班级成绩 |
+| E01–E06 历史、重判和导出 | 学生限本人，教学团队及管理员按课程授权 | 已移除成员不能读取历史。归档只读、禁止重判。课内角色变化后下一次请求及流式复查须生效 |
+
+#### 7.2.1 访问与计分分开计算
+
+| 判断 | 规则 |
+| --- | --- |
+| 招生 | 正常课程可在开课前招生。私有课禁用自助。凭码加入须校验当前加入方式和有效码。关闭或轮换后旧码失效 |
+| 内容可见 | 对目标题目检查题目、课时及所属章节。无章节时跳过该层。课件检查自己的展示设置和父级。课件隐藏不影响同课时习题 |
+| 游客试看 | 正常、公开、学习入口已开、指定章节或课时允许试看且内容可见。公开但未开课仅可看简介和按规则报名 |
+| 学生访问 | 在籍、入口已开、内容可见。临时关入口时保留个人历史成绩。归档复习沿用归档前可访问内容，禁止新提交。删除后所有常规访问均拒绝 |
+| 新作答 | 正常课程、学生有题目访问权。选择题和编程题在提交事务内复查，拒绝旧页面提交。归档或关闭入口不接受新的正式提交 |
+| 计入课程总分 | 仅当 `purpose = graded` 且题目、课时及所属章节均可见。**不引用**学习入口、课程展示、试看、招生、测试点开关或归档标记 |
+
+汇总以当前学生名单为准，保留没有有效提交的学生行，零分与无成绩分开。题目进入或退出计分范围时，学生总分和课程满分同时调整。通过率分母取全部在籍学生。搜索不改变统计和 CSV 范围。个人页、矩阵和导出从同一套查询规则生成，各次请求用一致的数据库快照。
+
+#### 7.2.2 写入顺序与审计
+
+1. 按现有锁顺序先取必要的成员管理锁，再锁课程行，重查成员、归档状态、资源归属与修订号。选择题、编程题提交和加入操作与课程写入协调，避免读到旧权限后再写入。
+2. C07 只更新目标节点。移动课时、调整题目归属同样可能改变计分集合。比较操作前后受影响的题目，记录操作者、时间、目标、变更前后值、受影响题号及前后计分状态。审计失败时回滚，不留半次修改。
+3. E07 单独授权。已有提交时先展示人数、满分和示例分数差异，确认时复核修订号并记录原因。C07 无需教师审批。C11 仅变更入口，不批量写入下级内容。任何显隐变更均不调用重判、不删除判题记录。
+4. 层级恢复以当前各级开关为准，恢复后取最新有效最高分。若隐藏期间有在途判题完成，按原任务正常保存，恢复可见后再纳入。
 
 ### 7.3 认证与 Web 安全设计
 - **无状态认证**：`Access Token`（JWT HS256，有效期 30 min）+ `Refresh Token`（存 HttpOnly Secure Cookie，并在 Redis 维护 session 白名单支持主动登出/踢人）；双节点 `vm2`/`vm3` 共享同一 JWT Secret，天然适配 LVS 无粘滞负载分发。
@@ -623,19 +656,33 @@ erDiagram
 | 表名 | 关键字段 | 索引与约束要点 |
 | :--- | :--- | :--- |
 | `users` | `id`, `username`, `email`, `password_hash`, `display_name`, `global_role` (`user`/`admin`), `is_active`, `created_at` | `UNIQUE(username)`, `UNIQUE(email)` |
-| `courses` | `id`, `slug`, `title`, `description`, `cover_url`, `visibility` (`public`/`private`), `join_code`, `status` (`draft`/`published`/`archived`), `created_by` | `UNIQUE(slug)`, `INDEX(status, visibility)` |
+| `courses` | `id`、`slug`、`title`、`description`、`visibility`、`enrollment_mode`、`join_code`、`learning_open`、`archived_at`、`deleted_at`、`revision`、`created_by` | 新课默认 `private`、`manual`、入口关闭。`self` 仅允许公开课程，`invite` 才能持有有效码。删除优先于归档 |
 | `course_members` | `course_id`, `user_id`, `role` (`student`/`ta`/`teacher`), `joined_at` | `PRIMARY KEY(course_id, user_id)`, `INDEX(user_id)` |
-| `chapters` | `id`, `course_id`, `title`, `sort_order` | `INDEX(course_id, sort_order)` |
-| `lessons` | `id`, `course_id`, `chapter_id`, `title`, `content_type` (`markdown`/`docx`/`slide_md`/`slide_pdf`/`slide_pptx`), `content_md`, `primary_asset_id`, `is_free_preview`, `is_published`, `sort_order` | `INDEX(course_id, chapter_id, sort_order)` |
+| `chapters` | `id`、`course_id`、`title`、`sort_order`、`is_visible`、`is_free_preview` | 可见性、试看默认关闭。保留未分章课时 |
+| `lessons` | `id`, `course_id`, `chapter_id`, `title`, `content_type` (`markdown`/`docx`/`slide_md`/`slide_pdf`/`slide_pptx`), `content_md`, `primary_asset_id`, `is_free_preview`, `is_visible`、`asset_visible`, `sort_order` | `INDEX(course_id, chapter_id, sort_order)` |
 | `courseware_assets` | `id`, `course_id`, `uploader_id`, `original_filename`, `storage_rel_path`, `mime_type`, `file_size`, `sha256`, `convert_status` (`none`), `converted_pdf_path` | `INDEX(course_id)`, 预留 V2 转换字段 |
-| `exercises` | `id`, `course_id`, `lesson_id` (nullable), `title`, `type` (`single_choice`/`multiple_choice`/`programming`), `prompt_md`, `options_json`, `answer_json`, `explanation_md`, `max_score`, `grading_rule_version`, `sort_order`, `is_published` | `INDEX(course_id, lesson_id)` |
+| `exercises` | `id`, `course_id`, `lesson_id`, `title`, `type` (`single_choice`/`multiple_choice`/`programming`), `prompt_md`, `options_json`, `answer_json`, `explanation_md`, `max_score`, `grading_rule_version`, `sort_order`, `is_visible`、`purpose`（`practice` / `graded`） | `INDEX(course_id, lesson_id)` |
 | `oj_problems` | `exercise_id` (PK/FK), `time_limit_ms`, `memory_limit_mb`, `allowed_languages` (`TEXT[]`), `samples_json`（独立题面样例）, `testcase_version`, `testcase_count`, `testcase_dir`, `judge_mode` (`standard`) | `PRIMARY KEY(exercise_id)` |
 | `oj_problem_templates` | `id`, `exercise_id`, `language` (`c`/`cpp`/`python3`), `starter_code`, `prepend_code`, `append_code` | `UNIQUE(exercise_id, language)` |
 | `oj_testcases` | `id`, `exercise_id`, `testcase_version`, `case_no`, `is_public` (default `false`), `note` (default `''`), `input_rel_path`, `input_size_bytes`, `output_rel_path`, `output_size_bytes`, `sha256`, `created_at` | `UNIQUE(exercise_id, testcase_version, case_no)`, `INDEX(exercise_id, testcase_version)` |
-| `exercise_submissions` | `id`, `course_id`, `exercise_id`, `user_id`, `type`, `answer_json` (选择题), `language`, `source_code`, `current_run_id` (FK -> `submission_judge_runs.id`, nullable), `status`（冗余当前有效状态）, `score`（冗余当前有效得分）, `time_used_ms`, `memory_used_kb`, `created_at`, `updated_at` | `INDEX(course_id, exercise_id, user_id, created_at DESC)`, `INDEX(status)` |
-| `submission_judge_runs` | `id`, `submission_id`, `testcase_version`, `grading_rule_version`, `trigger_type` (`initial`/`rejudge`), `triggered_by`, `rejudge_reason`, `status` (`Pending`/`Judging`/`AC`/`WA`/`TLE`/`MLE`/`RE`/`CE`/`OLE`/`SE`), `claim_attempt` (default `0`), `claimed_by`, `lease_expires_at`, `score`, `time_used_ms`, `memory_used_kb`, `compile_output`, `case_results_json`, `judge_node`, `created_at`, `finished_at` | `INDEX(submission_id, created_at DESC)`, `INDEX(status)`, 部分索引 `INDEX(lease_expires_at) WHERE status = 'Judging'`（用于过期租约高效找回） |
+| `exercise_submissions` | `id`、`course_id`、`exercise_id`、`user_id`、`choice_result` 或 `language` / `source_code`、`current_run_id`、`is_trial`、`created_at` | 试答标记按提交时身份保存。已有历史无法可靠推断时列出待核对记录 |
+| `submission_judge_runs` | `id`, `submission_id`, `testcase_version`, `grading_rule_version`, `trigger_type` (`submit`/`rejudge`), `triggered_by`, `rejudge_reason`, `status` (`Pending`/`Judging`/`AC`/`WA`/`TLE`/`MLE`/`RE`/`CE`/`OLE`/`SE`), `claim_attempt` (default `0`), `claimed_by`, `lease_expires_at`, `score`, `time_used_ms`, `memory_used_kb`, `compile_output`, `case_results_json`, `judge_node`, `created_at`, `finished_at` | `INDEX(submission_id, created_at DESC)`, `INDEX(status)`, 部分索引 `INDEX(lease_expires_at) WHERE status = 'Judging'`（用于过期租约高效找回） |
 | `judge_jobs` | `id`, `run_id` (FK -> `submission_judge_runs.id`), `dispatch_status` (`pending`/`dispatched`/`done`/`dead`), `retry_count`, `next_retry_at`, `last_error`, `created_at`, `updated_at` | `UNIQUE(run_id)`, `INDEX(dispatch_status, next_retry_at)`（Outbox 补偿扫表索引） |
 | `audit_logs` | `id`, `actor_id`, `action`, `target_type`, `target_id`, `meta_json`, `ip`, `created_at` | 记录权限变更、删课、测试点公开切换、重判等敏感操作 |
+
+### 8.3 从现有数据库迁移的提案
+
+基线为 `010_rejudge.sql`。只追加迁移，保留既有迁移校验和。技术字段命名待评审。单课时当前使用一个主附件，`lessons.is_visible` 控制整课时，`lessons.asset_visible` 同时约束 Markdown、Slide 正文和文件课件，不参与同课时习题的显隐或计分判断。学生与游客的文件读取须绑定具体课时，核对 `primary_asset_id`、上级显隐和试看授权。复用同一文件时，不能凭另一课时的授权放行已隐藏课时的旧链接。
+
+| 旧数据 | 迁移规则 | 验收重点 |
+| --- | --- | --- |
+| `draft` / `published` | 旧草稿保持入口关闭，迁移时设为私有、仅手动添加，保留原始值供教师核对。原已发布课程保留展示范围并开放入口 | 旧草稿不能出现在广场，不能凭历史邀请码提前加入。仅原已发布课程套用下方招生映射 |
+| `archived` / `deleted_at` | 归档优先级低于软删除。旧归档缺少归档前入口记录，单列供教师确认，不能直接开放 | 新归档保留入口状态，停止招生并废止旧码。恢复后仅手动添加，不复活邀请码 |
+| `visibility` 与 `join_code` | 原已发布课程有有效码映射 `invite`，无码公开课映射 `self`，无码私有课映射 `manual` | 私有课禁止自助，切换展示不扩大招生权限 |
+| 已有课时与题目 | 迁移原 `is_published`，保留原试看。旧章节和已挂载附件设为可见以维持原先父级语义。新内容默认隐藏 | 对比迁移前后每类角色可读资源集合，含未分章及复用附件 |
+| 既有成绩 | 原计分题保留计分属性。隐藏题的历史用途、原身份不明的试答单独核验。新题默认练习 | 对账用户最高分、个人总分、满分和 CSV，不能用当前角色批量重写历史 |
+
+采用先扩展、后回填校验、再切换读写的顺序。兼容期拒绝旧客户端的整课发布写入，双节点均切换后才启用新能力。首版在短维护窗口内隔离旧节点读写并核对双节点后再开放，不能只封旧写入。清理旧字段另行评审。
 
 ---
 
@@ -647,11 +694,18 @@ erDiagram
 | :--- | :--- | :--- |
 | **系统与健康** | `GET /healthz`（查 DB+Redis 连通性供 Keepalived）、`GET /admin/cluster/status`（查判题节点心跳与队列积压） | 公开 / `admin` |
 | **认证与用户** | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /me` | 公开 / 登录态 |
-| **课程与成员** | `GET /courses`, `POST /courses`, `GET /courses/:cid`, `POST /courses/:cid/join`, `GET/POST/PATCH/DELETE /courses/:cid/members` | 按双层 RBAC 校验 |
-| **章节与课件** | `GET /courses/:cid/syllabus`, `POST /courses/:cid/chapters`, `POST /courses/:cid/lessons`, `GET /lessons/:lid`, `POST /courses/:cid/assets`, `GET /assets/:aid/content`（`X-Accel-Redirect`） | 试看或课程成员 / 教师助教 |
+| **课程与成员** | `GET/POST /courses`、`GET/PATCH /courses/:cid`、`POST /courses/:cid/join`、`POST /courses/join-by-code`、`GET/PUT /courses/:cid/members`、`DELETE /courses/:cid/members/:member` | 依第 7.2 节。成员新增与改角色必须分权，助教路径只插入不覆盖 |
+| **章节与课件** | `POST/PUT` 章节及课时、`POST /courses/:cid/assets`、`GET /lessons/:lid/asset` | 学生及游客只走按课时绑定的路由。校验当前附件与层级，裸 `/assets/:aid/content` 限授权教职，否则 403。直出和 Nginx 转发共用校验，拒绝时不返回内部转发头 |
 | **习题与测试点** | `GET /courses/:cid/exercises`, `POST /courses/:cid/exercises`, `PUT /exercises/:eid`, `PUT /exercises/:eid/templates`, `POST /exercises/:eid/testcases`（ZIP 导入新版本，默认隐藏无备注）, `GET /exercises/:eid/testcases`, `PATCH /testcases/:tid`（设置 `is_public` / `note`）, `GET /testcases/:tid/preview`（限量按字符截断）, `GET /testcases/:tid/download?part=in\|out`（`X-Accel-Redirect` + `no-store`） | 课程成员（仅公开点可读）/ 教师助教 |
 | **答题、判题与重判** | `POST /exercises/:eid/submissions`, `GET /submissions/:sid`, `GET /submissions/:sid/runs`（查历次判题与重判追溯）, `GET /submissions/stream?id=:sid`（SSE）, `GET /courses/:cid/submissions`, `POST /submissions/:sid/rejudge`, `POST /exercises/:eid/rejudge`（整题重判 + 成绩重算）, `GET /courses/:cid/gradebook` | 本人 / 教师助教 |
 | **成绩汇总与导出** | `GET /courses/:cid/gradebook/matrix`、`GET /courses/:cid/gradebook/matrix?scope=mine`、`GET /courses/:cid/gradebook.csv` | 学生限本人。全班统计与导出限本课教师、助教和平台管理员。 |
+
+### 9.1 本轮接口变更提案（尚未上线）
+
+- 课程详情和列表返回展示范围、加入方式、学习入口、归档状态与允许的操作。仅教学团队及管理员可见邀请码明文。课程设置不能夹带入口或成员变更。
+- `PATCH /courses/:cid/learning-access` 仅收入口状态和修订号；`POST /courses/:cid/archive`、`POST /courses/:cid/restore` 分别归档、解除归档。旧 `POST /courses/:cid/publish` 停用，过渡期建议返回 410，禁止沿用批量更新语义。
+- `POST /courses/:cid/students` 用于按用户名或邮箱添加学生，传入角色字段须拒绝，已是成员则原角色不变。现有成员更新、删除接口仍限教师和管理员。
+- 章节、课时、题目写入支持本级显隐。`PATCH /exercises/:eid/grading` 单独校验用途、满分、原因和修订号。助教可设置和修改练习满分。通用编辑、导入和复制路径不得旁路修改 E07。应在事务内读取现有用途，若教师已将练习升级为计分作业，助教旧页面不得再改满分。成绩响应区分用途、内容可见、实际计入与排除原因。学生查询不得下发隐藏题面及答案。
 
 ---
 
@@ -717,10 +771,10 @@ EduOJ/
 | :--- | :--- | :--- |
 | **M0：方案评审与骨架搭建** | 完成 PRD 与技术方案 Review，初始化 Git 仓库与前后端/Ansible 目录骨架 | 文档定稿，本地与 `vm1` 构建链路打通 |
 | **M1：运维基础设施全自动化（核心考核项）** | 编写并运行 Ansible `site.yml`：完成 APT 源、UFW、PG、Redis、NFS、LVS-DR + Keepalived、`vm2/vm3` Nginx + ARP 抑制部署 | 1）**基线**：Windows 宿主机持续新建 TCP 连接访问 VIP `192.168.3.210`，确认 `vm2` 与 `vm3` 均正常响应；2）**突发故障与摘除**：停掉 `vm2` Nginx，记录故障时刻、Keepalived 日志/IPVS 摘除生效时刻、时间差（**目标 ≤ 5 秒**）以及检测窗口内探测总请求数与失败数；3）**摘除后与恢复**：`vm2` 停服期间全部新连接由 `vm3` 成功响应，恢复 `vm2` 后重新加入调度并再次观察到 `vm2` 响应；4）二次运行 `site.yml` 满足幂等性 |
-| **M2a：首个教学垂直切片（Walking Skeleton）** | 优先打通最小端到端业务闭环：**1 节 Markdown 课 + 1 道 Python3 编程题**（含基础认证、Outbox + 固定领取租约与 Fencing 回写、`go-judge` 判题与结果展示） | 1）教师发布后，学生提交代码由空闲 Worker 判题，两台 Web 节点（`vm2`/`vm3`）均能查到同一条结果，教师看到成绩；2）**Outbox 补偿验收**：提交落库后中断投递，恢复后自动续判，重复投递只形成一次有效成绩；3）**租约接管与 Fencing 验收**：`vm2` 领取正确提交后写回前暂停，截止前重复投递不二次领取，截止后 `vm3` 接管同一 `run_id` 并写回 `AC`；恢复 `vm2` 尝试写回旧结果被拒绝，DB 与成绩簿仅保留 `vm3` 结果（单测配可控时钟推进） |
+| **M2a：首个教学垂直切片（Walking Skeleton）** | 优先打通最小端到端业务闭环：**1 节 Markdown 课 + 1 道 Python3 编程题**（含基础认证、Outbox + 固定领取租约与 Fencing 回写、`go-judge` 判题与结果展示） | 1）教师开放入口且题目可见后，学生提交代码由空闲 Worker 判题，两台 Web 节点（`vm2`/`vm3`）均能查到同一条结果，教师看到成绩；2）**Outbox 补偿验收**：提交落库后中断投递，恢复后自动续判，重复投递只形成一次有效成绩；3）**租约接管与 Fencing 验收**：`vm2` 领取正确提交后写回前暂停，截止前重复投递不二次领取，截止后 `vm3` 接管同一 `run_id` 并写回 `AC`；恢复 `vm2` 尝试写回旧结果被拒绝，DB 与成绩簿仅保留 `vm3` 结果（单测配可控时钟推进） |
 | **M2b：完整双层 RBAC 与多格式课件** | 补全全部全局/课程角色权限矩阵、课程成员管理、Word（`.docx`）与 Slide（Reveal.js / PDF / PPTX）上传与 `X-Accel-Redirect` 鉴权预览 | 三类全局角色 + 四类课程角色越权测试全部通过；三种课件格式流畅渲染且非试看直链返回 403 |
 | **M3：完整习题、多语言 OJ 与测试点公开/重判闭环** | 补全单选/多选、C/C++ 编译运行、Starter Code 模板、测试点公开/备注与限量预览下载、版本化重判留痕 | 1）**大文件测试点验收**：导入 20 MB 测试点初始隐藏无备注；公开后题面样例不变，学生预览仅得前 4,000 字符且完整下载与原件一致；改回隐藏后原预览/下载链接被 403 拒绝；隐藏带备注点正确展示提示但隐藏原文；2）并发提交 10 份代码协同消费无丢单，准确拦截 AC/WA/TLE/MLE/CE/RE/Fork Bomb |
-| **M4：成绩簿重算、滚动发布与验收演练** | 完成成绩簿（含整题重判后按新有效成绩重算最高分与 CSV 导出）、Admin 运维看板、Ansible `deploy.yml` 零停机滚动发布、4.4 节 Ansible 泛化收口与 `OPS_RUNBOOK.md` | 1）**重判重算验收**：某生原 `80/90` 重判为 `100/70` 后成绩簿准确显示 `100` 且可追溯历次 `run`；2）完整演示“Ansible 滚动发布 + LVS 故障摘除 + 并发判题压力测试”；3）Ansible 清单泛化自检（无固定 3 节点/单一网卡/单一 `jammy` 硬限制，示例模板与本地配置可分离） |
+| **M4：成绩簿重算、滚动发布与验收演练** | 按权限表 R1–R14 改造课程入口、加入方式、显隐与审计，完成成绩簿（含整题重判后按新有效成绩重算最高分与 CSV 导出）、Admin 运维看板、Ansible `deploy.yml` 零停机滚动发布、4.4 节 Ansible 泛化收口与 `OPS_RUNBOOK.md` | 1）**重判重算验收**：某生原 `80/90` 重判为 `100/70` 后成绩簿准确显示 `100` 且可追溯历次 `run`；2）完整演示“Ansible 滚动发布 + LVS 故障摘除 + 并发判题压力测试”；3）Ansible 清单泛化自检（无固定 3 节点/单一网卡/单一 `jammy` 硬限制，示例模板与本地配置可分离） |
 
 ---
 
