@@ -126,7 +126,7 @@ def main():
             verify_backends(args.url,args.backend_ip,sid,args.student,student_pass)
         student.get_by_role("button",name="退出",exact=True).click()
         expect(student.get_by_role("button",name="登录",exact=True)).to_be_visible()
-        print("PASS: trusted HTTPS, teacher publication, student enrollment, Python AC (4/4), gradebook 100, logout")
+        print("PASS: trusted HTTPS, learning access, student enrollment, Python AC (4/4), gradebook 100, logout")
         browser.close()
 
 

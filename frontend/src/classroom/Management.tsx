@@ -164,7 +164,7 @@ export function Chapters({course,refresh}:{course:Detail;refresh:()=>void}){
       <label><input name="visible" type="checkbox" defaultChecked={selected?.is_visible}/> 章节可见</label>
       <label><input name="preview" type="checkbox" defaultChecked={selected?.is_free_preview}/> 允许整章试看</label>
       <small>隐藏章节会保留下面每个课时和习题的可见性设置。试看仅开放可见的课件。</small>
-      <button disabled={busy}>保存章节</button>{error&&<p role="alert">{error}</p>}
+      <button disabled={busy}>保存章节</button>{error&&<p role="alert">{error} <button type="button" className="quiet" onClick={refresh}>刷新课程</button></p>}
     </form>
   </details>;
 }

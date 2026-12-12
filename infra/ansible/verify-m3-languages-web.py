@@ -24,6 +24,7 @@ def main():
         page.get_by_role("button", name="登录", exact=True).click()
         page.get_by_role("button", name=re.compile("Python 语言入门")).click()
         exercise = page.locator("article.problem").filter(has=page.get_by_role("heading", name="两数之和", exact=True))
+        trials = []
         for lang, label, source in programs:
             exercise.get_by_label("提交语言").select_option(lang)
             editor = exercise.get_by_label(label + " 代码")
@@ -34,10 +35,19 @@ def main():
                 exercise.get_by_role("button", name="提交判题").click()
             assert sent.value.status == 201, (lang, sent.value.status)
             sid = sent.value.json()["data"]["submission_id"]
+            trials.append(sid)
             verdict = exercise.locator(".verdict")
             expect(verdict).to_contain_text(f"提交 #{sid}")
             expect(verdict).to_contain_text("AC · 100 分", timeout=45000)
             print(f"PASS: {label}, submission {sid}, 100/100")
+        page.get_by_role("button", name="我的提交", exact=True).click()
+        for sid in trials:
+            item = page.locator(".submission-history article").filter(has_text=f"#{sid} ·")
+            expect(item.get_by_text("试答", exact=True)).to_be_visible()
+        page.get_by_role("button", name="成绩簿", exact=True).click()
+        expect(page.get_by_role("button", name="导出全班 CSV")).to_be_visible()
+        expect(page.locator(".grade-scroll tbody th small").filter(
+            has_text=re.compile("^" + re.escape(args.teacher) + "$"))).to_have_count(0)
         browser.close()
 
 if __name__ == "__main__":

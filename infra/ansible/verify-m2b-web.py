@@ -60,12 +60,15 @@ def main():
         login(teacher,args.url,args.teacher,teacher_pw)
         teacher.get_by_role("button",name=re.compile(GUIDE)).click()
         teacher.get_by_text("编排章节",exact=True).click()
-        chapters=teacher.locator('select[name="chapter"]')
+        chapters=teacher.get_by_role("combobox",name="选择章节",exact=True)
         if not chapters.locator("option").filter(has_text=CHAPTER).count():
             teacher.get_by_label("章节名称").fill(CHAPTER)
             teacher.get_by_label("章节可见",exact=True).check()
-            teacher.get_by_role("button",name="保存章节").click()
-            expect(chapters.locator("option").filter(has_text=CHAPTER)).to_have_count(1)
+            with teacher.expect_response(lambda r: r.request.method == "GET" and re.search(r"/api/v1/courses/\d+$", r.url)) as reloaded:
+                teacher.get_by_role("button",name="保存章节").click()
+            assert reloaded.value.status == 200
+            assert any(ch["title"] == CHAPTER and ch["is_visible"]
+                       for ch in reloaded.value.json()["data"]["chapters"])
         for kind,title in TITLES.items():
             expect(teacher.get_by_role("button",name="新增课时")).to_be_visible()
             if lesson(teacher,title).count(): continue

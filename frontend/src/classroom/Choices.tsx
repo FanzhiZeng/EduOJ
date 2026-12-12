@@ -68,14 +68,15 @@ function Feedback({result}:{result:ChoiceAttempt}){
     {result.explanation_md && <><strong>题目解析</strong><Prose text={result.explanation_md}/></>}
   </div>;
 }
-export function ChoiceProblem({item,course,courseRevision,edit,answerable,refresh}:{courseRevision?:number;item:Choice;course:number;edit:boolean;answerable:boolean;refresh:()=>void}){
+export function ChoiceProblem({item,course,courseRevision,edit,answerable,refresh,preview=false}:{preview?:boolean;courseRevision?:number;item:Choice;course:number;edit:boolean;answerable:boolean;refresh:()=>void}){
   const [selected,setSelected]=useState<number[]>([]);
   const [result,setResult]=useState<ChoiceAttempt>();
   const [history,setHistory]=useState<ChoiceAttempt[]>();
   const [more,setMore]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const multiple=item.type==="multiple_choice";
   async function submit(e:FormEvent){
-    e.preventDefault();setBusy(true);setError("");
+    e.preventDefault();if(!answerable||busy)return;
+    setBusy(true);setError("");
     try{
       const next=await api<ChoiceAttempt>("/exercises/"+item.id+"/submissions","POST",{answer:selected,revision:item.revision});
       setResult(next);setHistory(undefined);
@@ -95,7 +96,7 @@ export function ChoiceProblem({item,course,courseRevision,edit,answerable,refres
       {item.options.map((opt,i)=><label key={i}><input name={"answer-"+item.id} type={multiple?"checkbox":"radio"} checked={selected.includes(i)} onChange={()=>setSelected(updateKeys(selected,i,multiple))}/> {letter(i)} · {opt}</label>)}
       {answerable && <button disabled={!selected.length}>提交答案</button>}</fieldset></form>
     {error && <p role="alert">{error}</p>}{result && <section aria-live="polite"><Feedback result={result}/></section>}
-    <button className="quiet" disabled={busy} onClick={()=>history?setHistory(undefined):void records()}>{history?"收起作答记录":"我的作答记录"}</button>
+    {!preview&&<button className="quiet" disabled={busy} onClick={()=>history?setHistory(undefined):void records()}>{history?"收起作答记录":"我的作答记录"}</button>}
     {history && <section>{!history.length && <p>尚无作答记录。</p>}{history.map(a=><details key={a.id}><summary>#{a.id} · {a.revision&&<>第 {a.revision} 版 · </>}{a.score} 分</summary>{a.options?<><Prose text={a.prompt_md}/><Feedback result={a}/></>:<p>题目暂不可见。</p>}</details>)}
       {more && <button disabled={busy} onClick={()=>void records(history.at(-1)?.id)}>更早的记录</button>}</section>}
   </article>;

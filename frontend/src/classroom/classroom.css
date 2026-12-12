@@ -21,7 +21,25 @@
 .classroom textarea { resize:vertical; }
 .classroom button { justify-self:start; }
 .classroom .quiet { background:transparent; padding:.5rem 0; color:#23614f; }
-.classroom .tabs { margin:1rem 0; }
+.classroom .tabs { margin:1rem 0; gap:.5rem; }
+.classroom .course-context {margin:-.8rem 0 1rem;color:#476455;font-size:.95rem}
+.classroom .course-actions,.classroom .preview-bar {display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap}
+.classroom .preview-bar {padding:1rem 1.25rem;margin-top:.75rem;background:#e1ebe3;border-radius:.6rem;justify-content:space-between}
+.classroom .preview-bar p {width:100%;margin:0}
+.classroom .preview-bar button {margin:0}
+.classroom .course-empty {padding:1rem;margin-bottom:1rem;border:1px dashed #849d8c;border-radius:.5rem}
+.classroom .trial-tag {display:block;width:fit-content;padding:.1rem .4rem;background:#e1ebe3;color:#215645;font-size:.85rem;border-radius:.3rem}
+.classroom :is(h1,h2,h3,.card,summary) {overflow-wrap:anywhere}
+.classroom :is(button,summary,.review-table,.roster-scroll):focus-visible {outline:.18rem solid #367b65;outline-offset:3px}
+.classroom header :is(a,button):focus-visible {outline-color:white}
+.classroom :is(form,fieldset,label,select) {min-width:0}
+.classroom :is(input,textarea,select) {box-sizing:border-box;max-width:100%}
+@media(max-width:36rem){
+ .classroom main {padding:0 .8rem;margin-top:1.25rem}
+ .classroom .panel {padding:1rem}
+ .classroom header {flex-wrap:wrap;gap:.5rem}
+ .classroom .tabs button {padding:.6rem .8rem}
+}
 .classroom .tabs button { margin:0; color:#285844; background:#e1ebe3; }
 .classroom .tabs [aria-pressed=true] { background:#215645; color:white; }
 .classroom .lesson p,.classroom .lesson li { line-height:1.8; }

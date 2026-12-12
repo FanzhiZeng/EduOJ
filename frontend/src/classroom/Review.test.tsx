@@ -24,7 +24,7 @@ it("filters reviews, inspects source and history, confirms whole exercise scope 
       {run_id:5,trigger_type:"rejudge",status:"AC",score:100,max_score:100,reason:"新测试点",cases:[]},
       {run_id:4,trigger_type:"submit",status:"WA",score:0,max_score:100,cases:[]}
     ]});
-    return response([{id:3,username:"demo",title:"求和",language:"python3",status:"AC",score:100}]);
+    return response([{id:3,username:"demo",title:"求和",language:"python3",status:"AC",score:100,max_score:100,is_trial:true}]);
   });
   vi.stubGlobal("fetch",fetcher);
   const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
@@ -33,6 +33,7 @@ it("filters reviews, inspects source and history, confirms whole exercise scope 
   fireEvent.change(screen.getByLabelText("学生"),{target:{value:"孙 & 陈"}});
   fireEvent.click(screen.getByText("筛选"));
   fireEvent.click(await screen.findByText("#3"));
+  expect(screen.getByText("试答")).toBeTruthy();
   expect(fetcher.mock.calls.some(([url])=>url.includes("exercise=2&student=%E5%AD%99+%26+%E9%99%88"))).toBe(true);
   expect(await screen.findByText("print(42)")).toBeTruthy();
   expect(screen.getByText(/新测试点/)).toBeTruthy();

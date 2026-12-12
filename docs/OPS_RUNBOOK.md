@@ -36,7 +36,7 @@
 | 步骤 | 命令 | 如何判断 |
 | --- | --- | --- |
 | 010 及以上只读体检 | `bin/eduoj-migrate --check` | 异常记录以 JSON Lines 输出，含课程、题目、用户、提交、判题 ID 及原因。非零退出先检查错误，不能切换 |
-| 仅隔离副本应用迁移 | `bin/eduoj-migrate` | 无参数才写库。启动事务、检查校验和、锁表复查，再依次执行 011–013。失败回滚本次未提交改动。已应用脚本不会重复回填 |
+| 仅隔离副本应用迁移 | `bin/eduoj-migrate` | 无参数才写库。启动事务、检查校验和、锁表复查，再依次执行尚未应用的迁移（当前至 015）。失败回滚本次未提交改动。已应用脚本不会重复回填 |
 | 013 及以上只读核对 | `bin/eduoj-migrate --review` | 读取 `upgrade_review_v14`。存在未核对项时输出 JSON Lines 并非零退出，即使体检通过也不能切流。须另查连接或权限错误，不可仅凭空输出判定成功 |
 
 停用 API 写入并排空、停止 Worker 后才能执行迁移。只读复核保留已删除课程的原始核对证据，但不把它们列入切流待办。在用课程缺失试答标志时，即使复核行缺失也会报告 `unknown_trial_flag`。若当前判题指针落后于更新的有效终态，预检报告 `stale_current_run` 并阻断升级。
@@ -78,6 +78,15 @@ Batch 2 的补充修复排除了平台管理员对班级统计的影响。管理
 2. 助教可调整练习满分。验证无法切换用途或改计分题满分。保留旧预览后新增一次学生提交，再保存旧预览应提示重新预览。归档时只读。临时关课保分，学生看到脱敏题名。
 3. vm1 仓库运行 `bash infra/ansible/test-m2a.sh both`。重点核对 `TestRejudgeAndStream` 下的 `GradingImpactAndReports`、`ChapterGrading` 和独立的 `TestRoundedWAAndPractice`。同时检验 80/100 → 50/60 → 80/100，原始得分 80/100、45/50 改满分 200 后取 180，以及 200/201 点的 WA 区分显示分与通过率。
 4. Windows 在 frontend 运行 `npm.cmd test` 与 `npm.cmd run build`。待新版部署到验收环境，并准备好至少一名在籍学生和一道可见习题后，再用 `python infra/ansible/verify-m4-grades-web.py --url https://192.168.3.210` 核对教师、学生与 CSV。先核实目标版本和课程，避免把旧 VIP 结果当成新版验收。
+
+### Batch 5 · 工作台与整体回归（隔离验收）
+
+1. 在 vm1 仓库运行 `bash infra/ansible/test-m2a.sh both`。隔离用例 `TestBatch4GradingPreviewAuthArchiveAndConcurrencyQA` 使用真实首次判题写回，通过数据库阻塞关系确认旧预览保存等待写回后返回 409。`TestBatch2CourseLifecycleRosterAndAuditQA/ContentVisibilityAndTrialHistory` 对比教师、助教、管理员预览与学生详情，覆盖章节隐藏、课件单独隐藏、关闭入口和跨课拒绝。
+2. Windows 在 backend 下运行 `go test -count=1 ./...` 和 `go vet ./...`，在 frontend 下运行 `npm.cmd test` 和 `npm.cmd run build`。重点核对 Workspace、GradesQA、Review 测试。学生视图只读，预览结束时重新读取权限。审阅中的试答单独标明，不计入学生成绩。
+3. 待验收站点运行新版后，在项目根目录执行 `python infra/ansible/verify-m4-workspace-web.py --url https://192.168.3.210`。默认使用《EduOJ 使用教学》及已加入的演示学生。可用 `--teacher`、`--student`、`--course` 指定账号与课程，密码在终端输入。脚本在 390 像素宽度比较预览和学生的真实响应，并检查预览入口和返回操作。测试期间保持课程内容不变。
+4. 上述浏览器脚本只读。旧版 M2、M3 脚本中有开课、上传、提交或重判操作，只在专门的演示课使用。新建课程默认私有、仅手动添加、未开放，须先配置演示名单、可见章节、课时、课件与习题。验证游客试看另需公开课，开启指定课件试看。只开启学习入口不会改变这些设置。
+
+隔离回归不切换教学流量。升级仍需备份、核对旧记录、暂停旧应用读写及处理在途判题，再做双节点和 VIP 复测。
 
 ## 旧版操作与已有验证入口
 

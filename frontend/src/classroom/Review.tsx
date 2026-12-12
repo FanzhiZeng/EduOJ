@@ -4,7 +4,7 @@ import { inProgress } from "./watchSubmission";
 
 type Row = {
   id:number; title:string; display_name:string; username:string; language:string;
-  status:string; score:number|null; created_at:string;
+  status:string; score:number|null; max_score?:number; is_trial?:boolean|null; created_at:string;
 };
 type Run = Omit<Verdict,"id"> & {
   run_id:number; testcase_version:number; grading_rule_version:number; trigger_type:string;
@@ -116,11 +116,11 @@ export function Review({course}:{course:Detail}){
     <button className="quiet" onClick={()=>refresh(v=>v+1)}>刷新记录</button>
     <span role="status">{notice}</span>
     {error?<p role="alert">{error}</p>:!data?<p>正在读取…</p>:!data.length?<p>没有符合条件的编程提交。</p>:
-    <div className="review-table"><table>
-      <thead><tr><th>提交</th><th>学生</th><th>题目</th><th>语言</th><th>最新状态</th><th>有效分</th></tr></thead>
+    <div className="review-table" role="region" aria-label="编程提交列表" tabIndex={0}><table>
+      <thead><tr><th scope="col">提交</th><th scope="col">提交人</th><th scope="col">题目</th><th scope="col">语言</th><th scope="col">最新状态</th><th scope="col">有效分</th></tr></thead>
       <tbody>{data.slice(0,50).map(row=><tr key={row.id}>
         <td><button className="quiet" aria-expanded={selected===row.id} onClick={()=>select(selected===row.id?undefined:row.id)}>#{row.id}</button><br/><small>{time(row.created_at)}</small></td>
-        <td>{row.display_name}<br/><small>{row.username}</small></td><td>{row.title}</td><td>{language(row.language)}</td><td>{row.status}</td><td>{row.score??"—"}</td>
+        <td>{row.display_name}<br/><small>{row.username}</small>{row.is_trial===true&&<strong className="trial-tag">试答</strong>}{row.is_trial===null&&<small>身份待核对</small>}</td><td>{row.title}</td><td>{language(row.language)}</td><td>{row.status}</td><td>{row.score??"—"}{row.score!==null&&row.max_score&&<small> / {row.max_score}</small>}</td>
       </tr>)}</tbody>
     </table></div>}
     {pages.length>0&&<button onClick={()=>page(pages.slice(0,-1))}>上一页</button>}
