@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+<title>EduOJ · 离线设计预览</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft Yahei",sans-serif;color:#182232;--blue:#174fd1;--line:#e5e9ef;--sub:#5a6779}
+body,h1,h2,p,fieldset{margin:0}
+body{background:#fff}
+a,button{color:inherit;text-decoration:none}
+button,textarea{font:inherit}
+button{border:0;padding:0;background:none;cursor:pointer}
+button:hover,a:hover{color:var(--blue)}
+:focus-visible{outline:3px solid #4079f7;outline-offset:3px}
+[hidden]{display:none!important}
+svg{width:21px;height:21px;flex:none;vertical-align:middle}
+header{border-bottom:1px solid var(--line)}
+.bar{max-width:1240px;height:70px;margin:auto;display:flex;align-items:center;gap:23px;padding:0 40px}
+.logo{display:flex;gap:8px;align-items:center;color:var(--blue);font:bold 24px/1 Arial,sans-serif;letter-spacing:-1px}
+.logo svg{width:34px;height:34px}
+#crumb{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#374358;font-size:15px}
+#crumb:before{content:"/";color:#b7bfce;margin-right:22px}
+#profile{margin-left:auto;position:relative}
+.avatar{width:38px;height:38px;background:#edf2ff;color:#1648b6;font-weight:600;border-radius:50%}
+.pop{position:absolute;right:0;top:50px;padding:6px;width:172px;background:#fff;border:1px solid var(--line);box-shadow:0 10px 36px #163e7717;border-radius:13px;z-index:3}
+.pop>*{display:block;padding:10px;text-align:left;width:100%;border-radius:7px}
+.pop a:hover,.pop button:hover{background:#f2f6ff}
+.pop small{color:var(--sub);border-top:1px solid var(--line);border-radius:0}
+#root{outline:none}
+h1{font-size:30px;line-height:1.4;letter-spacing:-.035em;font-weight:650}
+.home{max-width:1000px;margin:clamp(44px,9vh,100px) auto 0;padding:0 38px 70px}
+.title,.between,.actions{display:flex;align-items:center;gap:16px;justify-content:space-between}
+.title{margin-bottom:30px}
+.title button,.text{font-size:15px;color:var(--blue);min-height:42px;font-weight:500}
+.title button:hover,.text:hover{text-decoration:underline;text-underline-offset:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.card{display:block;border:1px solid #dce2ea;border-radius:17px;overflow:hidden;transition:border-color .15s,box-shadow .15s}
+.card:hover{border-color:#abc3f9;box-shadow:0 8px 22px #163e7712}
+.cover{width:100%;height:auto;display:block;aspect-ratio:500/226}
+.card .between{padding:21px 24px;font-size:20px;font-weight:620}
+.card .between svg{color:var(--blue)}
+.layout{display:grid;grid-template-columns:254px minmax(0,1fr);gap:clamp(42px,6.5vw,110px);max-width:1240px;margin:auto;padding:46px 40px 80px}
+.side{font-size:15px}
+.side a,.side button{display:flex;align-items:center;gap:13px;padding:10px 13px;border-radius:8px;margin-bottom:3px;color:#445167;width:100%;min-height:44px;text-align:left}
+.side a:hover,.side button:hover{background:#f6f8fc}
+.side a[aria-current]{background:#edf3ff;color:var(--blue);font-weight:600}
+.side a span{font:13px Arial;color:#69788e}
+.side a[aria-current] span{color:var(--blue)}
+.side p{margin:25px 12px 9px;color:#65748a;font-size:13px}
+.side .back{font-weight:550;color:#52617a;margin:0 0 16px}
+.back svg{transform:rotate(180deg);width:17px}
+.tools{border-top:1px solid var(--line);margin-top:25px;padding-top:15px}
+.tools svg{width:17px}
+.lesson{max-width:714px;width:100%;margin-top:7px}
+.lesson p{line-height:1.9;color:#39465a;margin:14px 0}
+.lesson h2{font-size:20px;line-height:1.5;margin:0 0 18px;font-weight:650}
+hr{height:1px;border:none;background:var(--line);margin:30px 0}
+fieldset{padding:0;border:0;min-width:0}
+legend{padding:0;font-size:19px;font-weight:600;margin-bottom:18px}
+.meta{display:block;font-size:14px;font-weight:450;color:var(--sub);margin-bottom:6px}
+.option{display:flex;align-items:center;gap:14px;cursor:pointer;width:100%;padding:12px 17px;border:1px solid #dce2ea;border-radius:10px;margin-bottom:11px}
+.option:hover{background:#f8faff}
+.option:has(:checked){border-color:var(--blue);background:#f2f6ff;color:#1848b4}
+.option:has(:focus-visible){outline:2px solid #437df1}
+input{accent-color:var(--blue);margin:0;width:18px;height:18px}
+.primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:9px;background:var(--blue);font-weight:600;color:white;padding:10px 23px;min-height:46px}
+.primary:hover{background:#103eaf;color:white}
+.primary:disabled{background:#e8edf6;color:#59687e;cursor:default}
+.actions{margin-top:16px;gap:14px;flex-wrap:wrap}
+.actions .text{display:inline-flex;align-items:center;gap:5px}
+.code{display:block;width:100%;min-height:215px;border-radius:12px;border:0;background:#172338;color:#d9eeff;font:16px/1.8 Consolas,monospace;padding:23px;resize:vertical;tab-size:4}
+.sample{background:#f5f7fa;display:grid;grid-template-columns:1fr 1fr;margin:20px 0;padding:15px 20px;border-radius:10px}
+.sample small{display:block;color:var(--sub)}
+.sample code{font-size:17px}
+.result:not(:empty){margin:18px 0;padding:13px 18px;background:#edf7f2;color:#075a41;border-radius:8px}
+.result.warn:not(:empty){background:#fff4dd;color:#75400d}
+.item{padding:19px 0;display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--line)}
+.item b{font-variant-numeric:tabular-nums;white-space:nowrap}
+#browse{display:none}
+dialog{border:1px solid #e1e6ed;box-shadow:0 20px 70px #18356418;border-radius:16px;width:min(90vw,410px);padding:24px;color:inherit}
+dialog::backdrop{background:#0c193a44}
+dialog h2{font-size:20px;margin:0}
+dialog .between{margin:0 0 14px}
+dialog p{color:var(--sub)}
+#close{font-size:26px;width:44px;height:44px}
+#sheet{margin:0;width:min(90vw,340px);height:100%;max-height:100%;border-radius:0}
+.login{width:min(370px,90vw);margin:11vh auto 0}
+.login h1{margin-bottom:25px}
+.login label{display:block;margin:20px 0;color:#34435b;font-size:15px}
+.login input{display:block;margin-top:6px;width:100%;height:48px;border:1px solid #bac5d4;border-radius:9px;padding:12px;background:white;color:#40516c;font:16px Arial}
+.login .primary{width:100%;margin:5px 0 14px}
+.login p{text-align:center;font-size:14px;color:var(--sub)}
+#public{margin-left:auto;display:flex;align-items:center}
+h1[tabindex="-1"]:focus{outline:none}
+.lesson .between h1{min-width:0;overflow-wrap:anywhere}
+.lesson .between button{flex:none}
+.prev svg{transform:rotate(180deg)}
+.login .text{display:inline-flex;align-items:center;margin-left:10px}
+#sheet .side{padding-bottom:24px}
+#profile{flex:none}
+@media(max-width:860px){
+ .layout{display:block;padding:30px 24px 60px}.layout>.side{display:none}
+ #browse{display:inline-flex;align-items:center;gap:6px;color:var(--blue);height:44px;font-size:15px;flex:none}
+ .lesson{margin:auto}.bar{padding:0 24px;gap:14px}.bar:has(#browse:not([hidden])) .logo span{display:none}
+ #crumb:before{content:none}#crumb{margin-right:auto}.home{padding:0 24px}
+ .card .between{font-size:18px;padding:16px}.grid{gap:20px}
+}
+@media(max-width:630px){
+ .grid{grid-template-columns:1fr}.home{margin-top:34px;max-width:460px;padding:0 20px 42px}
+ .bar{height:62px;padding:0 18px;gap:12px}.title{margin-bottom:20px}
+ .layout{padding:28px 20px 56px}h1{font-size:25px}.lesson p{font-size:16px}.lesson h2,legend{font-size:18px}
+ .option{padding:12px}.actions{margin-top:10px}.avatar{width:34px;height:34px}
+ hr{margin:22px 0}.actions .text,.text{font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol viewBox="0 0 36 36" id="mark">
+ <g fill="#1854de"><path d="M2 8Q10 6 16 12V31Q10 25 2 27Z"/><path d="M20 12Q26 6 34 8V27Q26 25 20 31Z"/><path d="M20 7Q25 2 31 2V5Q25 5 20 9Z"/></g>
+</symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+<symbol id="book" viewBox="0 0 500 226">
+ <rect width="500" height="226" fill="#e5edff"/>
+ <circle cx="251" cy="113" r="92" fill="#cedfff"/>
+ <g stroke="#8aacf8" stroke-width="1.4" fill="none">
+  <path d="M-12 154Q44 186 119 135T195 130M356 84C418 36 443 105 512 61" stroke-dasharray="4 6"/>
+  <circle cx="410" cy="161" r="9"/><circle cx="93" cy="52" r="5"/>
+ </g>
+ <g transform="translate(246 110) rotate(-9)" stroke-linejoin="round">
+  <path d="M-110-40Q-60-59 0-31Q57-59 110-40V73Q55 59 0 84Q-57 59-110 73Z" fill="#abc6ff"/>
+  <path d="M-111-53Q-62-76 0-44Q57-74 111-53V63Q51 45 0 72Q-57 45-111 63Z" fill="#245ce5" stroke="#183683" stroke-width="2"/>
+  <path d="M-102-51Q-53-69 0-42Q52-68 102-51V52Q55 37 0 62Q-55 37-102 52Z" fill="#c7dcff" stroke="#183683" stroke-width="2"/>
+  <path d="M0-42Q-53-75-95-57V44Q-51 31 0 61Z" fill="#fff" stroke="#183683" stroke-width="2"/>
+  <path d="M0-42Q47-74 95-57V44Q52 30 0 61Z" fill="#f9fcff" stroke="#183683" stroke-width="2"/>
+  <path d="M0-40Q-11-48-23-50V43L0 60ZM0-40Q11-48 23-50V43L0 60Z" fill="#d2e2ff" opacity=".58"/>
+  <path d="M0-41V59" stroke="#183683" stroke-width="2"/>
+  <g stroke="#89acf3" stroke-width="3" fill="none" stroke-linecap="round">
+    <path d="M-78-15q24-5 54 7m-54 6q24-5 54 7m-54 6q19-4 37 1m63-36q23-11 54-9m-54 21q23-11 54-9m-54 22q23-11 54-9m-54 22q16-7 30-8"/>
+  </g>
+  <path d="M-78-32q20-3 42 3" stroke="#245ce5" fill="none" stroke-width="8"/>
+  <path d="M56-60l18-1v49l-9-6-9 7Z" fill="#ffb93b" stroke="#183683" stroke-width="1.6"/>
+ </g>
+ <path d="M126 37q1 14 15 15-14 1-15 16-2-15-16-16 14-1 16-15M376 93q2 10 11 11-9 1-11 12-1-11-10-12 9-1 10-11" fill="#265be7"/>
+ <path d="M365 32l21-12-8 21-5-8Z" fill="#ffb93b" stroke="#183683" stroke-width="1.5"/>
+ <circle cx="79" cy="177" r="4" fill="#386cef"/>
+</symbol>
+<symbol id="terminal" viewBox="0 0 500 226">
+ <rect width="500" height="226" fill="#daf4ed"/>
+ <circle cx="251" cy="113" r="92" fill="#b6e9de"/>
+ <path d="M-22 95C47 32 56 124 134 88M354 158Q414 119 443 142T535 123" stroke="#63b8a7" fill="none" stroke-width="1.5" stroke-dasharray="4 6"/>
+ <g transform="translate(248 110) rotate(7)" stroke="#0e4147" stroke-width="2">
+  <rect x="-90" y="-53" width="194" height="130" rx="13" fill="#7dd1bc" stroke="none"/>
+  <rect x="-95" y="-61" width="194" height="130" rx="12" fill="#2e9b8c"/>
+  <rect x="-100" y="-68" width="194" height="130" rx="11" fill="#133e46"/>
+  <path d="M-100-40v-17q0-11 12-11H82q12 0 12 11v17Z" fill="#fafffd"/>
+  <g stroke="none"><circle cx="-83" cy="-54" r="4" fill="#fa8760"/><circle cx="-69" cy="-54" r="4" fill="#ffbf44"/><circle cx="-55" cy="-54" r="4" fill="#39b59b"/></g>
+  <path d="m-73-8 12 11-12 11m20 0h18" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" stroke="#91f4d6"/>
+  <g stroke-width="5" stroke-linecap="round"><path d="M-14-12h31M-14 20h50" stroke="#fff"/><path d="M28-12h32M-2 4h47" stroke="#83c6ba"/></g>
+ </g>
+ <g transform="translate(323 137) rotate(-8)" stroke="#0e4147" stroke-width="2">
+  <rect width="71" height="49" y="4" rx="9" fill="#f1991b"/>
+  <rect width="71" height="49" rx="9" fill="#ffd05e"/>
+  <path d="m21 16-9 9 9 9m29-18 9 9-9 9m-10-23-9 28" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+ </g>
+ <path d="M113 133q1 15 16 16-14 1-16 17-1-16-16-17 15-1 16-16M395 39q1 11 12 12-11 1-12 13-1-12-12-13 11-1 12-12" fill="#18967e"/>
+ <circle cx="117" cy="48" r="6" stroke="#63b8a7" stroke-width="2" fill="none"/><circle cx="428" cy="111" r="4" fill="#239780"/>
+</symbol>
+</defs></svg>
+<header><div class="bar">
+<a class="logo" href="#home" aria-label="我的课程"><svg aria-hidden="true"><use href="#mark"/></svg><span>EduOJ</span></a>
+<span id="crumb" hidden></span>
+<button id="browse" hidden><svg aria-hidden="true"><use href="#list"/></svg>目录</button>
+<a id="public" class="text" hidden href="#home">浏览课程</a>
+<div id="profile"><button id="avatar" aria-label="账号菜单" class="avatar" aria-expanded="false" aria-controls="menu">林</button>
+<div class="pop" id="menu" hidden><a href="#home">我的课程</a><button id="role">教师视图</button><a href="#login">登录页</a><small>离线设计样稿</small></div></div>
+</div></header>
+<main tabindex="-1" id="root"></main>
+<dialog id="sheet" aria-labelledby="sheet-title"><div class="between"><h2 id="sheet-title">课程目录</h2><button id="close" aria-label="关闭">×</button></div><div id="content"></div></dialog>
+<script>
+const get=id=>document.getElementById(id);
+const root=get('root'),sheet=get('sheet'),avatar=get('avatar'),menu=get('menu');
+const next='<svg aria-hidden="true"><use href="#next"/></svg>';
+const courses=[
+ {title:'EduOJ 使用教学',art:'book',lessons:['从选课到看成绩','认识判题结果','阅读 Word 课件','翻阅 PDF 幻灯片','预览 PowerPoint 幻灯片','使用 Markdown 幻灯片']},
+ {title:'Python 语言入门',art:'terminal',lessons:['两数之和']}
+];
+let teacher=false,selected='',result='',draft='a, b = map(int, input().split())\nprint(a + b)';
+const saved=new Map();
+function showMenu(on){menu.hidden=!on;avatar.setAttribute('aria-expanded',String(on))}
+avatar.onclick=()=>showMenu(menu.hidden);
+document.addEventListener('click',e=>{if(!get('profile').contains(e.target)||e.target.closest('#menu a'))showMenu(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){showMenu(false);avatar.focus()}});
+document.addEventListener('focusin',e=>{if(!get('profile').contains(e.target))showMenu(false)});
+get('role').onclick=()=>{saved.set(teacher,{selected,result,draft});teacher=!teacher;
+ const state=saved.get(teacher);
+ selected=state?.selected??'';result=state?.result??'';draft=state?.draft??'a, b = map(int, input().split())\nprint(a + b)';
+ showMenu(false);location.hash='home';render()};
+get('close').onclick=()=>sheet.close();
+sheet.addEventListener('click',e=>{if(e.target.closest('a'))sheet.close()});
+function panel(title,html,drawer=false){
+ sheet.id=drawer?'sheet':'popup';
+ get('sheet-title').textContent=title;
+ get('content').innerHTML=html;
+ sheet.showModal();
+}
+function login(){
+ return '<section class="login"><h1>登录 EduOJ</h1><label>用户名或邮箱<input readonly value="student" autocomplete="off"></label><label>密码<input readonly value="••••••••" autocomplete="off"></label><a href="#home" class="primary">登录</a><p>无需输入真实账号 <button class="text" data-act="register">创建账号</button></p></section>'
+}
+function home(){
+ const cards=courses.map((c,i)=>'<a class="card" href="#course/'+i+'/0"><svg class="cover" aria-hidden="true" viewBox="0 0 500 226"><use href="#'+c.art+'"/></svg><span class="between">'+c.title+next+'</span></a>').join('');
+ return '<section class="home"><div class="title"><h1>'+(teacher?'我教的课程':'我的课程')+'</h1>'+(!teacher?'<button data-act="join">＋ 加入课程</button>':'')+'</div><div class="grid">'+cards+'</div></section>';
+}
+function link(i,part,text,active){return '<a href="#course/'+i+'/'+part+'"'+(active?' aria-current="page"':'')+'>'+text+'</a>'}
+function nav(i,part){
+ const c=courses[i];
+ const lines=c.lessons.map((title,k)=>(k===2?'<p>课件阅读与下载</p>':'')+link(i,k,'<span>'+String(k+1).padStart(2,'0')+'</span>'+title,part===String(k))).join('');
+ return '<nav class="side" aria-label="课时和记录"><a class="back" href="#home">'+next+'我的课程</a>'+lines+
+ '<div class="tools">'+link(i,'history',teacher?'提交审阅':'我的提交',part==='history')+link(i,'grades','成绩簿',part==='grades')+
+ (teacher?'<button data-act="manage">课程管理</button>':'')+'</div></nav>'
+}
+function actions(main,secondary=''){return '<div class="actions">'+main+secondary+'</div>'}
+function button(act,text,style='primary'){return '<button class="'+style+'" data-act="'+act+'">'+text+'</button>'}
+function lesson(i,part){
+ const c=courses[i],k=Number(part);
+ const title=c.lessons[k];
+ const more=k+1<c.lessons.length?'<a class="text" href="#course/'+i+'/'+(k+1)+'">下一课时 '+next+'</a>':'';
+ const prev=k>0?'<a class="text prev" href="#course/'+i+'/'+(k-1)+'">'+next+' 上一课时</a>':'';
+ const heading='<div class="between"><h1>'+title+'</h1>'+(teacher?button('edit','编辑','text'):'')+'</div>';
+ if(i===1)return heading+
+ '<p>给定两个整数 a 和 b，输出它们的和。</p><div class="sample"><div><small>样例输入</small><code>3 5</code></div><div><small>样例输出</small><code>8</code></div></div>'+
+ '<label for="source" class="meta">Python 3</label><textarea id="source" class="code" spellcheck="false"></textarea>'+
+ actions(button('judge',teacher?'试答':'提交判题'),button('cases','测试点','text'))+'<div id="judge-note" role="status" class="result"></div>';
+ if(k===0){
+   const labels=['课程成绩簿','课程邀请码','集群状态页'];
+   return heading+'<p>每次作答的结果都在「我的提交」里。同一道题可以反复练习，成绩簿保留最高有效分。</p><hr>'+
+   '<form id="quiz"><fieldset><legend><span class="meta">单选题 · 10 分</span>在哪里查看本题的最高分？</legend>'+
+   labels.map((name,j)=>'<label class="option"><input type="radio" name="answer" value="'+j+'" '+(selected===String(j)?'checked':'')+'>'+name+'</label>').join('')+'</fieldset>'+
+   actions('<button class="primary" id="answer" '+(!selected?'disabled':'')+'>'+(teacher?'试答':'提交答案')+'</button>',more)+
+   '<div role="status" id="result" class="result'+(result&&selected!=='0'?' warn':'')+'">'+result+'</div></form>'
+ }
+ if(k===1)return heading+'<p>提交程序后，先查看总判定，再定位未通过的测试点。</p><hr>'+
+ [['AC','答案正确'],['WA','答案错误'],['RE','运行错误'],['TLE','运行超时']].map(([code,label])=>'<div class="item"><b>'+code+'</b>'+label+'</div>').join('')+actions(prev,more);
+ return heading+'<p>课件阅读与下载</p>'+button('file',k===5?'播放幻灯片':'预览课件')+'<hr>'+actions(prev,more||'<a class="text" href="#home">返回我的课程</a>');
+}
+function records(i,part){
+ const grade=part==='grades';
+ let head=grade?'成绩簿':teacher?'提交审阅':'我的提交';
+ const rows=grade?(i?[['两数之和','100 / 100']]:[['在哪里查看本题最高分？','10 / 10'],['公开测试点能怎样使用？','5 / 10']]):(i?[['#11　两数之和','AC'],['#10　两数之和','RE']]:[['#6　公开测试点能怎样使用？','部分正确'],['#5　在哪里查看本题最高分？','正确']]);
+ return '<h1>'+head+'</h1><p>示例记录</p>'+rows.map(([label,mark])=>'<div class="item"><span>'+label+'</span><b>'+mark+'</b></div>').join('')
+}
+function render(){
+ if(sheet.open)sheet.close();
+ showMenu(false);
+ const [,route,num,part]=(location.hash.match(/^#(course|login|home)(?:\/(0|1)\/(\d|grades|history))?$/)||[]);
+ const i=Number(num),inCourse=route==='course'&&courses[i]&&(part==='history'||part==='grades'||courses[i].lessons[Number(part)]);
+ const auth=route==='login';
+ get('profile').hidden=auth;get('public').hidden=!auth;
+ get('role').textContent=teacher?'学生视图':'教师视图';
+ get('crumb').hidden=!inCourse;get('browse').hidden=!inCourse;
+ get('crumb').textContent=inCourse?courses[i].title:'';
+ document.title='EduOJ · '+(inCourse?courses[i].title:auth?'登录':'我的课程')+' · 离线设计预览';
+ if(inCourse){
+  const side=nav(i,part);
+  get('browse').onclick=()=>panel('课程目录',side,true);
+  root.innerHTML='<div class="layout">'+side+'<article class="lesson">'+(part==='history'||part==='grades'?records(i,part):lesson(i,part))+'</article></div>'
+ }else root.innerHTML=auth?login():home();
+ if(get('source')){get('source').value=draft;get('source').oninput=e=>draft=e.target.value}
+ if(get('quiz')){
+  get('quiz').onchange=e=>{selected=e.target.value;get('answer').disabled=false;result='';get('result').textContent=''};
+  get('quiz').onsubmit=e=>{
+   e.preventDefault();if(!selected)return;
+   result=selected==='0'?'回答正确。离线试答不会计分。':'再试一次。「我的提交」保留每次结果，成绩簿展示最高有效分。';
+   get('result').classList.toggle('warn',selected!=='0');get('result').textContent=result
+  }
+ }
+ window.scrollTo(0,0);
+ const title=root.querySelector('h1');title.tabIndex=-1;title.focus({preventScroll:true});
+}
+document.addEventListener('click',e=>{
+ const act=e.target.closest('[data-act]')?.dataset.act;
+ if(!act)return;
+ if(sheet.open)sheet.close();
+ if(act==='judge'){get('judge-note').textContent='这是离线样稿，未执行代码或提交判题。';return}
+ const parts={
+ register:['创建账号','本地样稿不采集账号信息。正式注册仅需用户名、邮箱和密码。'],
+ join:['加入课程','浏览公开课程或输入邀请码。此预览不连接教学系统。'],
+ edit:['编辑课时','正文、课件与可见性设置将从这里展开。'],
+ manage:['课程管理','章节编排、选课与成员、学习入口和归档设置集中在这里。'],
+ file:['课件预览','本地设计稿不加载教学文件。'],
+ cases:['测试点','已公开的测试点可在这里预览和下载。']
+ };
+ if(parts[act])panel(parts[act][0],'<p>'+parts[act][1]+'</p>')
+});
+window.addEventListener('hashchange',render);
+render();
+</script>
+</body></html>
