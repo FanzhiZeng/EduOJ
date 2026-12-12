@@ -562,8 +562,8 @@ sequenceDiagram
 
 ### 7.1 角色体系与判定优先级
 
-- **全局角色（`users.global_role`）**：`guest`（未登录匿名会话）/ `user`（注册用户）/ `admin`（平台管理员）
-- **课程内角色（`course_members.role`）**：`guest`（未加入该课程）/ `student`（学生）/ `ta`（助教）/ `teacher`（教师）
+- **平台角色**分为游客、普通用户和管理员。未登录时按 `guest` 处理，`users.global_role` 仅存储 `user` 或 `admin`。
+- **课程角色**仅在指定课程内生效。`course_members.role` 存储 `student`、`ta` 或 `teacher`。没有本课成员记录时，课程角色为 `guest`。
 
 **权限求值规则（Deterministic Evaluation）**：
 1. 若 `global_role == 'admin'`：默认拥有全局及任意课程的全部管理权限（同时记录管理员审计日志）。
@@ -650,6 +650,7 @@ erDiagram
 | **章节与课件** | `GET /courses/:cid/syllabus`, `POST /courses/:cid/chapters`, `POST /courses/:cid/lessons`, `GET /lessons/:lid`, `POST /courses/:cid/assets`, `GET /assets/:aid/content`（`X-Accel-Redirect`） | 试看或课程成员 / 教师助教 |
 | **习题与测试点** | `GET /courses/:cid/exercises`, `POST /courses/:cid/exercises`, `PUT /exercises/:eid`, `PUT /exercises/:eid/templates`, `POST /exercises/:eid/testcases`（ZIP 导入新版本，默认隐藏无备注）, `GET /exercises/:eid/testcases`, `PATCH /testcases/:tid`（设置 `is_public` / `note`）, `GET /testcases/:tid/preview`（限量按字符截断）, `GET /testcases/:tid/download?part=in\|out`（`X-Accel-Redirect` + `no-store`） | 课程成员（仅公开点可读）/ 教师助教 |
 | **答题、判题与重判** | `POST /exercises/:eid/submissions`, `GET /submissions/:sid`, `GET /submissions/:sid/runs`（查历次判题与重判追溯）, `GET /submissions/stream?id=:sid`（SSE）, `GET /courses/:cid/submissions`, `POST /submissions/:sid/rejudge`, `POST /exercises/:eid/rejudge`（整题重判 + 成绩重算）, `GET /courses/:cid/gradebook` | 本人 / 教师助教 |
+| **成绩汇总与导出** | `GET /courses/:cid/gradebook/matrix`、`GET /courses/:cid/gradebook/matrix?scope=mine`、`GET /courses/:cid/gradebook.csv` | 学生限本人。全班统计与导出限本课教师、助教和平台管理员。 |
 
 ---
 
