@@ -48,7 +48,7 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		if err != sql.ErrNoRows {
 			return err
 		}
-		if !checked && (name == "migrations/011_course_access.sql" || name == "migrations/012_grade_integrity.sql") {
+		if !checked && (name == "migrations/011_course_access.sql" || name == "migrations/012_grade_integrity.sql" || name == "migrations/013_review_gates.sql") {
 			checked = true
 			// Freeze data used for both the preflight and backfill. The application
 			// must be drained during this one-time upgrade.

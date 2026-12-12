@@ -8,7 +8,12 @@ WITH snapshots AS (
        WHEN r.status IN ('SE','Pending','Judging') AND EXISTS (
           SELECT 1 FROM submission_judge_runs earlier WHERE earlier.submission_id=s.id
           AND earlier.finished_at IS NOT NULL AND earlier.status NOT IN ('Pending','Judging','SE')
-       ) THEN 'lost_effective_run' END
+       ) THEN 'lost_effective_run'
+       WHEN EXISTS (
+          SELECT 1 FROM submission_judge_runs newer WHERE newer.submission_id=s.id
+          AND newer.id>s.current_run_id AND newer.finished_at IS NOT NULL
+          AND newer.status NOT IN ('Pending','Judging','SE')
+       ) THEN 'stale_current_run' END
    WHEN jsonb_typeof(s.v->'score') IS DISTINCT FROM 'number' THEN 'invalid_choice_score'
    WHEN jsonb_typeof(s.v->'max_score') IS DISTINCT FROM 'number' THEN 'invalid_choice_max'
    WHEN (s.v->>'max_score')::numeric<=0 THEN 'invalid_choice_max'
