@@ -33,6 +33,7 @@ createdb -h "$lab" -U eduoj_test eduoj_upgrade_test
 createdb -h "$lab" -U eduoj_test eduoj_upgrade_qa
 createdb -h "$lab" -U eduoj_test eduoj_batch2_qa
 createdb -h "$lab" -U eduoj_test eduoj_batch3_qa
+createdb -h "$lab" -U eduoj_test eduoj_batch4_qa
 createdb -h "$lab" -U eduoj_test eduoj_enrollment
 createdb -h "$lab" -U eduoj_test eduoj_admin_test
 createdb -h "$lab" -U eduoj_test eduoj_m2a_takeover

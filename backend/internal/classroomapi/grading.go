@@ -55,7 +55,7 @@ func (s *Server) gradingPreview(ctx context.Context, tx *sql.Tx, actor, course, 
  ), examples AS (SELECT * FROM marks ORDER BY user_id LIMIT 3)
  SELECT coalesce((SELECT sum(max_score) FROM exercise_access_v14 WHERE course_id=$1 AND id<>$2 AND effective_visible AND purpose='graded'),0),
  (SELECT count(*) FROM exercise_submissions WHERE exercise_id=$2),
- count(*),coalesce((SELECT jsonb_agg(jsonb_build_object('before',old_score/100.0,'after',new_score/100.0) ORDER BY user_id) FROM examples),'[]'),
+ count(*),coalesce((SELECT jsonb_agg(jsonb_build_object('before',trim_scale(old_score/100.0),'after',trim_scale(new_score/100.0)) ORDER BY user_id) FROM examples),'[]'),
  coalesce(string_agg(user_id||':'||old_score||':'||new_score,',' ORDER BY user_id),'') FROM marks`, course, key, b.Max).Scan(&rest, &impactCount, &impact.Students, &impact.Examples, &fingerprint)
 	if err != nil {
 		return "", err
@@ -124,9 +124,13 @@ func (s *Server) grading(w http.ResponseWriter, r *http.Request, u user) {
 	impact.Before.Included = impact.Visible && impact.Before.Purpose == "graded"
 	impact.After = rule{b.Purpose, b.Max, impact.Visible && b.Purpose == "graded"}
 	if r.Method == http.MethodPatch {
-		// New submissions take a shared course lock. Finalizing an in-flight
-		// judgement updates current_run_id, so also serialize with those writes.
-		if _, err = tx.ExecContext(ctx, "SELECT id FROM exercise_submissions WHERE exercise_id=$1 ORDER BY id FOR UPDATE", key); err != nil {
+		// New submissions and rejudges take course locks. Workers update the run
+		// first, and the initial run already owns current_run_id. Wait for any
+		// in-flight result before taking the next READ COMMITTED snapshot.
+		if _, err = tx.ExecContext(ctx, `SELECT r.id FROM submission_judge_runs r
+ JOIN exercise_submissions s ON s.id=r.submission_id
+ WHERE s.exercise_id=$1 AND r.status IN ('Pending','Judging')
+ ORDER BY r.id FOR UPDATE OF r`, key); err != nil {
 			managementError(w, err)
 			return
 		}

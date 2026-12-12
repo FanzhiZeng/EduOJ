@@ -86,7 +86,7 @@ export function Grades({course,staff,plan}:{course:number;staff:boolean;plan?:Co
       .then(report=>{if(!ctl.signal.aborted)setData(report)})
       .catch(e=>{if(!ctl.signal.aborted)setError(explain(e))});
     return ()=>ctl.abort();
-  },[base,mine,revision]);
+  },[base,mine,revision,plan?.detail.revision]);
 
   async function download(){
     setExporting(true);setError("");
@@ -106,7 +106,7 @@ export function Grades({course,staff,plan}:{course:number;staff:boolean;plan?:Co
   return <section className="panel gradebook">
     <div className="grade-actions">
       <h2>成绩簿</h2>
-      <button className="quiet" onClick={()=>refresh(n=>n+1)}>刷新成绩</button>
+      <button className="quiet" onClick={()=>{if(plan&&!mine)plan.refresh();else refresh(n=>n+1)}}>刷新成绩</button>
       {staff&&<button className="quiet" onClick={()=>setMine(v=>!v)}>{mine?"返回全班成绩":"查看我的成绩"}</button>}
       {data?.class_view&&<button disabled={exporting||!data.rows.length||!data.exercises.length} onClick={download}>{exporting?"正在导出…":"导出全班 CSV"}</button>}
     </div>
