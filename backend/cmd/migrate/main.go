@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"flag"
 	"log"
 	"os"
 	"time"
@@ -12,6 +13,11 @@ import (
 )
 
 func main() {
+	check := flag.Bool("check", false, "read-only grade audit of a database at migration 010 or later")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		log.Fatal("unexpected argument")
+	}
 	dsn := os.Getenv("EDUOJ_DATABASE_URL")
 	if dsn == "" {
 		log.Fatal("EDUOJ_DATABASE_URL is required")
@@ -23,6 +29,13 @@ func main() {
 	defer db.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	if *check {
+		if err := teaching.CheckUpgrade(ctx, db, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		log.Print("grade snapshot check passed")
+		return
+	}
 	if err := teaching.Migrate(ctx, db); err != nil {
 		log.Fatal(err)
 	}

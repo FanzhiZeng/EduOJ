@@ -11,7 +11,7 @@ import (
 //go:embed content/*.md testcases/python-add/v1/*
 var Content embed.FS
 
-// Install creates drafts for an existing teacher. Re-running keeps existing
+// Install creates private, closed courses for an existing teacher. Re-running keeps existing
 // lessons, membership and submissions. Later curriculum updates use new revisions.
 func Install(ctx context.Context, db *sql.DB, username string) error {
 	tx, err := db.BeginTx(ctx, nil)
@@ -84,7 +84,7 @@ func Install(ctx context.Context, db *sql.DB, username string) error {
 	  SELECT 'eduoj-guide',2,id FROM guide WHERE lesson IS NOT NULL ON CONFLICT DO NOTHING RETURNING course_id
 	)
 	INSERT INTO exercises(course_id,lesson_id,title,type,prompt_md,max_score,choice_config,is_published)
-	SELECT g.id,g.lesson,v.title,v.kind,v.prompt,10,v.config::jsonb,true
+	SELECT g.id,g.lesson,v.title,v.kind,v.prompt,10,v.config::jsonb,false
 	FROM guide g JOIN installed i ON i.course_id=g.id CROSS JOIN (VALUES
 	  ('在哪里查看本题最高分？','single_choice','同一道题作答两次后，在哪里可以看到自己的历史最高分？',
 	  '{"options":["课程成绩簿","课程邀请码","集群状态页"],"correct":[0],"partial_credit":false,"explanation_md":"进入课程的**成绩簿**，找到自己的姓名和题目即可查看最高分。"}'),

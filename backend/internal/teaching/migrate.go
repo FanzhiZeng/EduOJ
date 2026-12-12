@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"io"
 	"io/fs"
 )
 
@@ -45,6 +46,16 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		}
 		if err != sql.ErrNoRows {
 			return err
+		}
+		if name == "migrations/011_course_access.sql" {
+			// Freeze data used for both the preflight and backfill. The application
+			// must be drained during this one-time upgrade.
+			if _, err = tx.ExecContext(ctx, `LOCK TABLE courses,course_members,users,chapters,lessons,exercises,exercise_submissions,submission_judge_runs,courseware_assets,oj_testcases,testcase_visibility_changes IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+				return err
+			}
+			if err = scanSnapshots(ctx, tx, io.Discard); err != nil {
+				return err
+			}
 		}
 		if _, err = tx.ExecContext(ctx, string(data)); err != nil {
 			return fmt.Errorf("%s: %w", name, err)

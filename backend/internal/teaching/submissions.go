@@ -34,10 +34,18 @@ func SubmitProgram(ctx context.Context, db *sql.DB, user, exercise int64, langua
 	}
 	defer tx.Rollback()
 	var sid, run int64
-	// The same statement snapshot covers publication, membership and testcase version.
+	// Serialize with course/roster writes before taking the submission snapshot.
+	var locked int64
+	err = tx.QueryRowContext(ctx, "SELECT c.id FROM courses c JOIN exercises e ON e.course_id=c.id WHERE e.id=$1 FOR SHARE OF c", exercise).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, ErrUnavailable
+	}
+	if err != nil {
+		return 0, 0, err
+	}
 	err = tx.QueryRowContext(ctx, `
 WITH eligible AS (
- SELECT e.id,e.course_id,p.template_version,p.testcase_version,e.grading_rule_version,p.time_limit_ms,p.memory_limit_mb,e.max_score,
+ SELECT e.id,e.course_id,(u.global_role='admin' OR m.role IN ('teacher','ta')) AS trial,p.template_version,p.testcase_version,e.grading_rule_version,p.time_limit_ms,p.memory_limit_mb,e.max_score,
         (SELECT count(*) FROM oj_testcases t WHERE t.exercise_id=e.id AND t.testcase_version=p.testcase_version) AS n
  FROM exercises e JOIN lessons l ON l.id=e.lesson_id JOIN courses c ON c.id=e.course_id
  JOIN oj_problems p ON p.exercise_id=e.id
@@ -45,8 +53,8 @@ WITH eligible AS (
  LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=u.id
  WHERE e.id=$2 AND $4=ANY(p.allowed_languages) AND c.deleted_at IS NULL AND u.is_active AND (m.user_id IS NOT NULL OR u.global_role='admin') AND c.status='published' AND l.is_published AND e.is_published
 ), submission AS (
- INSERT INTO exercise_submissions(course_id,exercise_id,user_id,language,source_code,template_version)
- SELECT course_id,id,$1,$4,$3,template_version FROM eligible WHERE n>0 AND ($5::integer=0 OR template_version=$5) RETURNING id
+ INSERT INTO exercise_submissions(course_id,exercise_id,user_id,language,source_code,template_version,is_trial)
+ SELECT course_id,id,$1,$4,$3,template_version,trial FROM eligible WHERE n>0 AND ($5::integer=0 OR template_version=$5) RETURNING id
 ), created AS (
 INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score)
 SELECT s.id,e.testcase_version,e.grading_rule_version,e.time_limit_ms,e.memory_limit_mb,e.n,e.max_score

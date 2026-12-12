@@ -61,6 +61,7 @@ func TestClassroomWorkflow(t *testing.T) {
 	if !errors.Is(teaching.Join(ctx, db, student, course), teaching.ErrForbidden) {
 		t.Fatal("unpublished course is visible")
 	}
+	exec("UPDATE courses SET visibility='public',enrollment_mode='self' WHERE id=$1", course)
 	must(teaching.Publish(ctx, db, teacher, course))
 	_, _, err = teaching.Submit(ctx, db, student, exercise, "print(5)")
 	if !errors.Is(err, teaching.ErrUnavailable) {

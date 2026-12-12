@@ -122,8 +122,8 @@ func (s *Server) createCourse(w http.ResponseWriter, r *http.Request, u user) {
 	var teacher, course int64
 	err = tx.QueryRowContext(ctx, "SELECT id FROM users WHERE (username=$1 OR email=$1) AND is_active", strings.ToLower(strings.TrimSpace(b.Teacher))).Scan(&teacher)
 	if err == nil {
-		err = tx.QueryRowContext(ctx, `INSERT INTO courses(slug,title,description,visibility,join_code,created_by)
-      VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, b.Slug, b.Title, b.Description, b.Visibility, code, u.ID).Scan(&course)
+		err = tx.QueryRowContext(ctx, `INSERT INTO courses(slug,title,description,visibility,join_code,created_by,enrollment_mode)
+      VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $5::text IS NOT NULL THEN 'invite' WHEN $4='public' THEN 'self' ELSE 'manual' END) RETURNING id`, b.Slug, b.Title, b.Description, b.Visibility, code, u.ID).Scan(&course)
 	}
 	if err == nil {
 		_, err = tx.ExecContext(ctx, "INSERT INTO course_members VALUES ($1,$2,'teacher')", course, teacher)
@@ -260,6 +260,8 @@ func (s *Server) courseSettings(w http.ResponseWriter, r *http.Request, u user) 
 	}
 	var stored sql.NullString
 	err = tx.QueryRowContext(ctx, `UPDATE courses SET title=$2,description=$3,visibility=$4,
+        enrollment_mode=CASE WHEN $5='rotate' OR ($5='keep' AND join_code IS NOT NULL) THEN 'invite'
+            WHEN $4='public' THEN 'self' ELSE 'manual' END,
         join_code=CASE $5 WHEN 'rotate' THEN $6 WHEN 'off' THEN NULL ELSE join_code END WHERE id=$1 RETURNING join_code`,
 		id(r), b.Title, b.Description, b.Visibility, b.Invite, code).Scan(&stored)
 	if err == nil {
@@ -342,7 +344,7 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, "UPDATE courses SET status='archived',join_code=NULL WHERE id=$1", course)
+	_, err = tx.ExecContext(ctx, "UPDATE courses SET status='archived',archived_at=now(),enrollment_mode='manual',join_code=NULL WHERE id=$1", course)
 	if err == nil {
 		err = tx.Commit()
 	}

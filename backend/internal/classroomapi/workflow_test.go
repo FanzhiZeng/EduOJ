@@ -142,6 +142,9 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	cp := "/courses/" + course
+	if _, err = db.ExecContext(ctx, "UPDATE courses SET visibility='public',enrollment_mode='self' WHERE id=$1", course); err != nil {
+		t.Fatal(err)
+	}
 	call(a, "POST", cp+"/publish", student, nil, 403, nil)
 	call(b, "POST", cp+"/publish", teacher, nil, 200, nil)
 	call(a, "POST", cp+"/join", student, nil, 200, nil)

@@ -104,7 +104,7 @@ func (s *Server) removeCourse(w http.ResponseWriter, r *http.Request, u user) {
 		managementError(w, err)
 		return
 	}
-	err = tx.QueryRowContext(ctx, `UPDATE courses c SET deleted_at=now(),status='archived',join_code=NULL WHERE c.id=$1
+	err = tx.QueryRowContext(ctx, `UPDATE courses c SET deleted_at=now(),enrollment_mode='manual',status='archived',join_code=NULL WHERE c.id=$1
       AND ($3='admin' OR EXISTS(SELECT 1 FROM course_members m WHERE m.course_id=c.id AND m.user_id=$2 AND m.role='teacher')) RETURNING c.id`,
 		course, u.ID, u.GlobalRole).Scan(&course)
 	if errors.Is(err, sql.ErrNoRows) {

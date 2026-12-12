@@ -288,8 +288,11 @@ func TestRejudgeAndStream(t *testing.T) {
 	exec(`INSERT INTO course_members VALUES(1,4,'student');
  INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_published,type,choice_config)
  VALUES(1,1,'choice','',5,true,'single_choice','{}'),(1,1,'draft','',100,false,'single_choice','{}');
- INSERT INTO exercise_submissions(course_id,exercise_id,user_id,choice_result) VALUES
- (1,2,2,'{"score":2.5}'),(1,2,2,'{"score":0}'),(1,2,4,'{"score":0}'),(1,2,1,'{"score":5}')`)
+ INSERT INTO exercise_submissions(course_id,exercise_id,user_id,choice_result,is_trial) VALUES
+ (1,2,2,'{"score":2.5,"max_score":5,"status":"partial"}',false),
+ (1,2,2,'{"score":0,"max_score":5,"status":"incorrect"}',false),
+ (1,2,4,'{"score":0,"max_score":5,"status":"incorrect"}',false),
+ (1,2,1,'{"score":5,"max_score":5,"status":"correct"}',true)`)
 	overview := call("GET", matrix, "assistant", "", 200)
 	for _, part := range []string{`"average":51.25`, `"max_total":105`, `"1":50`, `"total":102.5`} {
 		if !strings.Contains(overview, part) {

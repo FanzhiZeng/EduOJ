@@ -107,15 +107,15 @@ func (s *Server) saveChoice(w http.ResponseWriter, r *http.Request, u user) {
 	var version int
 	if editing {
 		err = tx.QueryRowContext(ctx, `UPDATE exercises SET lesson_id=$2,title=$3,prompt_md=$4,max_score=$5,type=$6,choice_config=$7,
-   is_published=$8,grading_rule_version=grading_rule_version+1 WHERE id=$1 AND grading_rule_version=$9
+   is_published=$8,is_visible=$8,grading_rule_version=grading_rule_version+1 WHERE id=$1 AND grading_rule_version=$9
    RETURNING id,grading_rule_version`, id(r), b.Lesson, b.Title, b.Prompt, b.Max, b.Kind, config, b.Published, b.Revision).Scan(&exercise, &version)
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 409, "题目已更新，请重新载入后编辑")
 			return
 		}
 	} else {
-		err = tx.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,type,choice_config,is_published)
-   VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,grading_rule_version`, course, b.Lesson, b.Title, b.Prompt, b.Max, b.Kind, config, b.Published).Scan(&exercise, &version)
+		err = tx.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,type,choice_config,is_published,is_visible)
+   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING id,grading_rule_version`, course, b.Lesson, b.Title, b.Prompt, b.Max, b.Kind, config, b.Published).Scan(&exercise, &version)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -170,10 +170,12 @@ func (s *Server) answerChoice(w http.ResponseWriter, r *http.Request, u user, se
 		managementError(w, err)
 		return
 	}
-	err = tx.QueryRowContext(ctx, `SELECT e.type,e.title,e.prompt_md,e.max_score,e.grading_rule_version,e.choice_config
+	var trial bool
+	err = tx.QueryRowContext(ctx, `SELECT e.type,e.title,e.prompt_md,e.max_score,e.grading_rule_version,e.choice_config,
+ ($3='admin' OR EXISTS (SELECT 1 FROM course_members WHERE course_id=c.id AND user_id=$2 AND role IN ('ta','teacher')))
  FROM exercises e JOIN courses c ON c.id=e.course_id JOIN lessons l ON l.id=e.lesson_id
  WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND c.status='published' AND e.is_published AND l.is_published
- AND ($3='admin' OR EXISTS(SELECT 1 FROM course_members m WHERE m.course_id=c.id AND m.user_id=$2))`, id(r), u.ID, u.GlobalRole).Scan(&kind, &title, &prompt, &max, &version, &raw)
+ AND ($3='admin' OR EXISTS(SELECT 1 FROM course_members m WHERE m.course_id=c.id AND m.user_id=$2))`, id(r), u.ID, u.GlobalRole).Scan(&kind, &title, &prompt, &max, &version, &raw, &trial)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, 403, "请先选课并确认题目已发布")
 		return
@@ -203,7 +205,7 @@ func (s *Server) answerChoice(w http.ResponseWriter, r *http.Request, u user, se
 		return
 	}
 	var sid int64
-	err = tx.QueryRowContext(ctx, "INSERT INTO exercise_submissions(course_id,exercise_id,user_id,choice_result) VALUES($1,$2,$3,$4) RETURNING id", course, id(r), u.ID, snapshot).Scan(&sid)
+	err = tx.QueryRowContext(ctx, "INSERT INTO exercise_submissions(course_id,exercise_id,user_id,choice_result,is_trial) VALUES($1,$2,$3,$4,$5) RETURNING id", course, id(r), u.ID, snapshot, trial).Scan(&sid)
 	if err == nil {
 		err = tx.Commit()
 	}

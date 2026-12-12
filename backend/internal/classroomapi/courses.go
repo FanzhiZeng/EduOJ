@@ -219,7 +219,7 @@ func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
 	code := 200
 	if r.Method == "POST" {
 		code = 201
-		err = tx.QueryRowContext(ctx, "INSERT INTO lessons(course_id,title,content_md,is_published,content_type,primary_asset_id,is_free_preview,chapter_id,sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,revision",
+		err = tx.QueryRowContext(ctx, "INSERT INTO lessons(course_id,title,content_md,is_published,content_type,primary_asset_id,is_free_preview,chapter_id,sort_order,is_visible,asset_visible) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$4,$4) RETURNING id,revision",
 			course, b.Title, b.Markdown, b.Published, b.Kind, b.Asset, b.Preview, b.Chapter, b.Order).Scan(&lesson, &revision)
 	} else {
 		key, e := strconv.ParseInt(r.PathValue("lesson"), 10, 64)
@@ -227,7 +227,7 @@ func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
 			fail(w, 400, "缺少有效课时版本")
 			return
 		}
-		err = tx.QueryRowContext(ctx, `UPDATE lessons SET title=$3,content_md=$4,is_published=$5,revision=revision+1,content_type=$7,primary_asset_id=$8,is_free_preview=$9,chapter_id=$10,sort_order=$11
+		err = tx.QueryRowContext(ctx, `UPDATE lessons SET title=$3,content_md=$4,is_published=$5,is_visible=$5,asset_visible=$5,revision=revision+1,content_type=$7,primary_asset_id=$8,is_free_preview=$9,chapter_id=$10,sort_order=$11
           WHERE course_id=$1 AND id=$2 AND revision=$6 RETURNING id,revision`,
 			course, key, b.Title, b.Markdown, b.Published, b.Revision, b.Kind, b.Asset, b.Preview, b.Chapter, b.Order).Scan(&lesson, &revision)
 		if errors.Is(err, sql.ErrNoRows) {
