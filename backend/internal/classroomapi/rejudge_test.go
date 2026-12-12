@@ -320,6 +320,7 @@ func TestRejudgeAndStream(t *testing.T) {
 	if !strings.Contains(csv, "student,student,100,2.5,102.5") || !strings.Contains(csv, "outsider,outsider,,0,0") {
 		t.Fatal(csv)
 	}
+	t.Run("GradingImpactAndReports", func(t *testing.T) { verifyGrading(t, db, call) })
 	exec("DELETE FROM course_members WHERE user_id=2 AND course_id=1")
 	call("GET", matrix, "student", "", 404)
 	if strings.Contains(call("GET", export, "teacher", "", 200), "student,student") {

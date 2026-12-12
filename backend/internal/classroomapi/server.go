@@ -61,6 +61,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/assets/{id}/content", s.optionalUser(s.assetContent))
 	mux.HandleFunc("GET /api/v1/lessons/{lesson}/asset", s.optionalUser(s.assetContent))
 	mux.HandleFunc("PATCH /api/v1/exercises/{id}/visibility", s.withUser(s.exerciseVisibility))
+	mux.HandleFunc("POST /api/v1/exercises/{id}/grading/preview", s.withUser(s.grading))
+	mux.HandleFunc("PATCH /api/v1/exercises/{id}/grading", s.withUser(s.grading))
 	mux.HandleFunc("GET /api/v1/courses/{id}/my-submissions", s.withUser(s.mySubmissions))
 	mux.HandleFunc("POST /api/v1/courses/{id}/chapters", s.withUser(s.chapter))
 	mux.HandleFunc("PUT /api/v1/courses/{id}/chapters/{chapter}", s.withUser(s.chapter))
