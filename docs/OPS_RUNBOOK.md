@@ -92,3 +92,17 @@ python infra/ansible/verify-m2a-web.py --url https://192.168.3.210 --student edu
 教师或助教在编程题内展开「设置语言与起始代码」即可修改语言白名单和公开模板。代码编辑器按账号、题目和语言保存草稿；模板更新后，已有草稿可以手动重置。提交保存实际源码、语言和提交时的模板版本，旧客户端的 Python 提交仍可使用。
 
 隔离验收在 vm1 仓库执行 `bash infra/ansible/test-m2a.sh both`。真实 Chrome 验收从 Windows 执行 `python infra/ansible/verify-m3-languages-web.py --url https://192.168.3.210`，在终端输入演示教师密码；脚本会在「两数之和」产生 C、C++ 两条练习提交。
+
+## M3 提交审阅与重判
+
+在课程内打开「提交审阅」，按题目、学生姓名或用户名、最新状态和语言筛选。点击提交编号可查看源码、编译日志和每次判题的结果。教师、助教和全局管理员可操作，归档课程只读。
+
+单条重判在提交详情中发起。选择一道编程题并点击「筛选」后可展开整题重判。**整题操作包括该题所有提交**，即便列表只显示部分学生、状态或语言。建议填写原因，确认后系统按最新测试集、时空限制和评分规则排队。系统复用原提交的语言与源码。任一目标还在排队或判题时，整批返回 409，等待结束再试。
+
+「最新状态」显示最近发起的判题，「有效分」保留已完成的有效分。新判题完成后按提交逐条切换，成绩簿动态取最高分。系统错误 SE 留在历史记录中，不替换原成绩。编译失败 CE 属于有效的 0 分。学生可查询本人记录，重判原因和操作者仅对教职人员与管理员可见。
+
+学生提交后，前端通过带认证头的 SSE 获取进度，收到终态后再请求逐点详情。Redis 通知只用于提醒，服务端从 PostgreSQL 读状态，每 4 秒复核会话与权限并补查。单次连接最长 60 秒，连接中断或超时会转为轮询。排查时在浏览器网络面板检查 `/api/v1/submissions/stream?id=...` 的响应类型为 `text/event-stream`，以及后续详情请求。快速任务可能直接返回终态。
+
+在 vm1 的仓库运行 `bash infra/ansible/test-m2a.sh both`，检查 `TestRejudgeAndStream`、`TestM3LanguagesTemplatesAndCEFencing` 与 `TestTakeoverAcrossSandboxes`。整题重判只在隔离数据库中验收，避免改变已有教学记录。
+
+在 Windows 运行 `python infra/ansible/verify-m3-rejudge-web.py --url https://192.168.3.210`，输入演示教师密码。脚本只对当次新建的 Python 练习提交执行单条重判，验证 SSE 响应、原始记录与新有效成绩。

@@ -234,6 +234,10 @@ func TestRejudgeAndStream(t *testing.T) {
 	if strings.Contains(own, "adjusted") || strings.Contains(own, "hidden.in") || strings.Count(own, `"run_id"`) != 3 {
 		t.Fatal(own)
 	}
+	exec("DELETE FROM course_members WHERE user_id=2 AND course_id=1")
+	call("GET", stream, "student", "", 404)
+	call("GET", history, "student", "", 404)
+	call("GET", "/submissions/1", "student", "", 404)
 	exec("UPDATE courses SET status='archived'")
 	call("POST", batch, "teacher", "{}", 403)
 }

@@ -44,3 +44,12 @@
 .classroom .pdf-reader canvas {width:100%;height:auto;display:block}
 .classroom .reveal .slides section {font-size:1.65rem;box-sizing:border-box;padding:1.8rem}
 .classroom :fullscreen {background:white}
+.classroom .review-filter {grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));align-items:end}
+.classroom .review-filter label {min-width:0}
+.classroom .review summary {margin:.9rem 0}
+.classroom .review-table {overflow-x:auto}
+.classroom .review-table td {max-width:14rem;overflow-wrap:anywhere}
+.classroom .review-table .quiet {margin:0}
+.classroom .review-detail {border-top:1px solid #cbd6cc;margin-top:1rem;overflow-wrap:anywhere}
+.classroom .review-detail pre {max-height:22rem}
+.classroom .review [role=status] {color:#215645}

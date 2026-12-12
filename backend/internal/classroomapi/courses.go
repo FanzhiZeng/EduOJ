@@ -138,8 +138,8 @@ func (s *Server) submission(w http.ResponseWriter, r *http.Request, u user) {
           FROM jsonb_array_elements(r.case_results_json) WITH ORDINALITY AS results(item,ord)
           LEFT JOIN oj_testcases t ON t.exercise_id=s.exercise_id AND t.testcase_version=r.testcase_version AND t.case_no=(item->>'case_no')::int),'[]')) END
       FROM exercise_submissions s LEFT JOIN submission_judge_runs r ON r.id=s.current_run_id
-      WHERE s.id=$2 AND EXISTS(SELECT 1 FROM courses c WHERE c.id=s.course_id AND c.deleted_at IS NULL) AND (s.user_id=$1 OR $3='admin' OR EXISTS
-        (SELECT 1 FROM course_members m WHERE m.course_id=s.course_id AND m.user_id=$1 AND m.role IN ('ta','teacher')))`,
+      WHERE s.id=$2 AND EXISTS(SELECT 1 FROM courses c WHERE c.id=s.course_id AND c.deleted_at IS NULL) AND ($3='admin' OR EXISTS
+        (SELECT 1 FROM course_members m WHERE m.course_id=s.course_id AND m.user_id=$1 AND (s.user_id=$1 OR m.role IN ('ta','teacher'))))`,
 		u.ID, id(r), u.GlobalRole)
 }
 func (s *Server) gradebook(w http.ResponseWriter, r *http.Request, u user) {

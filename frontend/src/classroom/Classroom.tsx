@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { Review } from "./Review";
+import { watchSubmission } from "./watchSubmission";
 import { Testcases } from "./Testcases";
 import { AdminPanel } from "./AdminPanel";
 import Markdown from "react-markdown";
@@ -57,15 +59,7 @@ function Submission({ exercise, archived, canEdit, user, refresh }: {exercise:De
   const [error,setError]=useState(""), [retry,setRetry]=useState(0);
   useEffect(()=>{
     if (!sid) return;
-    const ctl=new AbortController(); let timer: ReturnType<typeof setTimeout>;
-    async function poll(){
-      try {
-        const r=await api<Verdict>("/submissions/"+sid,"GET",undefined,ctl.signal);
-        if (ctl.signal.aborted) return; setResult(r);
-        if (r.status==="Pending" || r.status==="Judging") timer=setTimeout(poll,900);
-      } catch(e){ if(!ctl.signal.aborted) setError(explain(e)); }
-    }
-    void poll(); return ()=>{ctl.abort();clearTimeout(timer);};
+    return watchSubmission(sid,setResult,e=>setError(explain(e)));
   },[sid,retry]);
 
   return <article className="problem"><h3>{exercise.title}</h3><Markdown skipHtml>{exercise.prompt_md}</Markdown>
@@ -133,7 +127,8 @@ function LessonEditor({course,lesson,chapters,done}:{course:number;chapters?:Det
 
 function CoursePage({ course, user, back }: {course:number;user:Account;back:()=>void}) {
   const [revision,setRevision]=useState(0), {data,error}=useLoad<Detail>("/courses/"+course,revision);
-  const [grades,setGrades]=useState(false),[manage,setManage]=useState(false), [busy,setBusy]=useState(false), [problem,setProblem]=useState("");
+  const [tab,setTab]=useState<"lessons"|"grades"|"review"|"manage">("lessons");
+  const [busy,setBusy]=useState(false), [problem,setProblem]=useState("");
   const archived=data?.status==="archived";
   const canEdit=!!data && !archived && (data.role==="teacher" || data.role==="ta" || user.global_role==="admin");
   async function action(name:string){setBusy(true);setProblem("");try{await api("/courses/"+course+"/"+name,"POST");setRevision(n=>n+1);}catch(e){setProblem(explain(e));}finally{setBusy(false);}}
@@ -142,10 +137,15 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
       {data.status==="draft" && (data.role==="teacher"||user.global_role==="admin") && <button disabled={busy} onClick={()=>action("publish")}>发布课程与习题</button>}
       {data.role==="guest" && user.id!==0 && data.status==="published" && !data.invite_required && <button disabled={busy} onClick={()=>action("join")}>加入课程</button>}
       {problem && <p role="alert">{problem}</p>}
-      {(data.role!=="guest" || user.global_role==="admin") && <nav className="tabs"><button aria-pressed={!grades && !manage} onClick={()=>{setManage(false);setGrades(false);}}>课程内容</button><button aria-pressed={grades} onClick={()=>{setManage(false);setGrades(true);}}>成绩簿</button>{(data.role==="teacher"||user.global_role==="admin")&&<button aria-pressed={manage} onClick={()=>{setManage(true);setGrades(false);}}>成员与设置</button>}</nav>}
-      {!grades && !manage && canEdit && <><Chapters course={data} refresh={()=>setRevision(n=>n+1)}/><LessonEditor course={course} chapters={data.chapters} done={()=>setRevision(n=>n+1)}/></>}
+      {(data.role!=="guest" || user.global_role==="admin") && <nav className="tabs">
+        <button aria-pressed={tab==="lessons"} onClick={()=>setTab("lessons")}>课程内容</button>
+        <button aria-pressed={tab==="grades"} onClick={()=>setTab("grades")}>成绩簿</button>
+        {(data.role==="teacher"||data.role==="ta"||user.global_role==="admin")&&<button aria-pressed={tab==="review"} onClick={()=>setTab("review")}>提交审阅</button>}
+        {(data.role==="teacher"||user.global_role==="admin")&&<button aria-pressed={tab==="manage"} onClick={()=>setTab("manage")}>成员与设置</button>}
+      </nav>}
+      {tab==="lessons" && canEdit && <><Chapters course={data} refresh={()=>setRevision(n=>n+1)}/><LessonEditor course={course} chapters={data.chapters} done={()=>setRevision(n=>n+1)}/></>}
       {data.role==="guest" && user.id!==0 && data.invite_required&&<JoinCode joined={()=>setRevision(n=>n+1)}/>}
-      {manage?<ManageCourse course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:grades?<Grades course={course}/>:data.lessons.slice().sort((a,b)=>{
+      {tab==="review"?<Review course={data}/>:tab==="manage"?<ManageCourse course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:tab==="grades"?<Grades course={course}/>:data.lessons.slice().sort((a,b)=>{
         const pos=(ch?:number)=>data.chapters?.findIndex(x=>x.id===ch)??-1;
         return pos(a.chapter_id)-pos(b.chapter_id)||(a.sort_order??0)-(b.sort_order??0)||a.id-b.id;
       }).map(l=><div className="panel lesson" key={l.id}>
