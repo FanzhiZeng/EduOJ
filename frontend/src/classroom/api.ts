@@ -15,7 +15,7 @@ export type Detail = Course & {
   chapters?:{id:number;title:string;sort_order:number;is_visible:boolean;is_free_preview:boolean}[];
   lessons: { id: number; title: string; content_md: string | null; revision: number; is_visible: boolean; asset_visible?:boolean; effective_visible?:boolean; content_type?:import("./Courseware").Format; chapter_id?:number; sort_order?:number; is_free_preview?:boolean; asset_id?:number; filename?:string }[];
   exercises: { id: number; lesson_id: number; title: string; prompt_md: string;
-    is_visible?:boolean; effective_visible?:boolean; purpose?:"practice"|"graded"; languages?:Language[]; starter_codes?:Partial<Record<Language,string>>; template_version?:number;
+    revision?:number; max_score?:number; is_visible?:boolean; effective_visible?:boolean; purpose?:"practice"|"graded"; languages?:Language[]; starter_codes?:Partial<Record<Language,string>>; template_version?:number;
     time_limit_ms: number; memory_limit_mb: number; samples: { input: string; output: string }[] }[];
 };
 export type Verdict = { id: number; status: string; score: number | null; judge_node: string | null; compile_output?:string;

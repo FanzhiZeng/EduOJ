@@ -70,6 +70,15 @@ Batch 2 的补充修复排除了平台管理员对班级统计的影响。管理
 3. 学生从「我的提交」查历史。隐藏或关入口后仍能读本人源代码和原始得分，不得返回题名、题面、选项、解析、日志或逐点结构。移出课程后复核旧链接失效。
 4. 在 vm1 隔离运行 `bash infra/ansible/test-m2a.sh both`，重点检查 `TestBatch2CourseLifecycleRosterAndAuditQA/ContentVisibilityAndTrialHistory` 和 `TestCoursewareRoles`。前者验证试答、隐藏、历史、冲突与审计，后者覆盖同一 PDF 的两处引用和两种文件下发方式。浏览器脚本必须先准备好课件和习题可见性，不能依赖开课批量公开。
 
+### Batch 4 · 成绩与计分方案（隔离验收）
+
+新增迁移 015。仅在独立测试库运行以下验收。教学库仍沿用旧版本。
+
+1. 教师进入「成绩簿 → 计分方案」，选一题已有作答的练习，切换为计分作业，调整满分并点「预览影响」。核对课程满分、正式作答人数与匿名示例。填写原因后确认，核对个人、全班和 CSV。练习列保留成绩但不计入总分。
+2. 助教可调整练习满分。验证无法切换用途或改计分题满分。保留旧预览后新增一次学生提交，再保存旧预览应提示重新预览。归档时只读。临时关课保分，学生看到脱敏题名。
+3. vm1 仓库运行 `bash infra/ansible/test-m2a.sh both`。重点核对 `TestRejudgeAndStream` 下的 `GradingImpactAndReports`、`ChapterGrading` 和独立的 `TestRoundedWAAndPractice`。同时检验 80/100 → 50/60 → 80/100，原始得分 80/100、45/50 改满分 200 后取 180，以及 200/201 点的 WA 区分显示分与通过率。
+4. Windows 在 frontend 运行 `npm.cmd test` 与 `npm.cmd run build`。待新版部署到验收环境，并准备好至少一名在籍学生和一道可见习题后，再用 `python infra/ansible/verify-m4-grades-web.py --url https://192.168.3.210` 核对教师、学生与 CSV。先核实目标版本和课程，避免把旧 VIP 结果当成新版验收。
+
 ## 旧版操作与已有验证入口
 
 ### 拓扑与部署范围

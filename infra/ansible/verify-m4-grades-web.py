@@ -39,7 +39,18 @@ def main():
         assert "average" not in personal and "pass_rates" not in personal
         assert len(personal["rows"]) == 1 and personal["rows"][0]["username"] == args.student
         own = personal["rows"][0]
-        assert own in book["rows"] and personal["exercises"] == book["exercises"]
+        assert own in book["rows"]
+        # Closed courses redact titles for students while retaining the same scores.
+        def columns(report):
+            return [{k: v for k, v in ex.items() if k != "title"} for ex in report["exercises"]]
+        assert columns(personal) == columns(book)
+        assert all(s["title"] in (t["title"], "已关闭的习题")
+                   for s, t in zip(personal["exercises"], book["exercises"]))
+        counted = {str(ex["id"]) for ex in book["exercises"] if ex["included"]}
+        assert book["max_total"] == personal["max_total"] == sum(
+            ex["max_score"] for ex in book["exercises"] if ex["included"])
+        for entry in book["rows"]:
+            assert sum(Decimal(str(entry["scores"].get(key, 0))) for key in counted) == Decimal(str(entry["total"]))
         expect(student.get_by_role("table", name="我的成绩")).to_be_visible()
         expect(student.get_by_text("导出全班 CSV")).to_have_count(0)
         teacher.get_by_role("searchbox").fill(args.student)
@@ -54,12 +65,16 @@ def main():
         assert data.startswith(b"\xef\xbb\xbf")
         table = list(csv.reader(io.StringIO(data.decode("utf-8-sig"))))
         assert len(table) == len(book["rows"]) + 2
-        assert Decimal(table[-1][-1]) == Decimal(str(book["average"]))
+        if counted:
+            assert Decimal(table[-1][-1]) == Decimal(str(book["average"]))
+        else:
+            assert "average" not in book and table[-1][-1] == ""
         for row, entry in zip(table[1:-1], book["rows"]):
             assert row[0] == entry["username"] and Decimal(row[-1]) == Decimal(str(entry["total"]))
             for i, ex in enumerate(book["exercises"], 2):
                 key = str(ex["id"])
                 assert table[0][i].startswith("#" + key + " ")
+                assert ("计分作业" if ex["included"] else "练习，不计入总分") in table[0][i]
                 assert Decimal(table[-1][i].removesuffix("%")) == Decimal(str(book["pass_rates"][key]))
                 if key in entry["scores"]:
                     assert Decimal(row[i]) == Decimal(str(entry["scores"][key]))

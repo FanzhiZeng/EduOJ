@@ -1,3 +1,9 @@
+.classroom .grading-plan {margin-block:1rem;padding:1rem;border:1px solid #cadcd3;border-radius:.6rem}
+.classroom .grading-plan summary {cursor:pointer;font-weight:600;color:#215645}
+.classroom .grading-plan :is(select,textarea) {max-width:100%;box-sizing:border-box}
+.classroom .grading-plan .grade-actions {align-items:end;margin-bottom:1rem}
+.classroom .grading-plan .impact {background:#eef4ef;padding:1rem;margin-block:1rem;border-left:.25rem solid #23614f}
+.classroom .grading-plan .impact p:last-child {margin-bottom:0}
 .classroom .gradebook {font-variant-numeric:tabular-nums;min-width:0}
 .classroom .grade-actions {display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap}
 .classroom .grade-actions :is(h2,button,label) {margin:0}

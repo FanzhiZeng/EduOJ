@@ -53,6 +53,7 @@ export function ChoiceEditor({course,courseRevision,lesson,initial,onSave}:{cour
     <button type="button" disabled={options.length>=26} onClick={()=>setOptions([...options,""])}>添加选项</button>
     <button type="button" disabled={options.length<=2} onClick={()=>{setCorrect(correct.filter(n=>n<options.length-1));setOptions(options.slice(0,-1))}}>移除末项</button></fieldset>
     <label>满分<input disabled={initial?.purpose==="graded"} required type="number" min={1} max={100000} value={max} onChange={e=>setMax(Number(e.target.value))}/></label>
+    {initial&&<small>已有提交的题目，请到「成绩簿」预览并修改满分。</small>}
     {multiple && <label><input type="checkbox" checked={partial} onChange={e=>setPartial(e.target.checked)}/> 漏选得半分，错选得零分</label>}
     <label>提交后显示的解析（Markdown）<textarea value={solution} onChange={e=>setSolution(e.target.value)}/></label>
     <label><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)}/> 习题可见</label>
@@ -87,7 +88,7 @@ export function ChoiceProblem({item,course,courseRevision,edit,answerable,refres
       setHistory(before?[...(history??[]),...page]:page);setMore(page.length===20);
     }catch(err){setError(explain(err))}finally{setBusy(false)}
   }
-  return <article className="problem"><h3>{item.title}</h3><p className="meta">{multiple?"多选题":"单选题"} · {item.max_score} 分{multiple && (item.partial_credit?" · 漏选得半分，错选零分":" · 全对得分")}</p>
+  return <article className="problem"><h3>{item.title}</h3><p className="meta">{item.purpose==="graded"?"计分作业":"练习"} · {multiple?"多选题":"单选题"} · {item.max_score} 分{multiple && (item.partial_credit?" · 漏选得半分，错选零分":" · 全对得分")}</p>
     {edit&&<small>{!item.is_visible?"本题已隐藏":!item.effective_visible?"上级已隐藏":"本题可见"} · 教职试答不计入成绩</small>}
     <Prose text={item.prompt_md}/>{edit && <ChoiceEditor courseRevision={courseRevision} course={course} lesson={item.lesson_id} initial={item} onSave={refresh}/>}
     <form onSubmit={submit}><fieldset disabled={busy||!answerable}><legend>选择答案</legend>

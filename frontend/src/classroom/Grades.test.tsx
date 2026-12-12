@@ -8,7 +8,7 @@ afterEach(()=>{cleanup();forgetSession();vi.restoreAllMocks();vi.unstubAllGlobal
 const anna={user_id:1,username:"anna",display_name:"安安",scores:{7:0,8:100},total:100};
 const report={
   class_view:true,average:50,max_total:105,pass_rates:{7:0,8:50},
-  exercises:[{id:7,title:"多选",max_score:5},{id:8,title:"两数之和",max_score:100}],
+  exercises:[{id:7,title:"多选",max_score:5,included:true},{id:8,title:"两数之和",max_score:100,included:true}],
   rows:[anna,{user_id:2,username:"bo",display_name:"波波",scores:{},total:0}]
 };
 function json(data:unknown){return new Response(JSON.stringify({code:0,data}))}

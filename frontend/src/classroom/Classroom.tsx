@@ -77,7 +77,7 @@ function Submission({ exercise, archived, canEdit, user, refresh,courseRevision 
       <small>{!exercise.is_visible?"本题已隐藏":!exercise.effective_visible?"上级已隐藏":"本题可见"} · 教职试答不计入成绩</small>
     </div>}
     <Markdown skipHtml>{exercise.prompt_md}</Markdown>
-    <p className="meta">{exercise.time_limit_ms} ms · {exercise.memory_limit_mb} MiB</p>
+    <p className="meta">{exercise.purpose==="graded"?"计分作业":"练习"} · {exercise.max_score} 分 · {exercise.time_limit_ms} ms · {exercise.memory_limit_mb} MiB</p>
     {exercise.samples.map((s,i)=><div className="samples" key={i}><div><strong>样例输入</strong><pre>{s.input}</pre></div><div><strong>样例输出</strong><pre>{s.output}</pre></div></div>)}
     <Testcases exercise={exercise.id} edit={canEdit}/>
     <Suspense fallback={<p>正在加载代码编辑器…</p>}><Programming exercise={exercise} archived={archived} canEdit={canEdit} user={user} refresh={refresh} onSent={id=>{setResult(undefined);setError("");setSid(id)}}/></Suspense>
@@ -178,7 +178,7 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
       </nav>}
       {tab==="lessons" && canEdit && <><Chapters course={data} refresh={()=>setRevision(n=>n+1)}/><LessonEditor courseRevision={data.revision} course={course} chapters={data.chapters} done={()=>setRevision(n=>n+1)}/></>}
       {!staff&&!archived&&data.role==="guest" && user.id!==0 && data.enrollment_mode==="invite"&&<JoinCode joined={()=>setRevision(n=>n+1)}/>}
-      {tab==="history"?<MySubmissions key={course} course={course}/>:tab==="review"&&staff?<Review course={data}/>:tab==="manage"&&settings?<ManageCourse manageMembers={manageMembers} course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:tab==="grades"?<Grades course={course} staff={staff}/>:data.lessons.slice().sort((a,b)=>{
+      {tab==="history"?<MySubmissions key={course} course={course}/>:tab==="review"&&staff?<Review course={data}/>:tab==="manage"&&settings?<ManageCourse manageMembers={manageMembers} course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:tab==="grades"?<Grades course={course} staff={staff} plan={canEdit?{detail:data,teacher:manageMembers,refresh:()=>setRevision(n=>n+1)}:undefined}/>:data.lessons.slice().sort((a,b)=>{
         const pos=(ch?:number)=>data.chapters?.findIndex(x=>x.id===ch)??-1;
         return pos(a.chapter_id)-pos(b.chapter_id)||(a.sort_order??0)-(b.sort_order??0)||a.id-b.id;
       }).map(l=><div className="panel lesson" key={l.id}>
