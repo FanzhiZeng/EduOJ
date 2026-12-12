@@ -87,7 +87,7 @@ export function Review({course}:{course:Detail}){
   const query=new URLSearchParams(filter);
   if(pages.length)query.set("before",String(pages.at(-1)));
   const {data,error}=useReview<Row[]>("/courses/"+course.id+"/submissions?"+query,rev,waitingRows);
-  const editable=course.status!=="archived";
+  const editable=!course.archived_at&&course.status!=="archived";
   function page(next:number[]){setPages(next);select(undefined);announce("")}
   function done(message:string){announce(message);refresh(v=>v+1)}
   function search(e:FormEvent<HTMLFormElement>){

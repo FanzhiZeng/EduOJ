@@ -209,6 +209,7 @@ func (s *Server) memberChange(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	defer tx.Rollback()
 	var target int64
+	var targetAdmin bool
 	if remove {
 		target, err = strconv.ParseInt(r.PathValue("member"), 10, 64)
 		if err != nil {
@@ -216,7 +217,7 @@ func (s *Server) memberChange(w http.ResponseWriter, r *http.Request, u user) {
 			return
 		}
 	} else {
-		err = tx.QueryRowContext(ctx, "SELECT id FROM users WHERE (username=$1 OR email=$1) AND is_active", strings.ToLower(strings.TrimSpace(b.Login))).Scan(&target)
+		err = tx.QueryRowContext(ctx, "SELECT id,global_role='admin' FROM users WHERE (username=$1 OR email=$1) AND is_active", strings.ToLower(strings.TrimSpace(b.Login))).Scan(&target, &targetAdmin)
 		if err != nil {
 			managementError(w, err)
 			return
@@ -230,6 +231,14 @@ func (s *Server) memberChange(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	if add && old != "" {
 		reply(w, 200, map[string]bool{"added": false})
+		return
+	}
+	if !remove && old == b.Role {
+		reply(w, 200, nil)
+		return
+	}
+	if b.Role == "student" && targetAdmin {
+		fail(w, 403, "平台管理员无需添加为学生")
 		return
 	}
 	if b.Role != "teacher" {

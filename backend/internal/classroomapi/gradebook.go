@@ -24,7 +24,7 @@ const gradeReportSQL = `WITH access AS (
  SELECT u.id,u.username,u.display_name FROM access a
  JOIN course_members m ON m.course_id=a.id AND m.role='student'
  JOIN users u ON u.id=m.user_id
- WHERE a.staff AND NOT $4::boolean
+ WHERE a.staff AND NOT $4::boolean AND u.global_role<>'admin'
  UNION ALL
  SELECT u.id,u.username,u.display_name FROM access a JOIN users u ON u.id=$1
  WHERE NOT a.staff OR $4

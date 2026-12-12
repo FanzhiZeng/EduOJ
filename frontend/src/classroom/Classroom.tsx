@@ -122,7 +122,7 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
   const [revision,setRevision]=useState(0), {data,error}=useLoad<Detail>("/courses/"+course,revision);
   const [tab,setTab]=useState<"lessons"|"grades"|"review"|"manage">("lessons");
   const [busy,setBusy]=useState(false), [problem,setProblem]=useState("");
-  const archived=data?.status==="archived";
+  const archived=Boolean(data?.archived_at)||data?.status==="archived";
   const manageMembers=data?.role==="teacher" || user.global_role==="admin";
   const staff=manageMembers || data?.role==="ta";
   const canEdit=!!data && !archived && staff;
@@ -147,7 +147,7 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
           <p>{archived?"仅供复习和查分，已停止招生与提交。":staff?
             (learning?"学生只能看到设为可见的内容。":"开放入口不会自动显示隐藏内容。"):
             data.role==="student"?(learning?"按课程进度学习和提交作业。":"学习入口暂未开放，已有成绩仍可查询。"):
-            data.enrollment_mode==="manual"?"请联系教学团队添加学生。":data.enrollment_mode==="invite"?"凭课程邀请码加入。":"加入后可在开课时学习。"}</p>
+            user.id===0?"请先登录后加入课程。":data.enrollment_mode==="manual"?"请联系教学团队添加学生。":data.enrollment_mode==="invite"?"凭课程邀请码加入。":"加入后可在开课时学习。"}</p>
         </div>
         {!archived&&manageMembers&&<button disabled={busy} onClick={access}>{learning?"关闭学习入口":"开始授课"}</button>}
         {!staff&&!archived&&data.role==="guest"&&user.id!==0&&data.enrollment_mode==="self"&&<button disabled={busy} onClick={()=>action("join")}>加入课程</button>}
@@ -176,7 +176,7 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
 function Courses({select,guest=false}:{select:(id:number)=>void;guest?:boolean}){
   const {data,error}=useLoad<Course[]>("/courses");
   return <main><h1>课程</h1>{!guest&&<JoinCode joined={select}/>} {error&&<p role="alert">{error}</p>}{!data&&!error&&<p>正在读取课程…</p>}
-    <div className="catalog">{data?.map(c=><button className="card" key={c.id} onClick={()=>select(c.id)}><small>{c.status==="archived"?"已归档":!(c.learning_open??c.status==="published")?"尚未开课":c.role==="guest"?(c.enrollment_mode==="self"?"开放选课":c.enrollment_mode==="invite"?"凭码加入":"联系教师"):"我的课程"}</small><strong>{c.title}</strong><span>进入课程 →</span></button>)}</div>
+    <div className="catalog">{data?.map(c=><button className="card" key={c.id} onClick={()=>select(c.id)}><small>{c.archived_at||c.status==="archived"?"已归档":!(c.learning_open??c.status==="published")?"尚未开课":c.role==="guest"?(c.enrollment_mode==="self"?"开放选课":c.enrollment_mode==="invite"?"凭码加入":"联系教师"):"我的课程"}</small><strong>{c.title}</strong><span>进入课程 →</span></button>)}</div>
     {data?.length===0&&<p>暂无可查看的课程。</p>}</main>;
 }
 export function Classroom(){

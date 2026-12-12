@@ -63,7 +63,7 @@ function Enrollment({course}:{course?:Detail}){
 
 export function ManageCourse({course,refresh,back,manageMembers}:{course:Detail;manageMembers:boolean;refresh:()=>void;back:()=>void}){
   const base="/courses/"+course.id;
-  const archived=course.status==="archived";
+  const archived=Boolean(course.archived_at)||course.status==="archived";
   const [members,setMembers]=useState<Member[]>([]),[tick,setTick]=useState(0);
   const [msg,setMsg]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   useEffect(()=>{
@@ -119,12 +119,12 @@ export function ManageCourse({course,refresh,back,manageMembers}:{course:Detail;
         <tbody>{members.map(m=><tr key={m.id}>
           <th scope="row">{m.display_name}</th><td>{m.username}</td><td>{names[m.role]}</td>
           {manageMembers&&!archived&&<td><button className="quiet" disabled={busy} onClick={()=>{
-            if(window.confirm("从本课程移除 "+m.username+"？"))void change("/members/"+m.id,"DELETE",undefined,refresh)
+            if(window.confirm("从本课程移除 "+m.username+"？"))void change("/members/"+m.id,"DELETE",undefined,()=>{setTick(n=>n+1);setMsg("成员已移除。");refresh()})
           }}>移除</button></td>}
         </tr>)}</tbody>
       </table>
     </div>
-    {!archived&&<form onSubmit={settings} aria-label="课程设置" method="post">
+    {!archived&&<form key={course.revision} onSubmit={settings} aria-label="课程设置" method="post">
       <h3>课程设置</h3>
       <label>课程名称<input name="title" defaultValue={course.title} required maxLength={160}/></label>
       <label>简介<textarea name="description" defaultValue={course.description}/></label>
