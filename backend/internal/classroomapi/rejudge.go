@@ -114,7 +114,7 @@ func (s *Server) submissions(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	s.queryJSON(w, r, `SELECT COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.id DESC) FROM (
- SELECT s.id,s.exercise_id,e.title,a.username,a.display_name,s.language,s.created_at,j.status,j.id AS run_id,g.score
+ SELECT s.id,s.exercise_id,e.title,a.username,a.display_name,s.language,s.created_at,s.is_trial,j.status,j.id AS run_id,g.score,g.max_score
  FROM exercise_submissions s JOIN exercises e ON e.id=s.exercise_id JOIN users a ON a.id=s.user_id
  JOIN submission_judge_runs g ON g.id=s.current_run_id
  JOIN LATERAL (SELECT id,status FROM submission_judge_runs WHERE submission_id=s.id ORDER BY id DESC LIMIT 1) j ON true

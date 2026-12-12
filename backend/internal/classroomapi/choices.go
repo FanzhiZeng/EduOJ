@@ -189,7 +189,7 @@ func (s *Server) answerChoice(w http.ResponseWriter, r *http.Request, u user, se
 	err = tx.QueryRowContext(ctx, `SELECT c.id FROM courses c JOIN exercises e ON e.course_id=c.id
  WHERE e.id=$1 AND e.type<>'programming' FOR SHARE OF c`, id(r)).Scan(&course)
 	if errors.Is(err, sql.ErrNoRows) {
-		fail(w, 403, "请先选课并确认题目已发布")
+		fail(w, 403, "请确认已选课、学习入口已开放且题目可见")
 		return
 	}
 	if err != nil {
@@ -204,7 +204,7 @@ func (s *Server) answerChoice(w http.ResponseWriter, r *http.Request, u user, se
  WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND c.archived_at IS NULL
  AND ($3='admin' OR m.role IN ('teacher','ta') OR (m.role='student' AND c.learning_open AND e.effective_visible))`, id(r), u.ID, u.GlobalRole).Scan(&kind, &title, &prompt, &max, &version, &raw, &trial)
 	if errors.Is(err, sql.ErrNoRows) {
-		fail(w, 403, "请先选课并确认题目已发布")
+		fail(w, 403, "请确认已选课、学习入口已开放且题目可见")
 		return
 	}
 	if err != nil {

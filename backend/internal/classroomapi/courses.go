@@ -34,10 +34,16 @@ func (s *Server) courses(w http.ResponseWriter, r *http.Request, u user) {
     ) v`, u.ID, u.GlobalRole)
 }
 func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
+	// Authorize the caller against the real roster before projecting the same
+	// data an enrolled student would see. No role or session is changed.
+	preview := r.URL.Query().Get("view") == "student"
 	s.queryJSON(w, r, `WITH visible AS (
-      SELECT c.*,COALESCE(m.role,'guest') role,($3='admin' OR m.role IN ('teacher','ta')) staff
+      SELECT c.*,CASE WHEN $4::boolean THEN 'student' ELSE COALESCE(m.role,'guest') END AS role,
+        NOT $4 AND ($3='admin' OR m.role IN ('teacher','ta')) AS staff
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
-      WHERE c.deleted_at IS NULL AND c.id=$2 AND ((c.archived_at IS NULL AND c.visibility='public') OR m.role IS NOT NULL OR $3='admin')
+      WHERE c.deleted_at IS NULL AND c.id=$2
+        AND ((c.archived_at IS NULL AND c.visibility='public') OR m.role IS NOT NULL OR $3='admin')
+        AND (NOT $4 OR $3='admin' OR m.role IN ('teacher','ta'))
     ) SELECT jsonb_build_object('id',c.id,'title',c.title,'status',c.status,'role',c.role,'visibility',c.visibility,'description',c.description,
       'revision',c.revision,'archived_at',c.archived_at,'learning_open',c.learning_open,'enrollment_mode',c.enrollment_mode,
       'join_code',CASE WHEN c.staff THEN c.join_code END,'invite_required',c.join_code IS NOT NULL,
@@ -60,7 +66,7 @@ func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
         'starter_codes',COALESCE((SELECT jsonb_object_agg(t.language,t.starter_code) FROM oj_problem_templates t WHERE t.exercise_id=e.id AND (c.staff OR t.language=ANY(p.allowed_languages))),'{}'::jsonb),'time_limit_ms',p.time_limit_ms,'memory_limit_mb',p.memory_limit_mb) ORDER BY e.id)
         FROM exercise_access_v14 e JOIN oj_problems p ON p.exercise_id=e.id
         WHERE e.course_id=c.id AND (c.role<>'guest' OR c.staff) AND ((c.learning_open AND e.effective_visible) OR c.staff)),'[]'))
-      FROM visible c`, u.ID, id(r), u.GlobalRole)
+      FROM visible c`, u.ID, id(r), u.GlobalRole, preview)
 }
 func (s *Server) join(w http.ResponseWriter, r *http.Request, u user) {
 	err := teaching.Join(r.Context(), s.DB, u.ID, id(r))
@@ -123,7 +129,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	if errors.Is(err, teaching.ErrUnavailable) {
-		fail(w, 403, "请确认已选课、习题已发布且语言仍可用，刷新后重试")
+		fail(w, 403, "请确认已选课、学习入口已开放、习题可见且语言仍可用，刷新后重试")
 		return
 	}
 	if err != nil {

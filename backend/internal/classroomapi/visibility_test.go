@@ -74,6 +74,11 @@ func verifyVisibility(t *testing.T, db *sql.DB, tokens map[string]string, call f
 	call("GET", path+"/testcases", student, nil, 403)
 	call("PATCH", base+"/learning-access", teacher, map[string]any{"revision": 1, "learning_open": true}, 200)
 	denyFields(call("GET", base, student, nil, 200), "private-", "secret-")
+	preview := base + "?view=student"
+	for _, denied := range []string{"", student, tokens["b2_t2"]} {
+		call("GET", preview, denied, nil, 404)
+	}
+	denyFields(call("GET", preview, ta, nil, 200), "private-", "secret-")
 	chBody["is_visible"] = true
 	chBody["course_revision"] = 2
 	var saved struct {
@@ -96,6 +101,13 @@ func verifyVisibility(t *testing.T, db *sql.DB, tokens map[string]string, call f
 	call("PUT", lessonPath, ta, lBody, 200)
 	visible := call("GET", base, student, nil, 200)
 	denyFields(visible, "private-body")
+	for _, staff := range []string{teacher, ta, tokens["b2_admin"]} {
+		projected := call("GET", preview, staff, nil, 200)
+		if string(projected) != string(visible) {
+			t.Fatalf("student projection differs: %s vs %s", projected, visible)
+		}
+		denyFields(projected, "secret-solution", "correct", "private-body")
+	}
 	if !strings.Contains(string(visible), "secret-question") {
 		t.Fatal("material hiding blocked sibling exercise")
 	}
@@ -200,6 +212,13 @@ func verifyVisibility(t *testing.T, db *sql.DB, tokens map[string]string, call f
 	checkHistory()
 	call("PATCH", path+"/visibility", ta, map[string]any{"is_visible": true, "course_revision": 8}, 200)
 	checkHistory()
+	denyFields(call("GET", preview, teacher, nil, 200), "private-", "secret-")
+	review := call("GET", base+"/submissions", ta, nil, 200)
+	for _, flag := range []string{`"is_trial":true`, `"is_trial":false`} {
+		if !strings.Contains(string(review), flag) {
+			t.Fatalf("missing trial metadata %s", review)
+		}
+	}
 	grades := call("GET", base+"/gradebook", student, nil, 200)
 	denyFields(grades, "private-")
 	if !strings.Contains(string(grades), "已关闭的习题") {
