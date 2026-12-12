@@ -176,6 +176,20 @@ func TestCoursewareRoles(t *testing.T) {
 	lesson["course_revision"] = 4
 	call("PUT", base+"/lessons/"+lid, ta, lesson, 200)
 	content("", 403)
+	// The same file may have different visibility in two lessons.
+	otherLid := id(call("POST", base+"/lessons", ta, map[string]any{"title": "hide copy", "content_type": "slide_pdf", "asset_id": aid, "is_visible": true, "asset_visible": false}, 201))
+	for _, mode := range []string{"direct", "x-accel"} {
+		app.FileServeMode = mode
+		for _, bad := range []string{"/lessons/" + otherLid + "/asset?asset_id=" + asset, legacyPath, "/lessons/" + lid + "/asset?asset_id=99999"} {
+			w := raw("GET", bad, student, "", nil)
+			if w.Code != 403 || w.Header().Get("X-Accel-Redirect") != "" {
+				t.Fatal("denied attachment was served", bad)
+			}
+		}
+		if raw("GET", path, student, "", nil).Code != 200 {
+			t.Fatal("visible sibling denied")
+		}
+	}
 	app.FileServeMode = "x-accel"
 	redirect := raw("GET", path, student, "", nil)
 	if redirect.Code != 200 || redirect.Body.Len() != 0 || !strings.HasPrefix(redirect.Header().Get("X-Accel-Redirect"), "/internal_uploads/courseware/") {

@@ -286,4 +286,6 @@ func TestBatch2CourseLifecycleRosterAndAuditQA(t *testing.T) {
 		AND action IN ('course.create','course.settings','course.learning_access','course.archive','course.restore','course.delete','member.change')`, courseA, courseC).Scan(&actions); err != nil || actions != 7 {
 		t.Fatalf("expected all 7 distinct audit actions, got %d (err=%v)", actions, err)
 	}
+
+	t.Run("ContentVisibilityAndTrialHistory", func(t *testing.T) { verifyVisibility(t, db, tokens, call) })
 }
