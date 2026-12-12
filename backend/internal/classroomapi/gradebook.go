@@ -16,7 +16,7 @@ import (
 // One statement fixes the roster, publication state and effective grades to
 // one PostgreSQL snapshot. Missing grades stay absent in the sparse score map.
 const gradeReportSQL = `WITH access AS (
- SELECT c.id, COALESCE($3='admin' OR m.role IN ('teacher','ta'),false) AS staff
+ SELECT c.id,c.learning_open, COALESCE($3='admin' OR m.role IN ('teacher','ta'),false) AS staff
  FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
  WHERE c.id=$2 AND c.deleted_at IS NULL AND ($3='admin' OR m.role IN ('teacher','ta')
  OR m.role='student')
@@ -29,7 +29,7 @@ const gradeReportSQL = `WITH access AS (
  SELECT u.id,u.username,u.display_name FROM access a JOIN users u ON u.id=$1
  WHERE NOT a.staff OR $4
 ), tasks AS (
- SELECT e.id,CASE WHEN NOT a.staff AND NOT (SELECT learning_open FROM courses WHERE id=a.id) THEN '已关闭的习题' ELSE e.title END AS title,e.max_score, ch.sort_order AS chapter_order,ch.id AS chapter_id,l.sort_order AS lesson_order,l.id AS lesson_id
+ SELECT e.id,CASE WHEN NOT a.staff AND NOT a.learning_open THEN '已关闭的习题' ELSE e.title END AS title,e.max_score, ch.sort_order AS chapter_order,ch.id AS chapter_id,l.sort_order AS lesson_order,l.id AS lesson_id
  FROM access a JOIN exercise_access_v14 e ON e.course_id=a.id JOIN lessons l ON l.id=e.lesson_id
  LEFT JOIN chapters ch ON ch.id=l.chapter_id
  WHERE e.effective_visible

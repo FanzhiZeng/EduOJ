@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"eduoj.local/backend/internal/teaching"
 )
@@ -122,6 +124,15 @@ func verifyVisibility(t *testing.T, db *sql.DB, tokens map[string]string, call f
 	}
 	chBody["course_revision"] = 4
 	chBody["is_visible"] = false
+	// An audit failure must roll back the entire visibility edit, including its revision.
+	_, err = db.ExecContext(ctx, `ALTER TABLE audit_logs ADD CONSTRAINT qa_audit_failure CHECK(action<>'content.visibility') NOT VALID`)
+	must(err)
+	call("PUT", chPath, ta, chBody, 503)
+	_, err = db.ExecContext(ctx, "ALTER TABLE audit_logs DROP CONSTRAINT qa_audit_failure")
+	must(err)
+	if !strings.Contains(string(call("GET", base, student, nil, 200)), "secret-question") {
+		t.Fatal("failed audit left a partial visibility edit")
+	}
 	call("PUT", chPath, ta, chBody, 200)
 	checkHistory()
 	call("GET", path+"/testcases", student, nil, 403)
@@ -131,6 +142,46 @@ func verifyVisibility(t *testing.T, db *sql.DB, tokens map[string]string, call f
 	chBody["course_revision"] = 5
 	chBody["is_visible"] = true
 	call("PUT", chPath, ta, chBody, 200)
+	// Deterministically place a stale submission behind a course write.
+	var studentID int64
+	must(db.QueryRow("SELECT id FROM users WHERE username='b2_stu1'").Scan(&studentID))
+	raceCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	tx, err := db.BeginTx(raceCtx, nil)
+	must(err)
+	defer tx.Rollback()
+	_, err = tx.ExecContext(raceCtx, "SELECT id FROM courses WHERE id=$1 FOR UPDATE", course)
+	must(err)
+	_, err = tx.ExecContext(raceCtx, "UPDATE chapters SET is_visible=false WHERE id=$1", chapter)
+	must(err)
+	result := make(chan error, 1)
+	go func() { _, _, err := teaching.Submit(raceCtx, db, studentID, prog, "print(0)"); result <- err }()
+	for {
+		var waiting bool
+		must(tx.QueryRowContext(raceCtx, "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid)))").Scan(&waiting))
+		if waiting {
+			break
+		}
+		select {
+		case e := <-result:
+			t.Fatalf("submission did not wait: %v", e)
+		case <-raceCtx.Done():
+			t.Fatal("submission did not block")
+		case <-time.After(10 * time.Millisecond):
+		}
+		_, err = tx.ExecContext(raceCtx, "SELECT pg_stat_clear_snapshot()")
+		must(err)
+	}
+	must(tx.Commit())
+	if e := <-result; !errors.Is(e, teaching.ErrUnavailable) {
+		t.Fatalf("stale submission: %v", e)
+	}
+	_, err = db.Exec("UPDATE chapters SET is_visible=true WHERE id=$1", chapter)
+	must(err)
+	must(db.QueryRow("SELECT count(*) FROM exercise_submissions WHERE course_id=$1 AND user_id=$2", course, studentID).Scan(&count))
+	if count != 2 {
+		t.Fatal("stale submission stored")
+	}
 	call("PATCH", path+"/visibility", ta, map[string]any{"is_visible": false, "course_revision": 6}, 200)
 	call("PATCH", path+"/visibility", ta, map[string]any{"is_visible": true, "course_revision": 6}, 409)
 	var recorded bool
@@ -141,6 +192,8 @@ func verifyVisibility(t *testing.T, db *sql.DB, tokens map[string]string, call f
 	}
 	call("PATCH", base+"/learning-access", teacher, map[string]any{"revision": 7, "learning_open": false}, 200)
 	checkHistory()
-	call("POST", base+"/archive", teacher, map[string]any{"revision": 8}, 200)
+	call("PATCH", path+"/visibility", ta, map[string]any{"is_visible": true, "course_revision": 8}, 200)
+	checkHistory()
+	call("POST", base+"/archive", teacher, map[string]any{"revision": 9}, 200)
 	call("POST", qpath+"/submissions", ta, answer, 403)
 }
