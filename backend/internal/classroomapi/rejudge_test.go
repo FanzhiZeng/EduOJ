@@ -154,6 +154,33 @@ func TestRejudgeAndStream(t *testing.T) {
 	call("GET", export, "outsider", "", 404)
 	call("GET", export, "student", "", 403)
 	call("GET", matrix, "", "", 401)
+	// A single platform user can have four different course roles.
+	exec(`INSERT INTO courses(slug,title,description,created_by,status) VALUES
+ ('roster-b','B','',1,'published'),('roster-c','C','',3,'published'),('roster-d','D','',1,'published');
+ INSERT INTO course_members VALUES(2,1,'teacher'),(2,3,'student'),(3,3,'teacher'),(4,1,'teacher')`)
+	if !strings.Contains(call("GET", "/me", "assistant", "", 200), `"global_role":"user"`) {
+		t.Fatal("unexpected platform role")
+	}
+	for i, role := range []string{"ta", "student", "teacher", "guest"} {
+		base := fmt.Sprintf("/courses/%d", i+1)
+		if !strings.Contains(call("GET", base, "assistant", "", 200), `"role":"`+role+`"`) {
+			t.Fatalf("wrong role for %s", base)
+		}
+		switch role {
+		case "ta", "teacher":
+			call("GET", base+"/gradebook.csv", "assistant", "", 200)
+		case "student":
+			call("GET", base+"/gradebook.csv", "assistant", "", 403)
+			if !strings.Contains(call("GET", base+"/gradebook/matrix", "assistant", "", 200), `"class_view":false`) {
+				t.Fatal("student saw class view")
+			}
+		case "guest":
+			call("GET", base+"/gradebook/matrix", "assistant", "", 404)
+			call("GET", base+"/gradebook.csv", "assistant", "", 404)
+		}
+	}
+	call("GET", "/admin/users", "assistant", "", 403)
+	call("GET", "/courses/4/gradebook/matrix", "", "", 401)
 	exec("UPDATE oj_problems SET testcase_version=2; UPDATE exercises SET grading_rule_version=2")
 	const batch = "/exercises/1/rejudge"
 	const single = "/submissions/1/rejudge"
