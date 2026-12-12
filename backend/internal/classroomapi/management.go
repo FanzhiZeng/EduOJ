@@ -36,7 +36,7 @@ func courseStaffTransaction(ctx context.Context, db *sql.DB, actor user, course 
 	// Lock before reading membership. After waiting for a simultaneous membership
 	// change, the following SELECT observes the newly committed role.
 	var id int64
-	err = tx.QueryRowContext(ctx, "SELECT id FROM courses WHERE id=$1 AND deleted_at IS NULL AND ($2 OR status<>'archived') FOR UPDATE", course, includeArchived).Scan(&id)
+	err = tx.QueryRowContext(ctx, "SELECT id FROM courses WHERE id=$1 AND deleted_at IS NULL AND ($2 OR (archived_at IS NULL AND status<>'archived')) FOR UPDATE", course, includeArchived).Scan(&id)
 	if err == nil {
 		var allowed bool
 		err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users u WHERE u.id=$1 AND u.is_active AND
@@ -87,20 +87,26 @@ func (s *Server) createCourse(w http.ResponseWriter, r *http.Request, u user) {
 		fail(w, 403, "需要全局管理员权限")
 		return
 	}
-	var b struct{ Title, Slug, Teacher, Visibility, Description string }
+	var b struct {
+		Title, Slug, Teacher, Visibility, Description string
+		Mode                                          string `json:"enrollment_mode"`
+	}
 	if !read(w, r, &b) {
 		return
 	}
 	b.Title = strings.TrimSpace(b.Title)
 	if b.Visibility == "" {
-		b.Visibility = "public"
+		b.Visibility = "private"
 	}
-	if !validTitle(b.Title) || !slugRE.MatchString(b.Slug) || (b.Visibility != "public" && b.Visibility != "private") || len(b.Description) > 8192 || strings.ContainsRune(b.Description, 0) {
+	if b.Mode == "" {
+		b.Mode = "manual"
+	}
+	if !validTitle(b.Title) || !slugRE.MatchString(b.Slug) || !validEnrollment(b.Visibility, b.Mode) || len(b.Description) > 8192 || strings.ContainsRune(b.Description, 0) {
 		fail(w, 400, "请核对课程名称、标识和可见性")
 		return
 	}
 	var code any
-	if b.Visibility == "private" {
+	if b.Mode == "invite" {
 		v, err := inviteCode()
 		if err != nil {
 			managementError(w, err)
@@ -123,10 +129,13 @@ func (s *Server) createCourse(w http.ResponseWriter, r *http.Request, u user) {
 	err = tx.QueryRowContext(ctx, "SELECT id FROM users WHERE (username=$1 OR email=$1) AND is_active", strings.ToLower(strings.TrimSpace(b.Teacher))).Scan(&teacher)
 	if err == nil {
 		err = tx.QueryRowContext(ctx, `INSERT INTO courses(slug,title,description,visibility,join_code,created_by,enrollment_mode)
-      VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $5::text IS NOT NULL THEN 'invite' WHEN $4='public' THEN 'self' ELSE 'manual' END) RETURNING id`, b.Slug, b.Title, b.Description, b.Visibility, code, u.ID).Scan(&course)
+      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, b.Slug, b.Title, b.Description, b.Visibility, code, u.ID, b.Mode).Scan(&course)
 	}
 	if err == nil {
 		_, err = tx.ExecContext(ctx, "INSERT INTO course_members VALUES ($1,$2,'teacher')", course, teacher)
+	}
+	if err == nil {
+		err = auditCourse(ctx, tx, u.ID, course, "course.create")
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -135,10 +144,10 @@ func (s *Server) createCourse(w http.ResponseWriter, r *http.Request, u user) {
 		managementError(w, err)
 		return
 	}
-	reply(w, 201, map[string]any{"id": course, "join_code": code})
+	reply(w, 201, map[string]any{"id": course, "join_code": code, "revision": 1, "visibility": b.Visibility, "learning_open": false, "enrollment_mode": b.Mode})
 }
 func (s *Server) members(w http.ResponseWriter, r *http.Request, u user) {
-	tx, err := courseStaffTransaction(r.Context(), s.DB, u, id(r), false, true)
+	tx, err := courseStaffTransaction(r.Context(), s.DB, u, id(r), true, true)
 	if err != nil {
 		managementError(w, err)
 		return
@@ -175,8 +184,16 @@ func (s *Server) members(w http.ResponseWriter, r *http.Request, u user) {
 func (s *Server) memberChange(w http.ResponseWriter, r *http.Request, u user) {
 	course, ctx := id(r), r.Context()
 	var b struct{ Login, Role string }
+	add := r.Method == http.MethodPost
 	remove := r.Method == "DELETE"
-	if !remove {
+	if add {
+		var student struct{ Login string }
+		if !read(w, r, &student) {
+			return
+		}
+		b.Login = student.Login
+		b.Role = "student"
+	} else if !remove {
 		if !read(w, r, &b) {
 			return
 		}
@@ -185,7 +202,7 @@ func (s *Server) memberChange(w http.ResponseWriter, r *http.Request, u user) {
 			return
 		}
 	}
-	tx, err := staffTransaction(ctx, s.DB, u, course, false)
+	tx, err := staffTransaction(ctx, s.DB, u, course, add)
 	if err != nil {
 		managementError(w, err)
 		return
@@ -205,6 +222,16 @@ func (s *Server) memberChange(w http.ResponseWriter, r *http.Request, u user) {
 			return
 		}
 	}
+	var old string
+	err = tx.QueryRowContext(ctx, "SELECT role FROM course_members WHERE course_id=$1 AND user_id=$2", course, target).Scan(&old)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		managementError(w, err)
+		return
+	}
+	if add && old != "" {
+		reply(w, 200, map[string]bool{"added": false})
+		return
+	}
 	if b.Role != "teacher" {
 		var last bool
 		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM course_members WHERE course_id=$1 AND user_id=$2 AND role='teacher')
@@ -218,52 +245,20 @@ func (s *Server) memberChange(w http.ResponseWriter, r *http.Request, u user) {
 			return
 		}
 	}
+
 	if remove {
 		err = tx.QueryRowContext(ctx, "DELETE FROM course_members WHERE course_id=$1 AND user_id=$2 RETURNING user_id", course, target).Scan(&target)
+	} else if add {
+		_, err = tx.ExecContext(ctx, "INSERT INTO course_members(course_id,user_id,role) VALUES($1,$2,'student') ON CONFLICT DO NOTHING", course, target)
 	} else {
 		_, err = tx.ExecContext(ctx, `INSERT INTO course_members(course_id,user_id,role) VALUES ($1,$2,$3)
            ON CONFLICT(course_id,user_id) DO UPDATE SET role=excluded.role`, course, target, b.Role)
 	}
 	if err == nil {
-		err = tx.Commit()
+		_, err = tx.ExecContext(ctx, `INSERT INTO audit_logs(actor_id,course_id,course_revision,action,target_type,target_id,meta_json)
+  SELECT $1,id,revision,'member.change','user',$3,jsonb_build_object('before',$4::text,'after',$5::text)
+  FROM courses WHERE id=$2`, u.ID, course, target, old, b.Role)
 	}
-	if err != nil {
-		managementError(w, err)
-		return
-	}
-	reply(w, 200, nil)
-}
-func (s *Server) courseSettings(w http.ResponseWriter, r *http.Request, u user) {
-	var b struct {
-		Title, Description, Visibility string
-		Invite                         string
-	}
-	if !read(w, r, &b) {
-		return
-	}
-	b.Title = strings.TrimSpace(b.Title)
-	if !validTitle(b.Title) || len(b.Description) > 8192 || strings.ContainsRune(b.Description, 0) || (b.Visibility != "public" && b.Visibility != "private") || (b.Invite != "keep" && b.Invite != "rotate" && b.Invite != "off") {
-		fail(w, 400, "课程设置无效")
-		return
-	}
-	ctx := r.Context()
-	tx, err := staffTransaction(ctx, s.DB, u, id(r), true)
-	if err != nil {
-		managementError(w, err)
-		return
-	}
-	defer tx.Rollback()
-	code, err := inviteCode()
-	if err != nil {
-		managementError(w, err)
-		return
-	}
-	var stored sql.NullString
-	err = tx.QueryRowContext(ctx, `UPDATE courses SET title=$2,description=$3,visibility=$4,
-        enrollment_mode=CASE WHEN $5='rotate' OR ($5='keep' AND join_code IS NOT NULL) THEN 'invite'
-            WHEN $4='public' THEN 'self' ELSE 'manual' END,
-        join_code=CASE $5 WHEN 'rotate' THEN $6 WHEN 'off' THEN NULL ELSE join_code END WHERE id=$1 RETURNING join_code`,
-		id(r), b.Title, b.Description, b.Visibility, b.Invite, code).Scan(&stored)
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -271,7 +266,11 @@ func (s *Server) courseSettings(w http.ResponseWriter, r *http.Request, u user) 
 		managementError(w, err)
 		return
 	}
-	reply(w, 200, map[string]string{"join_code": stored.String})
+	if add {
+		reply(w, 201, map[string]bool{"added": true})
+		return
+	}
+	reply(w, 200, nil)
 }
 func (s *Server) joinByCode(w http.ResponseWriter, r *http.Request, u user) {
 	var b struct{ Code string }
@@ -281,12 +280,9 @@ func (s *Server) joinByCode(w http.ResponseWriter, r *http.Request, u user) {
 	if !s.allow(w, r, "invite:"+strconv.FormatInt(u.ID, 10), time.Minute, 15) {
 		return
 	}
-	var course int64
-	err := s.DB.QueryRowContext(r.Context(), `WITH eligible AS (
-      SELECT id FROM courses WHERE join_code=$1 AND status='published' FOR SHARE
-    ), joined AS (INSERT INTO course_members(course_id,user_id,role) SELECT id,$2,'student' FROM eligible ON CONFLICT DO NOTHING)
-    SELECT id FROM eligible`, strings.ToUpper(strings.TrimSpace(b.Code)), u.ID).Scan(&course)
-	if errors.Is(err, sql.ErrNoRows) {
+
+	course, err := teaching.JoinByCode(r.Context(), s.DB, u.ID, strings.ToUpper(strings.TrimSpace(b.Code)))
+	if errors.Is(err, teaching.ErrForbidden) {
 		fail(w, 403, "邀请码无效")
 		return
 	}
@@ -335,22 +331,4 @@ func (s *Server) chapter(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	reply(w, 200, map[string]int64{"id": key})
-}
-func (s *Server) archive(w http.ResponseWriter, r *http.Request, u user) {
-	course, ctx := id(r), r.Context()
-	tx, err := staffTransaction(ctx, s.DB, u, course, false)
-	if err != nil {
-		managementError(w, err)
-		return
-	}
-	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, "UPDATE courses SET status='archived',archived_at=now(),enrollment_mode='manual',join_code=NULL WHERE id=$1", course)
-	if err == nil {
-		err = tx.Commit()
-	}
-	if err != nil {
-		managementError(w, err)
-		return
-	}
-	reply(w, 200, nil)
 }

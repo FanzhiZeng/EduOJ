@@ -113,7 +113,7 @@ func TestM3LanguagesTemplatesAndCEFencing(t *testing.T) {
 		tokens[name] = login.Token
 	}
 
-	courseA := mustID(call("POST", "/courses", tokens["lang_admin"], map[string]string{"slug": "lang-course-a", "title": "多语言课程 A", "teacher": "lang_teacher_a"}, 201))
+	courseA := mustID(call("POST", "/courses", tokens["lang_admin"], map[string]string{"visibility": "public", "enrollment_mode": "self", "slug": "lang-course-a", "title": "多语言课程 A", "teacher": "lang_teacher_a"}, 201))
 	baseA := fmt.Sprintf("/courses/%d", courseA)
 	call("PUT", baseA+"/members", tokens["lang_teacher_a"], map[string]string{"login": "lang_ta", "role": "ta"}, 200)
 	lessonA := mustID(call("POST", baseA+"/lessons", tokens["lang_teacher_a"], map[string]any{
@@ -122,7 +122,7 @@ func TestM3LanguagesTemplatesAndCEFencing(t *testing.T) {
 		"content_md":   "# 多语言",
 		"is_published": true,
 	}, 201))
-	call("POST", baseA+"/publish", tokens["lang_teacher_a"], nil, 200)
+	call("PATCH", baseA+"/learning-access", tokens["lang_teacher_a"], map[string]any{"learning_open": true, "revision": 1}, 200)
 	call("POST", baseA+"/join", tokens["lang_stu"], nil, 200)
 
 	var exerciseID int64

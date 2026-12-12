@@ -19,7 +19,7 @@ const gradeReportSQL = `WITH access AS (
  SELECT c.id, COALESCE($3='admin' OR m.role IN ('teacher','ta'),false) AS staff
  FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
  WHERE c.id=$2 AND c.deleted_at IS NULL AND ($3='admin' OR m.role IN ('teacher','ta')
- OR (m.role='student' AND c.status='published'))
+ OR m.role='student')
 ), roster AS (
  SELECT u.id,u.username,u.display_name FROM access a
  JOIN course_members m ON m.course_id=a.id AND m.role='student'

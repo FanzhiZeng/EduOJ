@@ -20,7 +20,7 @@ const exerciseAccess = ` FROM exercises e JOIN lessons l ON l.id=e.lesson_id
  JOIN courses c ON c.id=e.course_id
  LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
  WHERE c.deleted_at IS NULL AND ($2='admin' OR m.role IN ('teacher','ta')
- OR (m.role='student' AND c.status='published' AND l.is_published AND e.is_published)) `
+ OR (m.role='student' AND c.learning_open AND l.is_published AND e.is_published)) `
 
 const visibleExercises = "WITH visible AS (SELECT e.id, ($2='admin' OR m.role IN ('teacher','ta')) AS staff" + exerciseAccess + ") "
 const caseAccess = ` FROM oj_testcases t

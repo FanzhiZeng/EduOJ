@@ -45,7 +45,6 @@ func TestClassroomWorkflow(t *testing.T) {
 	must(teaching.Migrate(ctx, db))
 	must(teaching.Migrate(ctx, db))
 	exec("INSERT INTO users(username,email,display_name,password_hash) VALUES ('teacher','t@example.invalid','T','disabled'),('student','s@example.invalid','S','disabled')")
-	teacher := number("SELECT id FROM users WHERE username='teacher'")
 	student := number("SELECT id FROM users WHERE username='student'")
 	must(demo.Install(ctx, db, "teacher"))
 	if number("SELECT count(*) FROM courses WHERE visibility='private' AND enrollment_mode='manual' AND NOT learning_open AND join_code IS NULL") != 2 ||
@@ -66,14 +65,13 @@ func TestClassroomWorkflow(t *testing.T) {
 	}
 	course := number("SELECT id FROM courses WHERE slug='python-intro'")
 	exercise := number("SELECT id FROM exercises WHERE course_id=$1", course)
-	if !errors.Is(teaching.Publish(ctx, db, student, course), teaching.ErrForbidden) {
-		t.Fatal("student published a course")
-	}
 	if !errors.Is(teaching.Join(ctx, db, student, course), teaching.ErrForbidden) {
 		t.Fatal("unpublished course is visible")
 	}
 	exec("UPDATE courses SET visibility='public',enrollment_mode='self' WHERE id=$1", course)
-	must(teaching.Publish(ctx, db, teacher, course))
+	exec("UPDATE courses SET status='published',learning_open=true WHERE id=$1", course)
+	exec("UPDATE lessons SET is_published=true,is_visible=true,asset_visible=true WHERE course_id=$1", course)
+	exec("UPDATE exercises SET is_published=true,is_visible=true WHERE id=$1", exercise)
 	_, _, err = teaching.Submit(ctx, db, student, exercise, "print(5)")
 	if !errors.Is(err, teaching.ErrUnavailable) {
 		t.Fatal("nonmember could submit", err)

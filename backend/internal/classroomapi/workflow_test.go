@@ -145,8 +145,16 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 	if _, err = db.ExecContext(ctx, "UPDATE courses SET visibility='public',enrollment_mode='self' WHERE id=$1", course); err != nil {
 		t.Fatal(err)
 	}
-	call(a, "POST", cp+"/publish", student, nil, 403, nil)
-	call(b, "POST", cp+"/publish", teacher, nil, 200, nil)
+	call(a, "POST", cp+"/publish", student, nil, 410, nil)
+	access := map[string]any{"learning_open": true, "revision": 1}
+	call(a, "PATCH", cp+"/learning-access", student, access, 403, nil)
+	call(b, "PATCH", cp+"/learning-access", teacher, access, 200, nil)
+	if _, err = db.ExecContext(ctx, "UPDATE lessons SET is_published=true,is_visible=true,asset_visible=true WHERE course_id=$1", course); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, "UPDATE exercises SET is_published=true,is_visible=true WHERE id=$1", exercise); err != nil {
+		t.Fatal(err)
+	}
 	call(a, "POST", cp+"/join", student, nil, 200, nil)
 	call(b, "POST", cp+"/join", other, nil, 200, nil)
 	edit := map[string]any{"title": "结果说明", "content_md": "先看判定，再看每个测试点。", "is_published": false}

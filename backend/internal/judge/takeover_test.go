@@ -47,7 +47,12 @@ func TestTakeoverAcrossSandboxes(t *testing.T) {
 	must(demo.Install(ctx, db, "owner"))
 	var course, exercise int64
 	must(db.QueryRowContext(ctx, "SELECT course_id,id FROM exercises WHERE type='programming'").Scan(&course, &exercise))
-	must(teaching.Publish(ctx, db, owner, course))
+	_, err = db.ExecContext(ctx, "UPDATE courses SET status='published',learning_open=true WHERE id=$1", course)
+	must(err)
+	_, err = db.ExecContext(ctx, "UPDATE lessons SET is_published=true,is_visible=true WHERE course_id=$1", course)
+	must(err)
+	_, err = db.ExecContext(ctx, "UPDATE exercises SET is_published=true,is_visible=true WHERE id=$1", exercise)
+	must(err)
 	_, run, err := teaching.Submit(ctx, db, owner, exercise, "print(int(input())+int(input()))")
 	must(err)
 	cases, err := fs.Sub(demo.Content, "testcases")

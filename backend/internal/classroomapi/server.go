@@ -62,6 +62,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/courses/{id}/chapters", s.withUser(s.chapter))
 	mux.HandleFunc("PUT /api/v1/courses/{id}/chapters/{chapter}", s.withUser(s.chapter))
 	mux.HandleFunc("POST /api/v1/courses/{id}/archive", s.withUser(s.archive))
+	mux.HandleFunc("POST /api/v1/courses/{id}/restore", s.withUser(s.restore))
+	mux.HandleFunc("PATCH /api/v1/courses/{id}/learning-access", s.withUser(s.learningAccess))
+	mux.HandleFunc("POST /api/v1/courses/{id}/students", s.withUser(s.memberChange))
 
 	mux.HandleFunc("GET /api/v1/courses/{id}", s.optionalUser(s.course))
 	mux.HandleFunc("POST /api/v1/courses/{id}/lessons", s.withUser(s.saveLesson))

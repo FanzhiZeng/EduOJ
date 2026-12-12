@@ -155,8 +155,8 @@ func TestM3TestcasesAuthorizationAndConcurrency(t *testing.T) {
 		tokens[name] = login.Token
 	}
 
-	courseA := mustID(call("POST", "/courses", tokens["tc_admin"], map[string]string{"slug": "tc-course-a", "title": "测试点课程 A", "teacher": "tc_teacher_a"}, 201))
-	courseB := mustID(call("POST", "/courses", tokens["tc_admin"], map[string]string{"slug": "tc-course-b", "title": "测试点课程 B", "teacher": "tc_teacher_b"}, 201))
+	courseA := mustID(call("POST", "/courses", tokens["tc_admin"], map[string]string{"visibility": "public", "enrollment_mode": "self", "slug": "tc-course-a", "title": "测试点课程 A", "teacher": "tc_teacher_a"}, 201))
+	courseB := mustID(call("POST", "/courses", tokens["tc_admin"], map[string]string{"visibility": "public", "enrollment_mode": "self", "slug": "tc-course-b", "title": "测试点课程 B", "teacher": "tc_teacher_b"}, 201))
 	baseA := fmt.Sprintf("/courses/%d", courseA)
 	baseB := fmt.Sprintf("/courses/%d", courseB)
 
@@ -167,8 +167,8 @@ func TestM3TestcasesAuthorizationAndConcurrency(t *testing.T) {
 		"content_md":   "# 题目",
 		"is_published": true,
 	}, 201))
-	call("POST", baseA+"/publish", tokens["tc_teacher_a"], nil, 200)
-	call("POST", baseB+"/publish", tokens["tc_teacher_b"], nil, 200)
+	call("PATCH", baseA+"/learning-access", tokens["tc_teacher_a"], map[string]any{"learning_open": true, "revision": 1}, 200)
+	call("PATCH", baseB+"/learning-access", tokens["tc_teacher_b"], map[string]any{"learning_open": true, "revision": 1}, 200)
 	call("POST", baseA+"/join", tokens["tc_stu_a"], nil, 200)
 	call("POST", baseB+"/join", tokens["tc_stu_b"], nil, 200)
 
@@ -349,7 +349,7 @@ func TestM3TestcasesAuthorizationAndConcurrency(t *testing.T) {
 		t.Fatalf("leaked import dirs after concurrent imports: before=%d after=%d succeeded=%d", len(beforeDirs), len(afterDirs), counts[201])
 	}
 
-	// 8. Archived course: staff can read current testcases/preview/download, but cannot mutate; student is denied.
+	// 8. Archived courses retain read-only access for enrolled students and staff.
 	call("POST", baseA+"/join", tokens["tc_stu_a"], nil, 200)
 	var latest []struct{ ID int64 }
 	if err := json.Unmarshal(call("GET", exPath, tokens["tc_teacher_a"], nil, 200), &latest); err != nil || len(latest) != 1 {
@@ -357,10 +357,10 @@ func TestM3TestcasesAuthorizationAndConcurrency(t *testing.T) {
 	}
 	latestPath := fmt.Sprintf("/testcases/%d", latest[0].ID)
 	call("PATCH", latestPath, tokens["tc_teacher_a"], map[string]any{"is_public": true}, 200)
-	call("POST", baseA+"/archive", tokens["tc_teacher_a"], nil, 200)
+	call("POST", baseA+"/archive", tokens["tc_teacher_a"], map[string]int{"revision": 2}, 200)
 
-	if w := raw(directH, "GET", latestPath+"/preview", tokens["tc_stu_a"], "", nil); w.Code != 403 {
-		t.Fatalf("archived course student preview: got %d want 403", w.Code)
+	if w := raw(directH, "GET", latestPath+"/preview", tokens["tc_stu_a"], "", nil); w.Code != 200 {
+		t.Fatalf("archived course student preview: got %d want 200", w.Code)
 	}
 	for _, staff := range []string{tokens["tc_teacher_a"], tokens["tc_ta_a"], tokens["tc_admin"]} {
 		if w := raw(directH, "GET", latestPath+"/preview", staff, "", nil); w.Code != 200 {

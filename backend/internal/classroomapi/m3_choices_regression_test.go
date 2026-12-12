@@ -119,8 +119,8 @@ func TestM3ChoicesAccessConcurrencyAndDemoIdempotency(t *testing.T) {
 		tokens[name] = login.Token
 	}
 
-	courseA := mustID(call("POST", "/courses", tokens["ch_admin"], map[string]string{"slug": "ch-course-a", "title": "选择题课程 A", "teacher": "ch_teacher"}, 201))
-	courseB := mustID(call("POST", "/courses", tokens["ch_admin"], map[string]string{"slug": "ch-course-b", "title": "选择题课程 B", "teacher": "ch_teacher"}, 201))
+	courseA := mustID(call("POST", "/courses", tokens["ch_admin"], map[string]string{"visibility": "public", "enrollment_mode": "self", "slug": "ch-course-a", "title": "选择题课程 A", "teacher": "ch_teacher"}, 201))
+	courseB := mustID(call("POST", "/courses", tokens["ch_admin"], map[string]string{"visibility": "public", "enrollment_mode": "self", "slug": "ch-course-b", "title": "选择题课程 B", "teacher": "ch_teacher"}, 201))
 	baseA := fmt.Sprintf("/courses/%d", courseA)
 	baseB := fmt.Sprintf("/courses/%d", courseB)
 
@@ -137,8 +137,8 @@ func TestM3ChoicesAccessConcurrencyAndDemoIdempotency(t *testing.T) {
 		"content_md":   "# B",
 		"is_published": true,
 	}, 201))
-	call("POST", baseA+"/publish", tokens["ch_teacher"], nil, 200)
-	call("POST", baseB+"/publish", tokens["ch_teacher"], nil, 200)
+	call("PATCH", baseA+"/learning-access", tokens["ch_teacher"], map[string]any{"learning_open": true, "revision": 1}, 200)
+	call("PATCH", baseB+"/learning-access", tokens["ch_teacher"], map[string]any{"learning_open": true, "revision": 1}, 200)
 	call("POST", baseA+"/join", tokens["ch_stu"], nil, 200)
 
 	draftBody := map[string]any{

@@ -101,10 +101,13 @@ func TestCoursewareRoles(t *testing.T) {
 	base := "/courses/" + course
 	call("GET", base, "", nil, 404)
 	call("PUT", base+"/members", teacher, map[string]string{"login": "assistant@example.invalid", "role": "ta"}, 200)
-	call("POST", base+"/publish", ta, nil, 403)
-	call("POST", base+"/publish", teacher, nil, 200)
+	call("POST", base+"/publish", teacher, nil, 410)
+	call("PATCH", base+"/learning-access", ta, map[string]any{"learning_open": true, "revision": 1}, 403)
+	call("PATCH", base, teacher, map[string]any{"title": "权限练习", "visibility": "public", "enrollment_mode": "self", "revision": 1}, 200)
+	call("PATCH", base+"/learning-access", teacher, map[string]any{"learning_open": true, "revision": 2}, 200)
+	call("GET", base+"/members", ta, nil, 200)
 	call("POST", base+"/join", student, nil, 200)
-	for _, actor := range []string{student, ta, other} {
+	for _, actor := range []string{student, other} {
 		call("GET", base+"/members", actor, nil, 403)
 	}
 	call("GET", base+"/members", "", nil, 401)
@@ -183,7 +186,7 @@ func TestCoursewareRoles(t *testing.T) {
 	otherCourse := id(call("POST", "/courses", admin, makeCourse, 201))
 	delete(lesson, "chapter_id")
 	call("POST", "/courses/"+otherCourse+"/lessons", teacher, lesson, 400)
-	settings := map[string]string{"title": "私有课", "visibility": "private", "invite": "rotate"}
+	settings := map[string]any{"title": "私有课", "visibility": "private", "enrollment_mode": "invite", "rotate_code": true, "revision": 3}
 	var invite struct {
 		Code string `json:"join_code"`
 	}
@@ -191,6 +194,7 @@ func TestCoursewareRoles(t *testing.T) {
 	call("GET", base, other, nil, 404)
 	call("POST", base+"/join", other, nil, 403)
 	old := invite.Code
+	settings["revision"] = 4
 	_ = json.Unmarshal(call("PATCH", base, teacher, settings, 200), &invite)
 	call("POST", "/courses/join-by-code", other, map[string]string{"code": old}, 403)
 	call("POST", "/courses/join-by-code", other, map[string]string{"code": invite.Code}, 200)
@@ -221,6 +225,6 @@ func TestCoursewareRoles(t *testing.T) {
 	call("DELETE", "/courses/"+otherCourse, student, nil, 403)
 	call("DELETE", "/courses/"+otherCourse, admin, nil, 200)
 	call("GET", "/courses/"+otherCourse, teacher, nil, 404)
-	call("POST", base+"/archive", admin, nil, 200)
+	call("POST", base+"/archive", admin, map[string]int{"revision": 5}, 200)
 	content("", 403)
 }

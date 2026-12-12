@@ -328,7 +328,7 @@ func TestRejudgeAndStream(t *testing.T) {
 	call("GET", stream, "student", "", 404)
 	call("GET", history, "student", "", 404)
 	call("GET", "/submissions/1", "student", "", 404)
-	exec("UPDATE courses SET status='archived'")
+	exec("UPDATE courses SET status='archived',archived_at=now()")
 	call("POST", batch, "teacher", "{}", 403)
 	call("GET", export, "teacher", "", 200)
 	exec("UPDATE courses SET deleted_at=now()")

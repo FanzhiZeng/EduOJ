@@ -28,37 +28,38 @@ func (s *Server) queryJSON(w http.ResponseWriter, r *http.Request, q string, arg
 }
 func (s *Server) courses(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY v.id),'[]') FROM (
-      SELECT c.id,c.title,c.slug,c.description,c.status,c.visibility,(c.join_code IS NOT NULL) invite_required,COALESCE(m.role,'guest') AS role
+      SELECT c.id,c.title,c.slug,c.description,c.status,c.visibility,c.revision,c.archived_at,c.learning_open,c.enrollment_mode,(c.join_code IS NOT NULL) invite_required,COALESCE(m.role,'guest') AS role
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
-      WHERE c.deleted_at IS NULL AND ((c.status='published' AND (c.visibility='public' OR m.user_id IS NOT NULL)) OR m.role IN ('teacher','ta') OR $2='admin')
+      WHERE c.deleted_at IS NULL AND ((c.archived_at IS NULL AND c.visibility='public') OR m.role IS NOT NULL OR $2='admin')
     ) v`, u.ID, u.GlobalRole)
 }
 func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `WITH visible AS (
       SELECT c.*,COALESCE(m.role,'guest') role,($3='admin' OR m.role IN ('teacher','ta')) staff
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
-      WHERE c.deleted_at IS NULL AND c.id=$2 AND ((c.status='published' AND (c.visibility='public' OR m.user_id IS NOT NULL)) OR m.role IN ('teacher','ta') OR $3='admin')
+      WHERE c.deleted_at IS NULL AND c.id=$2 AND ((c.archived_at IS NULL AND c.visibility='public') OR m.role IS NOT NULL OR $3='admin')
     ) SELECT jsonb_build_object('id',c.id,'title',c.title,'status',c.status,'role',c.role,'visibility',c.visibility,'description',c.description,
+      'revision',c.revision,'archived_at',c.archived_at,'learning_open',c.learning_open,'enrollment_mode',c.enrollment_mode,
       'join_code',CASE WHEN c.staff THEN c.join_code END,'invite_required',c.join_code IS NOT NULL,
       'chapters',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',ch.id,'title',ch.title,'sort_order',ch.sort_order) ORDER BY ch.sort_order,ch.id)
-        FROM chapters ch WHERE ch.course_id=c.id),'[]'),
+        FROM chapters ch WHERE ch.course_id=c.id AND (c.staff OR c.learning_open)),'[]'),
       'lessons',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',l.id,'title',l.title,'revision',l.revision,'is_published',l.is_published,
         'chapter_id',l.chapter_id,'sort_order',l.sort_order,'is_free_preview',l.is_free_preview,'content_type',l.content_type,
         'asset_id',CASE WHEN c.role<>'guest' OR c.staff OR l.is_free_preview THEN l.primary_asset_id END,
         'filename',CASE WHEN c.role<>'guest' OR c.staff OR l.is_free_preview THEN (SELECT a.original_filename FROM courseware_assets a WHERE a.id=l.primary_asset_id) END,
         'content_md',CASE WHEN c.role<>'guest' OR c.staff OR l.is_free_preview THEN l.content_md END) ORDER BY l.sort_order,l.id)
-        FROM lessons l WHERE l.course_id=c.id AND (l.is_published OR c.staff)),'[]'),
+        FROM lessons l WHERE l.course_id=c.id AND ((c.learning_open AND l.is_published) OR c.staff)),'[]'),
       'choices',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
         'type',e.type,'prompt_md',e.prompt_md,'max_score',e.max_score,'revision',e.grading_rule_version,
         'is_published',e.is_published,'options',e.choice_config->'options','partial_credit',e.choice_config->'partial_credit')
         || CASE WHEN c.staff THEN e.choice_config ELSE '{}'::jsonb END ORDER BY e.id)
         FROM exercises e JOIN lessons l ON l.id=e.lesson_id WHERE e.course_id=c.id AND e.type<>'programming'
-        AND (c.staff OR (c.role='student' AND c.status='published' AND e.is_published AND l.is_published))), '[]'),
+        AND (c.staff OR (c.role='student' AND c.learning_open AND e.is_published AND l.is_published))), '[]'),
       'exercises',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
         'prompt_md',e.prompt_md,'samples',p.samples_json,'languages',p.allowed_languages,'template_version',p.template_version,
         'starter_codes',COALESCE((SELECT jsonb_object_agg(t.language,t.starter_code) FROM oj_problem_templates t WHERE t.exercise_id=e.id AND (c.staff OR t.language=ANY(p.allowed_languages))),'{}'::jsonb),'time_limit_ms',p.time_limit_ms,'memory_limit_mb',p.memory_limit_mb) ORDER BY e.id)
         FROM exercises e JOIN oj_problems p ON p.exercise_id=e.id JOIN lessons l ON l.id=e.lesson_id
-        WHERE e.course_id=c.id AND (c.role<>'guest' OR c.staff) AND ((e.is_published AND l.is_published) OR c.staff)),'[]'))
+        WHERE e.course_id=c.id AND (c.role<>'guest' OR c.staff) AND ((c.learning_open AND e.is_published AND l.is_published) OR c.staff)),'[]'))
       FROM visible c`, u.ID, id(r), u.GlobalRole)
 }
 func (s *Server) join(w http.ResponseWriter, r *http.Request, u user) {
@@ -66,8 +67,7 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request, u user) {
 	s.action(w, err)
 }
 func (s *Server) publish(w http.ResponseWriter, r *http.Request, u user) {
-	err := teaching.Publish(r.Context(), s.DB, u.ID, id(r))
-	s.action(w, err)
+	fail(w, http.StatusGone, "整课发布已停用，请单独设置学习入口和内容可见性")
 }
 func (s *Server) action(w http.ResponseWriter, err error) {
 	if errors.Is(err, teaching.ErrForbidden) {

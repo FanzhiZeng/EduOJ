@@ -190,28 +190,29 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 	call("PUT", baseA+"/members", tokens["qa_t1"], map[string]string{"login": "qa_ta", "role": "ta"}, 200)
 	// TAs can edit settings in their course, but cannot publish it or manage its roster.
 	ta := tokens["qa_ta"]
-	settings := map[string]string{"title": "QA 课程 A", "visibility": "public", "invite": "rotate"}
-	call("POST", baseA+"/publish", ta, nil, 403)
+	settings := map[string]any{"title": "QA 课程 A", "visibility": "public", "enrollment_mode": "invite", "revision": 1}
+	call("PATCH", baseA+"/learning-access", ta, map[string]any{"learning_open": true, "revision": 1}, 403)
 	call("PATCH", baseA, ta, settings, 200)
 	detail, _ := call("GET", baseA, ta, nil, 200)
 	if !bytes.Contains(detail, []byte(`"join_code":"`)) {
 		t.Fatal("missing TA invite code")
 	}
-	settings["invite"] = "off"
+	settings["enrollment_mode"] = "self"
+	settings["revision"] = 2
 	call("PATCH", baseA, ta, settings, 200)
-	call("GET", baseA+"/members", ta, nil, 403)
+	call("GET", baseA+"/members", ta, nil, 200)
 	call("PUT", baseA+"/members", ta, map[string]string{"login": "qa_ta", "role": "teacher"}, 403)
 	call("DELETE", baseA+"/members/"+ids["qa_t1"], ta, nil, 403)
-	call("POST", baseA+"/archive", ta, nil, 403)
+	call("POST", baseA+"/archive", ta, map[string]int{"revision": 1}, 403)
 	call("DELETE", baseA, ta, nil, 403)
-	call("POST", baseB+"/publish", ta, nil, 403)
+	call("PATCH", baseB+"/learning-access", ta, map[string]any{"learning_open": true, "revision": 1}, 403)
 	call("PATCH", baseB, ta, settings, 403)
-	call("POST", baseB+"/archive", ta, nil, 403)
+	call("POST", baseB+"/archive", ta, map[string]int{"revision": 1}, 403)
 	call("DELETE", baseB, ta, nil, 403)
 	call("GET", "/admin/users", ta, nil, 403)
 
-	call("POST", baseA+"/publish", tokens["qa_t1"], nil, 200)
-	call("POST", baseB+"/publish", tokens["qa_t1"], nil, 200)
+	call("PATCH", baseA+"/learning-access", tokens["qa_t1"], map[string]any{"learning_open": true, "revision": 3}, 200)
+	call("PATCH", baseB+"/learning-access", tokens["qa_t1"], map[string]any{"learning_open": true, "revision": 1}, 200)
 	call("POST", baseA+"/join", tokens["qa_stu"], nil, 200)
 
 	// 4. Cross-course chapter and asset IDOR checks.
@@ -314,10 +315,10 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 	}, 200)
 	assertAsset("", 200)
 
-	call("PATCH", baseA, tokens["qa_t1"], map[string]string{
-		"title":      "QA 课程 A",
-		"visibility": "private",
-		"invite":     "keep",
+	call("PATCH", baseA, tokens["qa_t1"], map[string]any{
+		"title":           "QA 课程 A",
+		"visibility":      "private",
+		"enrollment_mode": "manual", "revision": 4,
 	}, 200)
 	assertAsset("", 403)
 	assertAsset(tokens["qa_out"], 403)
@@ -326,7 +327,7 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 	// 6. Concurrent deactivation of teacher 1 vs removal of teacher 2 must preserve >=1 active teacher.
 	call("PUT", baseA+"/members", tokens["qa_t1"], map[string]string{"login": "qa_t2", "role": "teacher"}, 200)
 	// First soft-delete course B so qa_t1 is only sole-teacher candidate on course A.
-	call("POST", baseB+"/archive", admin, nil, 200)
+	call("POST", baseB+"/archive", admin, map[string]int{"revision": 2}, 200)
 	call("GET", baseB+"/members", admin, nil, 200)
 	call("GET", baseB+"/members", tokens["qa_out"], nil, 403)
 	call("PUT", baseB+"/members", admin, map[string]string{"login": "qa_out", "role": "student"}, 403)
@@ -353,5 +354,94 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 	}
 	if seen[200] != 1 || seen[409] != 1 {
 		t.Fatalf("concurrent deactivate vs remove last teacher race: got %v, want one 200 and one 409", seen)
+	}
+
+	// Batch 2: exercise the entire lifetime without publishing any content in bulk.
+	created, _ := call("POST", "/courses", admin, map[string]string{"slug": "course-state", "title": "状态测试", "teacher": "qa_out"}, 201)
+	key := mustID(created)
+	base := "/courses/" + key
+	get := func(token string) string {
+		data, _ := call("GET", base, token, nil, 200)
+		return string(data)
+	}
+	require := func(data string, parts ...string) {
+		t.Helper()
+		for _, part := range parts {
+			if !strings.Contains(data, part) {
+				t.Fatalf("missing %s from %s", part, data)
+			}
+		}
+	}
+	require(get(admin), `"visibility":"private"`, `"learning_open":false`, `"enrollment_mode":"manual"`, `"join_code":null`)
+	call("GET", base, "", nil, 404)
+	call("POST", base+"/join", tokens["qa_stu"], nil, 403)
+	call("PUT", base+"/members", admin, map[string]string{"login": "qa_ta", "role": "ta"}, 200)
+	call("POST", base+"/students", ta, map[string]string{"login": "qa_stu", "role": "teacher"}, 400)
+	call("POST", base+"/students", tokens["qa_stu"], map[string]string{"login": "qa_stu"}, 403)
+	call("POST", base+"/students", ta, map[string]string{"login": "qa_stu"}, 201)
+	call("POST", base+"/students", ta, map[string]string{"login": "qa_out"}, 200)
+	require(get(tokens["qa_out"]), `"role":"teacher"`)
+	call("POST", base+"/students", ta, map[string]string{"login": "qa_stu"}, 200)
+	call("POST", base+"/students", tokens["qa_stu"], map[string]string{"login": "qa_t2"}, 403)
+	call("GET", base+"/members", ta, nil, 200)
+	call("POST", base+"/chapters", ta, map[string]any{"title": "hidden chapter"}, 200)
+	for _, v := range []bool{false, true} {
+		call("POST", base+"/lessons", ta, map[string]any{"title": fmt.Sprintf("lesson-%t", v), "content_type": "markdown", "content_md": "preview-body", "is_published": v, "is_free_preview": true}, 201)
+	}
+	config := map[string]any{"title": "状态测试", "visibility": "private", "enrollment_mode": "self", "revision": 1}
+	call("PATCH", base, ta, config, 400)
+	config["visibility"] = "public"
+	call("PATCH", base, ta, config, 200)
+	call("PATCH", base, ta, config, 409)
+	require(get(""), `"lessons":[]`, `"chapters":[]`)
+	require(get(tokens["qa_stu"]), `"lessons":[]`, `"role":"student"`)
+	call("POST", base+"/join", ta, nil, 200)
+	require(get(ta), `"role":"ta"`)
+	call("POST", base+"/publish", admin, nil, 410)
+	access := map[string]any{"learning_open": true, "revision": 2}
+	call("PATCH", base+"/learning-access", ta, access, 403)
+	call("PATCH", base+"/learning-access", tokens["qa_out"], access, 200)
+	call("PATCH", base+"/learning-access", admin, access, 409)
+	opened := get(tokens["qa_stu"])
+	require(opened, "lesson-true", "preview-body")
+	if strings.Contains(opened, "lesson-false") {
+		t.Fatal("opening course exposed hidden lesson")
+	}
+	require(get(""), "preview-body")
+	access["learning_open"] = false
+	access["revision"] = 3
+	call("PATCH", base+"/learning-access", admin, access, 200)
+	require(get(""), `"lessons":[]`)
+	call("GET", base+"/gradebook/matrix", tokens["qa_stu"], nil, 200)
+	access["learning_open"] = true
+	access["revision"] = 4
+	call("PATCH", base+"/learning-access", admin, access, 200)
+	config["enrollment_mode"] = "invite"
+	config["revision"] = 5
+	data, _ := call("PATCH", base, ta, config, 200)
+	var join struct {
+		Code string `json:"join_code"`
+	}
+	if json.Unmarshal(data, &join) != nil || len(join.Code) != 8 || strings.Contains(get(""), join.Code) {
+		t.Fatal("bad invite visibility")
+	}
+	call("POST", base+"/archive", admin, map[string]int{"revision": 6}, 200)
+	call("GET", base, "", nil, 404)
+	require(get(tokens["qa_stu"]), "lesson-true", `"enrollment_mode":"manual"`)
+	call("GET", base+"/members", ta, nil, 200)
+	call("POST", base+"/students", ta, map[string]string{"login": "qa_t2"}, 403)
+	call("POST", base+"/restore", ta, map[string]int{"revision": 7}, 403)
+	account := "/admin/users/" + ids["qa_out"]
+	call("PATCH", account, admin, map[string]bool{"is_active": false}, 200)
+	call("POST", base+"/restore", admin, map[string]int{"revision": 7}, 409)
+	call("PATCH", account, admin, map[string]bool{"is_active": true}, 200)
+	call("POST", base+"/restore", admin, map[string]int{"revision": 7}, 200)
+	require(get(admin), `"learning_open":true`, `"enrollment_mode":"manual"`, `"join_code":null`)
+	call("POST", "/courses/join-by-code", tokens["qa_stu"], map[string]string{"code": join.Code}, 403)
+	call("POST", base+"/join", tokens["qa_stu"], nil, 403)
+	var auditOK bool
+	if err := db.QueryRowContext(ctx, `SELECT count(*)=7 AND NOT bool_or(meta_json::text LIKE '%'||$2||'%') FROM audit_logs
+ WHERE course_id=$1 AND action IN ('course.settings','course.learning_access','course.archive','course.restore')`, key, join.Code).Scan(&auditOK); err != nil || !auditOK {
+		t.Fatal("missing or unredacted audit", err)
 	}
 }

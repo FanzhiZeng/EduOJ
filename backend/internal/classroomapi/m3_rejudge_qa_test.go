@@ -278,7 +278,7 @@ func TestM3RejudgeFencingSEVsZeroAndCrossCourseQA(t *testing.T) {
 	}
 
 	// 5. Archived course: staff read-only works, rejudge writes denied.
-	if _, err := db.ExecContext(ctx, "UPDATE courses SET status='archived' WHERE id=$1", courseA); err != nil {
+	if _, err := db.ExecContext(ctx, "UPDATE courses SET status='archived',archived_at=now() WHERE id=$1", courseA); err != nil {
 		t.Fatal(err)
 	}
 	call("GET", fmt.Sprintf("/courses/%d/submissions", courseA), tokens["rj_ta_a"], "", 200)
