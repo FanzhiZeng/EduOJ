@@ -139,9 +139,7 @@ func (s *Server) saveChoice(w http.ResponseWriter, r *http.Request, u user) {
 		err = tx.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,type,choice_config,is_published,is_visible)
    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING id,grading_rule_version`, course, b.Lesson, b.Title, b.Prompt, b.Max, b.Kind, config, b.Visible).Scan(&exercise, &version)
 	}
-	if err == nil {
-		err = tx.Commit()
-	}
+	courseRev, err := commitContent(ctx, tx, course, err)
 	if err != nil {
 		managementError(w, err)
 		return
@@ -150,7 +148,7 @@ func (s *Server) saveChoice(w http.ResponseWriter, r *http.Request, u user) {
 	if editing {
 		status = http.StatusOK
 	}
-	reply(w, status, map[string]any{"id": exercise, "revision": version})
+	reply(w, status, map[string]any{"id": exercise, "revision": version, "course_revision": courseRev})
 }
 
 func choiceScore(config choiceConfig, selected []int, max int) (string, float64) {

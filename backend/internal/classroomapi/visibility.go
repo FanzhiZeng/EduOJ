@@ -20,6 +20,18 @@ func contentSnapshot(ctx context.Context, tx *sql.Tx, course int64, kind string,
 	return data, err
 }
 
+// Read under the same course lock even for edits that leave the revision unchanged.
+func commitContent(ctx context.Context, tx *sql.Tx, course int64, err error) (int64, error) {
+	var revision int64
+	if err == nil {
+		err = tx.QueryRowContext(ctx, "SELECT revision FROM courses WHERE id=$1", course).Scan(&revision)
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
+	return revision, err
+}
+
 type contentChange struct {
 	course, key int64
 	kind        string

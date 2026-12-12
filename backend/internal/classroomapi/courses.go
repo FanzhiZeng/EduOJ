@@ -179,9 +179,10 @@ func (s *Server) mySubmissions(w http.ResponseWriter, r *http.Request, u user) {
 
 func (s *Server) gradebook(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `SELECT COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.student,v.exercise_id)
-      FROM (SELECT g.user_id,u.display_name AS student,g.exercise_id,e.title,g.score FROM exercise_grades g
+      FROM (SELECT g.user_id,u.display_name AS student,g.exercise_id,
+        CASE WHEN $3='admin' OR m.role IN ('teacher','ta') OR c.learning_open THEN e.title ELSE '已关闭的习题' END AS title,g.score FROM exercise_grades g
         JOIN users u ON u.id=g.user_id AND u.global_role<>'admin' JOIN exercise_access_v14 e ON e.id=g.exercise_id AND e.effective_visible
-        WHERE g.course_id=c.id AND ($3='admin' OR m.role IN ('teacher','ta') OR (g.user_id=$1 AND c.learning_open))) v),'[]')
+        WHERE g.course_id=c.id AND ($3='admin' OR m.role IN ('teacher','ta') OR g.user_id=$1)) v),'[]')
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
       WHERE c.deleted_at IS NULL AND c.id=$2 AND (m.role IS NOT NULL OR $3='admin')`, u.ID, id(r), u.GlobalRole)
 }
@@ -279,9 +280,10 @@ func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
 			return
 		}
 	}
-	if err != nil || tx.Commit() != nil {
+	courseRev, err := commitContent(ctx, tx, course, err)
+	if err != nil {
 		fail(w, 503, "课时保存失败")
 		return
 	}
-	reply(w, code, map[string]int64{"id": lesson, "revision": revision})
+	reply(w, code, map[string]int64{"id": lesson, "revision": revision, "course_revision": courseRev})
 }

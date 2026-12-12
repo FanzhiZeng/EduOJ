@@ -130,7 +130,7 @@ function LessonEditor({course,courseRevision,lesson,chapters,done}:{course:numbe
     <label><input type="checkbox" checked={visible} onChange={e=>setVisible(e.target.checked)}/> 课时可见</label>
     <label><input type="checkbox" checked={material} onChange={e=>setMaterial(e.target.checked)}/> 课件可见</label>
     <small>隐藏课件保留本课时的习题。隐藏课时会同时隐藏其下的课件和习题。</small>
-    {error&&<p role="alert">{error}</p>}<div><button disabled={busy}>保存课时</button> <button className="quiet" type="button" disabled={busy} onClick={()=>setOpen(false)}>取消</button></div>
+    {error&&<p role="alert">{error} <button type="button" className="quiet" onClick={()=>{setOpen(false);setError("");done()}}>刷新课程</button></p>}<div><button disabled={busy}>保存课时</button> <button className="quiet" type="button" disabled={busy} onClick={()=>setOpen(false)}>取消</button></div>
   </form>;
 }
 

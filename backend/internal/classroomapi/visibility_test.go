@@ -76,7 +76,13 @@ func verifyVisibility(t *testing.T, db *sql.DB, tokens map[string]string, call f
 	denyFields(call("GET", base, student, nil, 200), "private-", "secret-")
 	chBody["is_visible"] = true
 	chBody["course_revision"] = 2
-	call("PUT", chPath, ta, chBody, 200)
+	var saved struct {
+		Revision int64 `json:"course_revision"`
+	}
+	must(json.Unmarshal(call("PUT", chPath, ta, chBody, 200), &saved))
+	if saved.Revision != 3 {
+		t.Fatal("expected course revision 3")
+	}
 	call("PUT", chPath, ta, chBody, 409)
 	guest := call("GET", base, "", nil, 200)
 	if !strings.Contains(string(guest), "private-body") {
@@ -194,6 +200,11 @@ func verifyVisibility(t *testing.T, db *sql.DB, tokens map[string]string, call f
 	checkHistory()
 	call("PATCH", path+"/visibility", ta, map[string]any{"is_visible": true, "course_revision": 8}, 200)
 	checkHistory()
+	grades := call("GET", base+"/gradebook", student, nil, 200)
+	denyFields(grades, "private-")
+	if !strings.Contains(string(grades), "已关闭的习题") {
+		t.Fatalf("missing redacted grades %s", grades)
+	}
 	call("POST", base+"/archive", teacher, map[string]any{"revision": 9}, 200)
 	call("POST", qpath+"/submissions", ta, answer, 403)
 }

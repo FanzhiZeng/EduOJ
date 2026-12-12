@@ -351,12 +351,10 @@ func (s *Server) chapter(w http.ResponseWriter, r *http.Request, u user) {
 			err = change.record(ctx, tx, u.ID)
 		}
 	}
-	if err == nil {
-		err = tx.Commit()
-	}
+	courseRev, err := commitContent(ctx, tx, course, err)
 	if err != nil {
 		managementError(w, err)
 		return
 	}
-	reply(w, 200, map[string]int64{"id": key})
+	reply(w, 200, map[string]int64{"id": key, "course_revision": courseRev})
 }

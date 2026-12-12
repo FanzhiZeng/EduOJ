@@ -158,7 +158,7 @@ export function Chapters({course,refresh}:{course:Detail;refresh:()=>void}){
       <option value="">新增章节</option>
       {course.chapters?.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}
     </select></label>
-    <form aria-label="章节设置" key={key} onSubmit={save}>
+    <form aria-label="章节设置" key={`${key}-${course.revision}-${course.chapters?.length}`} onSubmit={save}>
       <label>章节名称<input name="title" required maxLength={160} defaultValue={selected?.title}/></label>
       <label>排序号<input name="sort_order" type="number" defaultValue={selected?.sort_order??0}/></label>
       <label><input name="visible" type="checkbox" defaultChecked={selected?.is_visible}/> 章节可见</label>
