@@ -56,7 +56,7 @@ func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
         FROM exercise_access_v14 e WHERE e.course_id=c.id AND e.type<>'programming'
         AND (c.staff OR (c.role='student' AND c.learning_open AND e.effective_visible))), '[]'),
       'exercises',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
-        'prompt_md',e.prompt_md,'is_visible',e.is_visible,'effective_visible',e.effective_visible,'purpose',e.purpose,'revision',e.grading_rule_version,'samples',p.samples_json,'languages',p.allowed_languages,'template_version',p.template_version,
+        'prompt_md',e.prompt_md,'is_visible',e.is_visible,'effective_visible',e.effective_visible,'purpose',e.purpose,'max_score',e.max_score,'revision',e.grading_rule_version,'samples',p.samples_json,'languages',p.allowed_languages,'template_version',p.template_version,
         'starter_codes',COALESCE((SELECT jsonb_object_agg(t.language,t.starter_code) FROM oj_problem_templates t WHERE t.exercise_id=e.id AND (c.staff OR t.language=ANY(p.allowed_languages))),'{}'::jsonb),'time_limit_ms',p.time_limit_ms,'memory_limit_mb',p.memory_limit_mb) ORDER BY e.id)
         FROM exercise_access_v14 e JOIN oj_problems p ON p.exercise_id=e.id
         WHERE e.course_id=c.id AND (c.role<>'guest' OR c.staff) AND ((c.learning_open AND e.effective_visible) OR c.staff)),'[]'))
@@ -175,16 +175,6 @@ func (s *Server) mySubmissions(w http.ResponseWriter, r *http.Request, u user) {
  WHERE s.course_id=c.id AND s.user_id=$1 AND ($4::bigint=0 OR s.id<$4) ORDER BY s.id DESC LIMIT 20
  ) v),'[]') FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
  WHERE c.id=$2 AND c.deleted_at IS NULL AND (m.role IS NOT NULL OR $3='admin')`, u.ID, id(r), u.GlobalRole, before)
-}
-
-func (s *Server) gradebook(w http.ResponseWriter, r *http.Request, u user) {
-	s.queryJSON(w, r, `SELECT COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.student,v.exercise_id)
-      FROM (SELECT g.user_id,u.display_name AS student,g.exercise_id,
-        CASE WHEN $3='admin' OR m.role IN ('teacher','ta') OR c.learning_open THEN e.title ELSE '已关闭的习题' END AS title,g.score FROM exercise_grades g
-        JOIN users u ON u.id=g.user_id AND u.global_role<>'admin' JOIN exercise_access_v14 e ON e.id=g.exercise_id AND e.effective_visible
-        WHERE g.course_id=c.id AND ($3='admin' OR m.role IN ('teacher','ta') OR g.user_id=$1)) v),'[]')
-      FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
-      WHERE c.deleted_at IS NULL AND c.id=$2 AND (m.role IS NOT NULL OR $3='admin')`, u.ID, id(r), u.GlobalRole)
 }
 
 func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {

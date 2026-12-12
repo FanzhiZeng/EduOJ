@@ -49,7 +49,7 @@ func TestRejudgeAndStream(t *testing.T) {
 	exec(`INSERT INTO courses(slug,title,description,created_by,status,learning_open) VALUES('test','lab','',1,'published',true);
  INSERT INTO course_members VALUES(1,1,'teacher'),(1,2,'student'),(1,3,'ta');
  INSERT INTO lessons(course_id,title,content_md,is_visible) VALUES(1,'lesson','',true);
- INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_visible) VALUES(1,1,'add','',100,true);
+ INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_visible,purpose) VALUES(1,1,'add','',100,true,'graded');
  INSERT INTO oj_problems(exercise_id,time_limit_ms,memory_limit_mb) VALUES(1,1000,128);
  INSERT INTO oj_testcases(exercise_id,testcase_version,case_no,input_rel_path,output_rel_path,input_bytes,output_bytes)
  SELECT 1,v,n,'hidden.in','hidden.out',1,1 FROM generate_series(1,2) v,generate_series(1,10) n`)
@@ -292,8 +292,8 @@ func TestRejudgeAndStream(t *testing.T) {
 		t.Fatal(own)
 	}
 	exec(`INSERT INTO course_members VALUES(1,4,'student');
- INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_visible,type,choice_config)
- VALUES(1,1,'choice','',5,true,'single_choice','{}'),(1,1,'draft','',100,false,'single_choice','{}');
+ INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_visible,type,choice_config,purpose)
+ VALUES(1,1,'choice','',5,true,'single_choice','{}','graded'),(1,1,'draft','',100,false,'single_choice','{}','graded');
  INSERT INTO exercise_submissions(course_id,exercise_id,user_id,choice_result,is_trial) VALUES
  (1,2,2,'{"score":2.5,"max_score":5,"status":"partial"}',false),
  (1,2,2,'{"score":0,"max_score":5,"status":"incorrect"}',false),

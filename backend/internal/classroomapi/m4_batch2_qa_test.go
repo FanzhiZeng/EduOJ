@@ -225,6 +225,10 @@ func TestBatch2CourseLifecycleRosterAndAuditQA(t *testing.T) {
 		"type": "single_choice", "title": "单选", "prompt_md": "选 A", "options": []string{"A", "B"},
 		"correct": []int{0}, "explanation_md": "", "partial_credit": false, "max_score": 10, "lesson_id": lessonA, "is_visible": true,
 	}, 201))
+	// The admin-exclusion assertion below uses a graded assignment.
+	if _, err := db.Exec("UPDATE exercises SET purpose='graded' WHERE id=$1", choiceA); err != nil {
+		t.Fatal(err)
+	}
 	// Student submits before archive, then course is archived -> read-only review works, new submission rejected.
 	call("POST", fmt.Sprintf("/exercises/%d/submissions", choiceA), tokens["b2_stu1"], map[string]any{"answer": []int{0}, "revision": 1}, 201)
 	call("POST", baseA+"/archive", tokens["b2_t1"], map[string]int{"revision": 4}, 200)

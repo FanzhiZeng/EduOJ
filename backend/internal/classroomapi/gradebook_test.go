@@ -7,13 +7,12 @@ import (
 )
 
 func TestGradeSummaryAndCSV(t *testing.T) {
-	g := gradeReport{Class: true, Exercises: []gradeColumn{{1, "单选,题", 5}, {2, "编程", 100}},
-		Students: []gradeRow{
-			{Username: "a", Display: " \t=1+1", Scores: map[int64]float64{1: 2.5, 2: 100}},
-			{Username: "b", Display: "张,三", Scores: map[int64]float64{1: 0}},
-			{Username: "c", Display: "＋1", Scores: map[int64]float64{}},
-		}}
-	g.summarize()
+	g := gradeReport{Class: true, Exercises: []gradeColumn{{ID: 1, Title: "单选,题", Max: 5, Included: true}, {ID: 2, Title: "编程", Max: 100, Included: true}}}
+	g.summarize([]gradeInput{
+		{gradeRow{Username: "a", Display: " \t=1+1"}, map[int64]gradeMark{1: {250, false}, 2: {10000, true}}},
+		{gradeRow{Username: "b", Display: "张,三"}, map[int64]gradeMark{1: {0, false}}},
+		{gradeRow{Username: "c", Display: "＋1"}, nil},
+	})
 	if g.Maximum != 105 || g.Average == nil || *g.Average != 34.17 || g.Rates[1] != 0 || g.Rates[2] != 33.33 {
 		t.Fatalf("summary: %+v", g)
 	}
@@ -29,9 +28,16 @@ func TestGradeSummaryAndCSV(t *testing.T) {
 		t.Fatal(rows)
 	}
 }
+func TestRoundedWAAndPractice(t *testing.T) {
+	g := gradeReport{Class: true, Exercises: []gradeColumn{{ID: 1, Max: 1, Included: true}, {ID: 2, Max: 10, Purpose: "practice"}}}
+	g.summarize([]gradeInput{{Marks: map[int64]gradeMark{1: {100, false}, 2: {1000, true}}}, {}})
+	if g.Maximum != 1 || *g.Average != 0.5 || g.Rates[1] != 0 || g.Rates[2] != 50 || g.Students[0].Total != 1 {
+		t.Fatal(g)
+	}
+}
 func TestEmptyGradeReport(t *testing.T) {
-	for _, g := range []gradeReport{{Class: true, Exercises: []gradeColumn{{1, "题", 5}}}, {Class: true, Students: []gradeRow{{Username: "a"}}}, {Students: []gradeRow{{Username: "b"}}, Exercises: []gradeColumn{{1, "题", 5}}}} {
-		g.summarize()
+	for _, g := range []gradeReport{{Class: true, Exercises: []gradeColumn{{ID: 1, Max: 5, Included: true}}}, {Class: true}, {Exercises: []gradeColumn{{ID: 1, Max: 5, Included: true}}}} {
+		g.summarize(nil)
 		if g.Average != nil || g.Rates != nil {
 			t.Fatalf("unexpected class statistics: %+v", g)
 		}
