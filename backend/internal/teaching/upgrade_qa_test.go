@@ -207,9 +207,9 @@ func TestBatch1UpgradeEdgeCasesAndScalingQA(t *testing.T) {
 	check("SELECT purpose='graded' FROM exercises WHERE id=6")
 	exec("UPDATE exercise_submissions SET is_trial=NULL WHERE id=5")
 	check("SELECT reason='unknown_trial_flag' FROM upgrade_review_v14 WHERE submission_id=5")
-	exec("UPDATE courses SET deleted_at=now() WHERE id=2")
+	exec("UPDATE courses SET deleted_at=now(),enrollment_mode='manual' WHERE id=2")
 	check("SELECT NOT EXISTS(SELECT 1 FROM upgrade_review_v14 WHERE course_id=2)")
-	exec("UPDATE courses SET deleted_at=NULL WHERE id=2; UPDATE exercise_submissions SET is_trial=false WHERE id=5")
+	exec("UPDATE courses SET deleted_at=NULL,enrollment_mode='self' WHERE id=2; UPDATE exercise_submissions SET is_trial=false WHERE id=5")
 
 	// Course 3 (private draft without join_code) should NOT clutter course_upgrade_review;
 	// Course 4 (private draft with PRIV1234) MUST be recorded with had_code=true and join_code cleared.
