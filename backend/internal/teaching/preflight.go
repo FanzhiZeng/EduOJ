@@ -26,6 +26,34 @@ func CheckUpgrade(ctx context.Context, db *sql.DB, out io.Writer) error {
 	return tx.Commit()
 }
 
+// ReviewUpgrade lists non-sensitive identifiers and reasons. A nonempty
+// report blocks cutover but does not discard any historical submission.
+func ReviewUpgrade(ctx context.Context, db *sql.DB, out io.Writer) error {
+	rows, err := db.QueryContext(ctx, `SELECT row_to_json(q) FROM upgrade_review_v14 q ORDER BY course_id,exercise_id,submission_id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(out, data); err != nil {
+			return err
+		}
+		n++
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if n > 0 {
+		return fmt.Errorf("%d unresolved upgrade decisions; do not switch traffic", n)
+	}
+	return nil
+}
+
 func scanSnapshots(ctx context.Context, tx *sql.Tx, out io.Writer) error {
 	rows, err := tx.QueryContext(ctx, preflightSQL)
 	if err != nil {

@@ -14,7 +14,11 @@ import (
 
 func main() {
 	check := flag.Bool("check", false, "read-only grade audit of a database at migration 010 or later")
+	review := flag.Bool("review", false, "list unresolved migration decisions after 012 (read only)")
 	flag.Parse()
+	if *check && *review {
+		log.Fatal("choose either --check or --review")
+	}
 	if flag.NArg() != 0 {
 		log.Fatal("unexpected argument")
 	}
@@ -29,6 +33,12 @@ func main() {
 	defer db.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	if *review {
+		if err := teaching.ReviewUpgrade(ctx, db, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *check {
 		if err := teaching.CheckUpgrade(ctx, db, os.Stdout); err != nil {
 			log.Fatal(err)

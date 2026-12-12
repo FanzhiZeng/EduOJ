@@ -30,6 +30,7 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
+	checked := false
 	for _, name := range names {
 		data, err := scripts.ReadFile(name)
 		if err != nil {
@@ -47,7 +48,8 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		if err != sql.ErrNoRows {
 			return err
 		}
-		if name == "migrations/011_course_access.sql" {
+		if !checked && (name == "migrations/011_course_access.sql" || name == "migrations/012_grade_integrity.sql") {
+			checked = true
 			// Freeze data used for both the preflight and backfill. The application
 			// must be drained during this one-time upgrade.
 			if _, err = tx.ExecContext(ctx, `LOCK TABLE courses,course_members,users,chapters,lessons,exercises,exercise_submissions,submission_judge_runs,courseware_assets,oj_testcases,testcase_visibility_changes IN SHARE ROW EXCLUSIVE MODE`); err != nil {

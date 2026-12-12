@@ -291,6 +291,10 @@ func TestM3ChoicesAccessConcurrencyAndDemoIdempotency(t *testing.T) {
 	call("POST", choicePath+"/submissions", tokens["ch_teacher"], answer, 429)
 	call("POST", choicePath+"/submissions", tokens["ch_stu"], answer, 201)
 
+	var trialCount int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM exercise_submissions WHERE user_id=$1 AND choice_result IS NOT NULL AND is_trial`, userIDs["ch_teacher"]).Scan(&trialCount); err != nil || trialCount < 30 {
+		t.Fatalf("teacher submissions marked as trials: %d, %v", trialCount, err)
+	}
 	// 6. Member revocation immediately blocks both new submissions and previous answers.
 	call("DELETE", fmt.Sprintf("%s/members/%d", baseA, userIDs["ch_stu"]), tokens["ch_teacher"], nil, 200)
 	call("POST", choicePath+"/submissions", tokens["ch_stu"], map[string]any{"answer": []int{1}, "revision": 3}, 403)

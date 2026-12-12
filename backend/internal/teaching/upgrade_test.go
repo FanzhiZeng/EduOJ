@@ -78,8 +78,8 @@ func TestUpgradeFrom010(t *testing.T) {
  SELECT 1,1,1,1000,128,201,1,'WA',1.00,jsonb_agg(jsonb_build_object('case_no',n,'status',CASE WHEN n=201 THEN 'WA' ELSE 'AC' END) ORDER BY n),now() FROM generate_series(1,201) n;
  UPDATE exercise_submissions SET current_run_id=1 WHERE id=1;
  INSERT INTO exercise_submissions(course_id,exercise_id,user_id,choice_result) VALUES
- (1,2,3,'{"score":80,"max_score":100,"status":"partial"}'),
- (1,2,3,'{"score":45,"max_score":50,"status":"partial"}');
+ (1,2,3,'{"score":50,"max_score":100,"status":"partial"}'),
+ (1,2,3,'{"score":45,"max_score":45,"status":"correct"}');
  INSERT INTO exercise_submissions(course_id,exercise_id,user_id,choice_result)
  SELECT 1,2,i,'{"score":50,"max_score":50,"status":"correct"}'::jsonb FROM generate_series(1,5) i WHERE i<>3;
  INSERT INTO exercise_submissions(course_id,exercise_id,user_id,choice_result) VALUES
@@ -96,6 +96,23 @@ func TestUpgradeFrom010(t *testing.T) {
 	}
 	check("SELECT count(*)=10 AND to_regclass('audit_logs') IS NULL FROM eduoj_migrations")
 	exec("DELETE FROM exercise_submissions WHERE id>=8")
+	exec(`INSERT INTO exercise_submissions(course_id,exercise_id,user_id,choice_result) VALUES
+ (1,3,3,'{"score":4,"max_score":5,"status":"partial"}');
+ UPDATE submission_judge_runs SET score=0.50 WHERE id=1`)
+	out.Reset()
+	if CheckUpgrade(ctx, db, &out) == nil || !strings.Contains(out.String(), "case_score_mismatch") || !strings.Contains(out.String(), "choice_verdict_mismatch") {
+		t.Fatal(out.String())
+	}
+	exec(`UPDATE exercise_submissions SET choice_result='{"score":2.5,"max_score":5,"status":"partial"}' WHERE exercise_id=3;
+ UPDATE submission_judge_runs SET score=1 WHERE id=1;
+ INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score,status,finished_at)
+ VALUES(1,1,1,1000,128,1,100,'SE',now());
+ UPDATE exercise_submissions SET current_run_id=2 WHERE id=1`)
+	out.Reset()
+	if CheckUpgrade(ctx, db, &out) == nil || !strings.Contains(out.String(), "lost_effective_run") {
+		t.Fatal(out.String())
+	}
+	exec("UPDATE exercise_submissions SET current_run_id=1 WHERE id=1")
 	exec("UPDATE submission_judge_runs SET case_results_json='{}' WHERE id=1")
 	out.Reset()
 	if CheckUpgrade(ctx, db, &out) == nil || !strings.Contains(out.String(), "missing_case_results") {
@@ -114,6 +131,12 @@ func TestUpgradeFrom010(t *testing.T) {
 	check("SELECT bool_and(learning_open=(id<=4)) FROM courses")
 	check("SELECT visibility='private' AND join_code IS NULL FROM courses WHERE id=5")
 	check("SELECT count(*)=2 FROM course_upgrade_review")
+	check("SELECT count(*)=6 FROM upgrade_review_v14")
+	var report bytes.Buffer
+	if err := ReviewUpgrade(ctx, db, &report); err == nil || bytes.Count(report.Bytes(), []byte("\n")) != 6 || strings.Contains(report.String(), "HIDE1234") || strings.Contains(report.String(), "private-source") {
+		t.Fatal("review report must contain only safe metadata", err)
+	}
+	check("SELECT exercise_id=3 FROM upgrade_review_v14 WHERE reason='hidden_with_submissions'")
 	check("SELECT archived_at IS NOT NULL AND NOT learning_open FROM courses WHERE id=6")
 	check("SELECT deleted_at IS NOT NULL AND archived_at IS NULL FROM courses WHERE id=7")
 	check("SELECT is_visible AND is_free_preview AND asset_visible FROM lessons WHERE id=1")
@@ -124,10 +147,43 @@ func TestUpgradeFrom010(t *testing.T) {
 	check("SELECT bool_and(is_trial) FROM exercise_submissions WHERE user_id=1")
 	check("SELECT count(*)=3 FROM exercise_submissions WHERE is_trial IS NULL")
 	check("SELECT score_cents=9950 AND NOT passed AND NOT is_trial FROM exercise_grades_v14 WHERE exercise_id=1")
-	check("SELECT score_cents=4500 AND NOT passed FROM exercise_grades_v14 WHERE exercise_id=2 AND user_id=3")
+	check("SELECT score_cents=5000 AND passed FROM exercise_grades_v14 WHERE exercise_id=2 AND user_id=3")
 	exec("UPDATE exercises SET max_score=200 WHERE id=2")
-	check("SELECT score_cents=18000 FROM exercise_grades_v14 WHERE exercise_id=2 AND user_id=3")
+	check("SELECT score_cents=20000 FROM exercise_grades_v14 WHERE exercise_id=2 AND user_id=3")
 	check("SELECT score=1 AND max_score=1 FROM submission_judge_runs WHERE id=1")
+	// Two submissions with different pinned maxima: 80/100 loses to 45/50.
+	exec(`INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_published)
+ VALUES(1,1,'scale','',50,true)`)
+	for i, passed := range []int{8, 9} {
+		var sid, run int64
+		must(db.QueryRowContext(ctx, `INSERT INTO exercise_submissions(course_id,exercise_id,user_id,language,source_code,is_trial)
+ VALUES(1,4,3,'python3','pass',false) RETURNING id`).Scan(&sid))
+		must(db.QueryRowContext(ctx, `INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score)
+ VALUES($1,1,1,1000,128,10,$2) RETURNING id`, sid, 100-50*i).Scan(&run))
+		exec("UPDATE exercise_submissions SET current_run_id=$1 WHERE id=$2", run, sid)
+		claim, ok, err := ClaimRun(ctx, db, run, "batch1")
+		must(err)
+		if !ok {
+			t.Fatal("no claim")
+		}
+		cases := make([]CaseResult, 10)
+		for k := range cases {
+			cases[k] = CaseResult{Number: k + 1, Status: "AC"}
+			if k >= passed {
+				cases[k].Status = "WA"
+			}
+		}
+		wrote, err := FinishRun(ctx, db, claim, cases)
+		must(err)
+		if !wrote {
+			t.Fatal("result rejected")
+		}
+	}
+	check("SELECT score_cents=4500 AND NOT passed FROM exercise_grades_v14 WHERE exercise_id=4")
+	exec("UPDATE exercises SET max_score=200 WHERE id=4")
+	check("SELECT score_cents=18000 AND NOT passed FROM exercise_grades_v14 WHERE exercise_id=4")
+	check("SELECT sum(score)=125 FROM submission_judge_runs WHERE claimed_by='batch1'")
+	must(CheckUpgrade(ctx, db, &out))
 	exec(`INSERT INTO courses(slug,title,created_by) VALUES('new','new',1);
  INSERT INTO chapters(course_id,title) VALUES(8,'new');
  INSERT INTO lessons(course_id,title,content_md) VALUES(8,'new','');
@@ -139,6 +195,8 @@ func TestUpgradeFrom010(t *testing.T) {
 	for _, q := range []string{
 		"UPDATE courses SET enrollment_mode='self' WHERE id=8",
 		"UPDATE submission_judge_runs SET score=2 WHERE id=1",
+		"UPDATE submission_judge_runs SET score=0.5 WHERE id=1",
+		`UPDATE exercise_submissions SET choice_result='{"score":4,"max_score":5,"status":"correct"}' WHERE id=2`,
 		"UPDATE submission_judge_runs SET case_results_json='[]' WHERE id=1",
 		`UPDATE exercise_submissions SET choice_result='{"score":0,"max_score":0,"status":"incorrect"}' WHERE id=2`,
 		`UPDATE exercise_submissions SET choice_result='{"score":"x","max_score":5,"status":"incorrect"}' WHERE id=2`,

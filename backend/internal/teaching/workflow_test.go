@@ -48,10 +48,21 @@ func TestClassroomWorkflow(t *testing.T) {
 	teacher := number("SELECT id FROM users WHERE username='teacher'")
 	student := number("SELECT id FROM users WHERE username='student'")
 	must(demo.Install(ctx, db, "teacher"))
+	if number("SELECT count(*) FROM courses WHERE visibility='private' AND enrollment_mode='manual' AND NOT learning_open AND join_code IS NULL") != 2 ||
+		number("SELECT count(*) FROM exercises WHERE NOT is_visible AND purpose='practice'") != 3 {
+		t.Fatal("demo course defaults")
+	}
+	exec("UPDATE courses SET visibility='public',enrollment_mode='self',learning_open=true WHERE slug='eduoj-guide'")
+	exec("UPDATE exercises SET is_visible=true,purpose='graded',max_score=25 WHERE course_id=(SELECT id FROM courses WHERE slug='eduoj-guide')")
+	exec("UPDATE lessons SET is_visible=true,asset_visible=true WHERE course_id=(SELECT id FROM courses WHERE slug='eduoj-guide')")
 	exec("UPDATE lessons SET title='教师编辑过的课时' WHERE course_id=(SELECT id FROM courses WHERE slug='eduoj-guide')")
 	must(demo.Install(ctx, db, "teacher"))
 	if number("SELECT count(*) FROM courses") != 2 || number("SELECT count(*) FROM lessons WHERE title='教师编辑过的课时'") != 1 {
 		t.Fatal("reinstall changed the course catalog")
+	}
+	if number(`SELECT count(*) FROM exercises e JOIN courses c ON c.id=e.course_id JOIN lessons l ON l.id=e.lesson_id
+ WHERE c.slug='eduoj-guide' AND c.visibility='public' AND c.enrollment_mode='self' AND c.learning_open AND l.is_visible AND l.asset_visible AND e.is_visible AND e.purpose='graded' AND e.max_score=25`) != 2 {
+		t.Fatal("reinstall overwrote teaching settings")
 	}
 	course := number("SELECT id FROM courses WHERE slug='python-intro'")
 	exercise := number("SELECT id FROM exercises WHERE course_id=$1", course)

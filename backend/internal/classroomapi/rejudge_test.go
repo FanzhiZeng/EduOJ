@@ -150,6 +150,11 @@ func TestRejudgeAndStream(t *testing.T) {
 	}
 	grade(90)
 	checkGrade(90)
+	var trial bool
+	must(db.QueryRow("SELECT is_trial FROM exercise_submissions WHERE id=1").Scan(&trial))
+	if trial {
+		t.Fatal("student submission incorrectly marked as trial")
+	}
 	call("GET", matrix, "outsider", "", 404)
 	call("GET", export, "outsider", "", 404)
 	call("GET", export, "student", "", 403)
@@ -157,6 +162,7 @@ func TestRejudgeAndStream(t *testing.T) {
 	// A single platform user can have four different course roles.
 	exec(`INSERT INTO courses(slug,title,description,created_by,status) VALUES
  ('roster-b','B','',1,'published'),('roster-c','C','',3,'published'),('roster-d','D','',1,'published');
+ UPDATE courses SET visibility='public' WHERE slug='roster-d';
  INSERT INTO course_members VALUES(2,1,'teacher'),(2,3,'student'),(3,3,'teacher'),(4,1,'teacher')`)
 	if !strings.Contains(call("GET", "/me", "assistant", "", 200), `"global_role":"user"`) {
 		t.Fatal("unexpected platform role")

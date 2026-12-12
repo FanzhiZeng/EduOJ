@@ -78,7 +78,7 @@ func Install(ctx context.Context, db *sql.DB, username string) error {
 	_, err = tx.ExecContext(ctx, `WITH guide AS (
 	  SELECT c.id,(SELECT min(l.id) FROM lessons l WHERE l.course_id=c.id) AS lesson
 	  FROM courses c JOIN demo_course_revisions d ON d.course_id=c.id AND d.revision=1
-	  WHERE d.slug='eduoj-guide' AND c.deleted_at IS NULL AND c.status<>'archived'
+	  WHERE d.slug='eduoj-guide' AND c.deleted_at IS NULL AND c.status<>'archived' AND c.archived_at IS NULL
 	), installed AS (
 	  INSERT INTO demo_course_revisions(slug,revision,course_id)
 	  SELECT 'eduoj-guide',2,id FROM guide WHERE lesson IS NOT NULL ON CONFLICT DO NOTHING RETURNING course_id
