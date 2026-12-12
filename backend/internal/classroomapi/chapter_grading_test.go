@@ -2,6 +2,7 @@ package classroomapi_test
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -79,5 +80,39 @@ func verifyChapterGrading(t *testing.T, db *sql.DB, call func(string, string, st
 	attempt(third, 9, 10, 50)
 	check(call("GET", base+"/gradebook.csv", "teacher", "", 200), "student,student,50,30,45,125")
 	req := `{"purpose":"graded","max_score":200,"revision":1,"course_revision":4}`
-	check(call("POST", fmt.Sprintf("/exercises/%d/grading/preview", third), "teacher", req, 200), `"after":180`, `"before":45`, `"new_max_total":300`)
+	url := fmt.Sprintf("/exercises/%d/grading", third)
+	raw := call("POST", url+"/preview", "teacher", req, 200)
+	check(raw, `"after":180`, `"before":45`, `"new_max_total":300`)
+	var result struct {
+		Data struct {
+			Token string `json:"preview_token"`
+		}
+	}
+	must(json.Unmarshal([]byte(raw), &result))
+	call("PATCH", url, "teacher", strings.TrimSuffix(req, "}")+fmt.Sprintf(`,"preview_token":%q,"reason":"权重变更"}`, result.Data.Token), 200)
+	verify(300, 260, "50,30,180,260")
+	var unchanged bool
+	must(db.QueryRow(`SELECT array_agg(r.score ORDER BY r.id)=ARRAY[80,45]::numeric[] AND array_agg(r.max_score ORDER BY r.id)=ARRAY[100,50]
+ FROM exercise_submissions s JOIN submission_judge_runs r ON r.submission_id=s.id WHERE s.exercise_id=$1`, third).Scan(&unchanged))
+	if !unchanged {
+		t.Fatal("historical run snapshots rewritten")
+	}
+	// A WA that rounds to full credit must never count as a pass.
+	fourth := problem("rounded", 1)
+	attempt(fourth, 200, 201, 1)
+	report := call("GET", base+"/gradebook/matrix", "teacher", "", 200)
+	var grades struct {
+		Data struct {
+			Rates map[int64]float64 `json:"pass_rates"`
+			Rows  []struct {
+				Scores map[int64]float64 `json:"scores"`
+			} `json:"rows"`
+		}
+	}
+	must(json.Unmarshal([]byte(report), &grades))
+	if rate, exists := grades.Data.Rates[fourth]; !exists || rate != 0 || len(grades.Data.Rows) != 2 || grades.Data.Rows[1].Scores[fourth] != 1 {
+		t.Fatal(report)
+	}
+	check(call("POST", fmt.Sprintf("/exercises/%d/grading/preview", fourth), "teacher", `{"purpose":"graded","max_score":100,"revision":1,"course_revision":5}`, 200), `"after":99.5`)
+
 }

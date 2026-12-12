@@ -97,6 +97,8 @@ func verifyGrading(t *testing.T, db *sql.DB, call func(string, string, string, s
 	call("PATCH", plan, "teacher", request(), 200)
 	check(call("GET", matrix, "student", "", 200), `"max_total":120`, `"total":110`)
 	check(call("GET", matrix+"?scope=mine", "teacher", "", 200), `"total":20`, `"trial_view":true`)
+	// A stale TA edit cannot change the maximum after promotion.
+	call("PUT", "/exercises/2", "assistant", `{"title":"choice","prompt_md":"test","max_score":30,"lesson_id":1,"type":"single_choice","options":["a","b"],"correct":[0],"revision":4,"is_visible":true}`, 403)
 	const prog = "/exercises/1/grading"
 	body["revision"], body["course_revision"], body["max_score"] = 2, 5, 60
 	check(show(prog, "teacher"), `"after":60`)
