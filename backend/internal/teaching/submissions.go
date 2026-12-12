@@ -147,17 +147,23 @@ func finishJudging(ctx context.Context, db *sql.DB, c Claim, status string, pass
 		return false, err
 	}
 	defer tx.Rollback()
-	var run int64
+	var run, submission int64
 	err = tx.QueryRowContext(ctx, `UPDATE submission_judge_runs SET status=$4,
       score=CASE WHEN $4='SE' THEN NULL ELSE round(max_score::numeric*$5/testcase_count,2) END,
       case_results_json=$6, compile_output=$8, finished_at=statement_timestamp()
-      WHERE id=$1 AND claimed_by=$2 AND claim_attempt=$3 AND status='Judging' AND testcase_count=$7 RETURNING id`,
-		c.RunID, c.Node, c.Attempt, status, passed, detail, c.CaseCount, diagnostic).Scan(&run)
+      WHERE id=$1 AND claimed_by=$2 AND claim_attempt=$3 AND status='Judging' AND testcase_count=$7 RETURNING id,submission_id`,
+		c.RunID, c.Node, c.Attempt, status, passed, detail, c.CaseCount, diagnostic).Scan(&run, &submission)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
+	}
+	// A failed infrastructure attempt is visible in history but cannot revoke a grade.
+	if status != "SE" {
+		if _, err = tx.ExecContext(ctx, "UPDATE exercise_submissions SET current_run_id=$1 WHERE id=$2 AND current_run_id<$1", run, submission); err != nil {
+			return false, err
+		}
 	}
 	var closed int64
 	if err = tx.QueryRowContext(ctx, "UPDATE judge_jobs SET dispatch_status='done' WHERE run_id=$1 RETURNING run_id", run).Scan(&closed); err != nil {

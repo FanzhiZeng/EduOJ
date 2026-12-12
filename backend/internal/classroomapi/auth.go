@@ -219,6 +219,11 @@ func (s *Server) withUser(next userHandler) http.HandlerFunc {
 			fail(w, 401, "会话无效")
 			return
 		}
+		if r.URL.Path == "/api/v1/submissions/stream" {
+			ctx, cancel := context.WithDeadline(r.Context(), c.ExpiresAt.Time)
+			defer cancel()
+			r = r.WithContext(context.WithValue(ctx, sessionKey{}, c.ID))
+		}
 		next(w, r, u)
 	}
 }

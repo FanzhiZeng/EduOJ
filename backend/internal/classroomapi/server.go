@@ -80,6 +80,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/testcases/{id}/download", s.optionalUser(s.caseContent))
 	mux.HandleFunc("POST /api/v1/exercises/{id}/submissions", s.withUser(s.submit))
 	mux.HandleFunc("GET /api/v1/submissions/{id}", s.withUser(s.submission))
+	mux.HandleFunc("GET /api/v1/submissions/{id}/runs", s.withUser(s.runs))
+	mux.HandleFunc("GET /api/v1/submissions/stream", s.withUser(s.stream))
+	mux.HandleFunc("GET /api/v1/courses/{id}/submissions", s.withUser(s.submissions))
+	mux.HandleFunc("POST /api/v1/submissions/{id}/rejudge", s.withUser(s.rejudgeOne))
+	mux.HandleFunc("POST /api/v1/exercises/{id}/rejudge", s.withUser(s.rejudgeExercise))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if !httpsRequest(r) {
@@ -94,6 +99,9 @@ func (s *Server) Handler() http.Handler {
 			}
 		}
 		budget := 5 * time.Second
+		if r.URL.Path == "/api/v1/submissions/stream" {
+			budget = time.Minute
+		}
 		if r.Method == "POST" && (strings.HasSuffix(r.URL.Path, "/assets") || strings.HasSuffix(r.URL.Path, "/testcases")) {
 			budget = 2 * time.Minute
 		}

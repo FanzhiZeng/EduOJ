@@ -15,6 +15,8 @@ import (
 const streamKey = "eduoj:{judge}:runs"
 const indexKey = "eduoj:{judge}:queued"
 
+func RunChannel(id int64) string { return "eduoj:run:" + strconv.FormatInt(id, 10) }
+
 var enqueue = redis.NewScript(`
 if redis.call('HEXISTS', KEYS[2], ARGV[1]) == 0 then
     redis.call('XADD', KEYS[1], '*', 'run', ARGV[1])

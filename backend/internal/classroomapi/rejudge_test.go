@@ -1,0 +1,239 @@
+package classroomapi_test
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"eduoj.local/backend/internal/classroomapi"
+	"eduoj.local/backend/internal/teaching"
+	"github.com/redis/go-redis/v9"
+	"golang.org/x/crypto/bcrypt"
+)
+
+func TestRejudgeAndStream(t *testing.T) {
+	dir := os.Getenv("EDUOJ_TEST_SOCKET_DIR")
+	if dir == "" {
+		t.Skip("run test-m2a.sh")
+	}
+	db, err := sql.Open("pgx", "postgresql:///eduoj_rejudge?host="+dir+"&user=eduoj_test")
+	must := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	must(err)
+	defer db.Close()
+	cache := redis.NewClient(&redis.Options{Network: "unix", Addr: dir + "/redis.sock", DB: 8})
+	defer cache.Close()
+	ctx := context.Background()
+	must(teaching.Migrate(ctx, db))
+	exec := func(q string, args ...any) { t.Helper(); _, err := db.Exec(q, args...); must(err) }
+	hash, err := bcrypt.GenerateFromPassword([]byte("demo-pass-1234"), 4)
+	must(err)
+	for _, name := range []string{"teacher", "student", "assistant", "outsider"} {
+		exec("INSERT INTO users(username,email,display_name,password_hash,global_role) VALUES($1,$2,$1,$3,'user')", name, name+"@test.invalid", string(hash))
+	}
+	exec(`INSERT INTO courses(slug,title,description,created_by,status) VALUES('test','lab','',1,'published');
+ INSERT INTO course_members VALUES(1,1,'teacher'),(1,2,'student'),(1,3,'ta');
+ INSERT INTO lessons(course_id,title,content_md,is_published) VALUES(1,'lesson','',true);
+ INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_published) VALUES(1,1,'add','',100,true);
+ INSERT INTO oj_problems(exercise_id,time_limit_ms,memory_limit_mb) VALUES(1,1000,128);
+ INSERT INTO oj_testcases(exercise_id,testcase_version,case_no,input_rel_path,output_rel_path,input_bytes,output_bytes)
+ SELECT 1,v,n,'hidden.in','hidden.out',1,1 FROM generate_series(1,2) v,generate_series(1,10) n`)
+	app := classroomapi.Server{DB: db, Cache: cache, SigningKey: bytes.Repeat([]byte("r"), 32)}
+	server := httptest.NewTLSServer(app.Handler())
+	defer server.Close()
+	client := server.Client()
+	client.Timeout = 8 * time.Second
+	tokens := map[string]string{}
+	request := func(method, path, who, body string) (*http.Response, error) {
+		req, e := http.NewRequest(method, server.URL+"/api/v1"+path, strings.NewReader(body))
+		if e != nil {
+			return nil, e
+		}
+		if who != "" {
+			req.Header.Set("Authorization", "Bearer "+tokens[who])
+		}
+		return client.Do(req)
+	}
+	call := func(method, path, who, body string, want int) string {
+		t.Helper()
+		resp, e := request(method, path, who, body)
+		must(e)
+		defer resp.Body.Close()
+		raw, e := io.ReadAll(resp.Body)
+		must(e)
+		if resp.StatusCode != want {
+			t.Fatalf("%s %s %s got %d want %d %s", who, method, path, resp.StatusCode, want, raw)
+		}
+		return string(raw)
+	}
+	for _, name := range []string{"teacher", "student", "assistant", "outsider"} {
+		var login struct {
+			Data struct {
+				Token string `json:"access_token"`
+			}
+		}
+		must(json.Unmarshal([]byte(call("POST", "/auth/login", "", "{\"login\":\""+name+"\",\"password\":\"demo-pass-1234\"}", 200)), &login))
+		tokens[name] = login.Data.Token
+	}
+	finish := func(c teaching.Claim, n int) {
+		results := make([]teaching.CaseResult, 10)
+		for i := range results {
+			status := "AC"
+			if i >= n {
+				status = "WA"
+			}
+			results[i] = teaching.CaseResult{Number: i + 1, Status: status}
+		}
+		ok, e := teaching.FinishRun(ctx, db, c, results)
+		must(e)
+		if !ok {
+			t.Fatal("write rejected")
+		}
+	}
+	claim := func(run int64) teaching.Claim {
+		c, ok, e := teaching.ClaimRun(ctx, db, run, "vm3")
+		must(e)
+		if !ok {
+			t.Fatal("claim failed")
+		}
+		return c
+	}
+	latest := func(sid int64) int64 {
+		var run int64
+		must(db.QueryRow("SELECT max(id) FROM submission_judge_runs WHERE submission_id=$1", sid).Scan(&run))
+		return run
+	}
+	grade := func(want int) {
+		t.Helper()
+		var score int
+		must(db.QueryRow("SELECT score::int FROM exercise_grades WHERE user_id=2").Scan(&score))
+		if score != want {
+			t.Fatalf("got %d want %d", score, want)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		_, run, e := teaching.Submit(ctx, db, 2, 1, "print(42)")
+		must(e)
+		finish(claim(run), 8+i)
+	}
+	grade(90)
+	exec("UPDATE oj_problems SET testcase_version=2; UPDATE exercises SET grading_rule_version=2")
+	const batch = "/exercises/1/rejudge"
+	const single = "/submissions/1/rejudge"
+	const history = "/submissions/1/runs"
+	const stream = "/submissions/stream?id=1"
+	const list = "/courses/1/submissions"
+	call("POST", batch, "student", "{}", 403)
+	call("POST", single, "outsider", "{}", 403)
+	call("GET", history, "outsider", "", 404)
+	call("GET", list, "student", "", 404)
+	call("GET", stream, "outsider", "", 404)
+	call("GET", stream, "", "", 401)
+	call("POST", single, "teacher", `{"reason":"`+strings.Repeat("长", 501)+`"}`, 400)
+	var wg sync.WaitGroup
+	codes := make(chan int, 2)
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp, e := request("POST", single, "assistant", `{"reason":"updated"}`)
+			if e != nil {
+				t.Error(e)
+				return
+			}
+			defer resp.Body.Close()
+			codes <- resp.StatusCode
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	seen := map[int]int{}
+	for code := range codes {
+		seen[code]++
+	}
+	if seen[202] != 1 || seen[409] != 1 {
+		t.Fatalf("unexpected concurrent results %v", seen)
+	}
+	call("POST", batch, "teacher", "{}", 409)
+	if latest(2) != 2 {
+		t.Fatal("partially enqueued batch")
+	}
+	failed := claim(latest(1))
+	ok, e := teaching.FinishPreparation(ctx, db, failed, "SE", "offline")
+	must(e)
+	if !ok {
+		t.Fatal("SE failed")
+	}
+	grade(90)
+	if !strings.Contains(call("GET", "/submissions/1", "student", "", 200), `"run_id":1`) {
+		t.Fatal("SE displaced score")
+	}
+	if !strings.Contains(call("POST", batch, "teacher", `{"reason":"adjusted"}`, 202), `"queued":2`) {
+		t.Fatal("missing jobs")
+	}
+	grade(90)
+	rows := call("GET", list+"?student=stud&exercise=1&status=Pending&language=python3", "assistant", "", 200)
+	if strings.Count(rows, `"username":"student"`) != 2 || strings.Contains(rows, "print(42)") {
+		t.Fatal(rows)
+	}
+	resp, e := request("GET", stream, "student", "")
+	must(e)
+	defer resp.Body.Close()
+	if resp.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatal(resp.Status)
+	}
+	scan := bufio.NewScanner(resp.Body)
+	event := func(status string) {
+		t.Helper()
+		for scan.Scan() {
+			if strings.HasPrefix(scan.Text(), "data: ") {
+				if !strings.Contains(scan.Text(), fmt.Sprintf(`"status":"%s"`, status)) {
+					t.Fatal(scan.Text())
+				}
+				return
+			}
+		}
+		t.Fatalf("missing %s: %v", status, scan.Err())
+	}
+	event("Pending")
+	run := latest(1)
+	notify := func() { must(cache.Publish(ctx, teaching.RunChannel(run), "changed").Err()) }
+	c := claim(run)
+	notify()
+	event("Judging")
+	finish(c, 10)
+	notify()
+	event("AC")
+	for scan.Scan() {
+	}
+	must(scan.Err())
+	finish(claim(latest(2)), 7)
+	grade(100)
+	staff := call("GET", history, "assistant", "", 200)
+	for _, want := range []string{`"reason":"adjusted"`, `"triggered_by":"assistant"`, `"grading_rule_version":2`, `"testcase_version":1`, `"testcase_version":2`, "print(42)", `"status":"SE"`} {
+		if !strings.Contains(staff, want) {
+			t.Fatalf("missing %s in %s", want, staff)
+		}
+	}
+	own := call("GET", history, "student", "", 200)
+	if strings.Contains(own, "adjusted") || strings.Contains(own, "hidden.in") || strings.Count(own, `"run_id"`) != 3 {
+		t.Fatal(own)
+	}
+	exec("UPDATE courses SET status='archived'")
+	call("POST", batch, "teacher", "{}", 403)
+}

@@ -19,7 +19,7 @@ import (
 
 type Worker struct {
 	DB      *sql.DB
-	Cache   redis.Scripter
+	Cache   *redis.Client
 	Cases   storage.FileStore
 	Sandbox Sandbox
 	Node    string
@@ -90,6 +90,8 @@ func (w Worker) Grade(ctx context.Context, run int64) error {
 	if err != nil || !ok {
 		return err
 	}
+	w.notify(ctx, run)
+	defer w.notify(ctx, run)
 	results, err := w.evaluate(ctx, claim)
 	var prep *preparationFailure
 	if errors.As(err, &prep) {
@@ -101,6 +103,16 @@ func (w Worker) Grade(ctx context.Context, run int64) error {
 	}
 	_, err = teaching.FinishRun(ctx, w.DB, claim, results)
 	return err
+}
+
+// Notifications are hints only. Readers always load the authorized PG snapshot.
+func (w Worker) notify(ctx context.Context, run int64) {
+	if w.Cache == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	_ = w.Cache.Publish(ctx, teaching.RunChannel(run), "changed").Err()
 }
 
 func (w Worker) evaluate(ctx context.Context, claim teaching.Claim) ([]teaching.CaseResult, error) {
