@@ -62,4 +62,15 @@ fi
 if [[ "${1:-}" == both ]]; then export EDUOJ_TEST_BOTH_JUDGES=1; fi
 cd "$repo/backend"
 EDUOJ_TEST_SOCKET_DIR="$lab" go test -count=1 -v ./internal/teaching ./internal/classroomapi ./internal/judge
+# Run both CLI modes on isolated databases. The upgrade fixture deliberately
+# has unresolved records, while the freshly installed classroom has none.
+go build -o "$lab/migrate" ./cmd/migrate
+EDUOJ_DATABASE_URL="postgresql:///eduoj_upgrade_test?host=$lab&user=eduoj_test" "$lab/migrate" --check
+if EDUOJ_DATABASE_URL="postgresql:///eduoj_upgrade_test?host=$lab&user=eduoj_test" "$lab/migrate" --review > "$lab/review.jsonl" 2>"$lab/review.log"; then
+  echo "Expected the outstanding review list to stop cutover" >&2
+  exit 1
+fi
+grep -q "6 unresolved upgrade decisions" "$lab/review.log"
+EDUOJ_DATABASE_URL="postgresql:///eduoj_m2a_test?host=$lab&user=eduoj_test" "$lab/migrate" --review
+echo "PASS: migration CLI gate and isolated review reports"
 EDUOJ_TEST_SOCKET_DIR="$lab" python3 "$repo/infra/ansible/test-admin-delivery.py"

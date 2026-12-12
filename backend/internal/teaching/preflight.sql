@@ -1,6 +1,6 @@
 -- Read-only report for a database at migration 010. Never emit code, answers or credentials.
 WITH snapshots AS (
- SELECT s.*,s.choice_result AS v FROM exercise_submissions s
+ SELECT course_id,exercise_id,user_id,id,current_run_id,choice_result AS v FROM exercise_submissions
 ), checks AS (
  SELECT s.course_id,s.exercise_id,s.user_id,s.id AS submission_id,s.current_run_id AS run_id,
    CASE WHEN s.v IS NULL THEN

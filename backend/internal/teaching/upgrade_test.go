@@ -161,6 +161,7 @@ func TestUpgradeFrom010(t *testing.T) {
 		must(db.QueryRowContext(ctx, `INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score)
  VALUES($1,1,1,1000,128,10,$2) RETURNING id`, sid, 100-50*i).Scan(&run))
 		exec("UPDATE exercise_submissions SET current_run_id=$1 WHERE id=$2", run, sid)
+		exec("INSERT INTO judge_jobs(run_id) VALUES ($1)", run)
 		claim, ok, err := ClaimRun(ctx, db, run, "batch1")
 		must(err)
 		if !ok {
@@ -183,6 +184,7 @@ func TestUpgradeFrom010(t *testing.T) {
 	exec("UPDATE exercises SET max_score=200 WHERE id=4")
 	check("SELECT score_cents=18000 AND NOT passed FROM exercise_grades_v14 WHERE exercise_id=4")
 	check("SELECT sum(score)=125 FROM submission_judge_runs WHERE claimed_by='batch1'")
+	check("SELECT count(*)=2 FROM judge_jobs WHERE dispatch_status='done'")
 	must(CheckUpgrade(ctx, db, &out))
 	exec(`INSERT INTO courses(slug,title,created_by) VALUES('new','new',1);
  INSERT INTO chapters(course_id,title) VALUES(8,'new');
