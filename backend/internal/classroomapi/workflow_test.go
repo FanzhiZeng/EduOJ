@@ -157,7 +157,7 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 	}
 	call(a, "POST", cp+"/join", student, nil, 200, nil)
 	call(b, "POST", cp+"/join", other, nil, 200, nil)
-	edit := map[string]any{"title": "结果说明", "content_md": "先看判定，再看每个测试点。", "is_published": false}
+	edit := map[string]any{"title": "结果说明", "content_md": "先看判定，再看每个测试点。", "is_visible": false}
 	call(a, "POST", cp+"/lessons", student, edit, 403, nil)
 	call(a, "POST", cp+"/lessons", teacher, map[string]string{"title": "bad\x00title", "content_md": "text"}, 400, nil)
 	raw := bytes.NewReader([]byte("{\"title\":\"\xff\",\"content_md\":\"text\"}"))
@@ -180,7 +180,9 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 	if bytes.Contains(visible, []byte("结果说明")) {
 		t.Fatal("draft leaked")
 	}
-	edit["is_published"] = true
+	edit["is_visible"] = true
+	edit["course_revision"] = 2
+	edit["asset_visible"] = true
 	edit["revision"] = lesson.Revision
 	lp := cp + "/lessons/" + lesson.ID.String()
 	call(b, "PUT", lp, teacher, edit, 200, nil)

@@ -165,7 +165,7 @@ func TestM3TestcasesAuthorizationAndConcurrency(t *testing.T) {
 		"title":        "编程课",
 		"content_type": "markdown",
 		"content_md":   "# 题目",
-		"is_published": true,
+		"is_visible":   true,
 	}, 201))
 	call("PATCH", baseA+"/learning-access", tokens["tc_teacher_a"], map[string]any{"learning_open": true, "revision": 1}, 200)
 	call("PATCH", baseB+"/learning-access", tokens["tc_teacher_b"], map[string]any{"learning_open": true, "revision": 1}, 200)
@@ -174,7 +174,7 @@ func TestM3TestcasesAuthorizationAndConcurrency(t *testing.T) {
 
 	// Seed a programming exercise in Course A with an initial v1 testcase.
 	var exerciseID int64
-	if err := db.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_published)
+	if err := db.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_visible)
 		VALUES ($1,$2,'A+B','输出两数之和',100,true) RETURNING id`, courseA, lessonA).Scan(&exerciseID); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestM3TestcasesAuthorizationAndConcurrency(t *testing.T) {
 		"content_type": "markdown",
 		"content_md":   "# 题目",
 		"revision":     1,
-		"is_published": false,
+		"is_visible":   false, "course_revision": 2,
 	}, 200)
 	for _, suffix := range []string{"/preview", "/download?part=in", "/download?part=out"} {
 		if w := raw(directH, "GET", casePath+suffix, tokens["tc_stu_a"], "", nil); w.Code != 403 {
@@ -296,7 +296,7 @@ func TestM3TestcasesAuthorizationAndConcurrency(t *testing.T) {
 		"content_type": "markdown",
 		"content_md":   "# 题目",
 		"revision":     2,
-		"is_published": true,
+		"is_visible":   true, "course_revision": 3,
 	}, 200)
 	if w := raw(directH, "GET", casePath+"/preview", tokens["tc_stu_a"], "", nil); w.Code != 200 {
 		t.Fatalf("republished lesson student preview: got %d want 200", w.Code)
@@ -357,7 +357,7 @@ func TestM3TestcasesAuthorizationAndConcurrency(t *testing.T) {
 	}
 	latestPath := fmt.Sprintf("/testcases/%d", latest[0].ID)
 	call("PATCH", latestPath, tokens["tc_teacher_a"], map[string]any{"is_public": true}, 200)
-	call("POST", baseA+"/archive", tokens["tc_teacher_a"], map[string]int{"revision": 2}, 200)
+	call("POST", baseA+"/archive", tokens["tc_teacher_a"], map[string]int{"revision": 4}, 200)
 
 	if w := raw(directH, "GET", latestPath+"/preview", tokens["tc_stu_a"], "", nil); w.Code != 200 {
 		t.Fatalf("archived course student preview: got %d want 200", w.Code)

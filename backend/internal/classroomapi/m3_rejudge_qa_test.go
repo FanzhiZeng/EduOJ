@@ -129,10 +129,10 @@ func TestM3RejudgeFencingSEVsZeroAndCrossCourseQA(t *testing.T) {
 		courseA, userIDs["rj_teacher_a"], userIDs["rj_ta_a"], userIDs["rj_stu_a"], courseB, userIDs["rj_teacher_b"]); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRowContext(ctx, `INSERT INTO lessons(course_id,title,content_md,is_published) VALUES ($1,'课时','# 课',true) RETURNING id`, courseA).Scan(&lessonA); err != nil {
+	if err := db.QueryRowContext(ctx, `INSERT INTO lessons(course_id,title,content_md,is_visible) VALUES ($1,'课时','# 课',true) RETURNING id`, courseA).Scan(&lessonA); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_published) VALUES ($1,$2,'求和','',100,true) RETURNING id`, courseA, lessonA).Scan(&exA); err != nil {
+	if err := db.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_visible) VALUES ($1,$2,'求和','',100,true) RETURNING id`, courseA, lessonA).Scan(&exA); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO oj_problems(exercise_id,time_limit_ms,memory_limit_mb) VALUES ($1,1000,128)`, exA); err != nil {
@@ -142,7 +142,7 @@ func TestM3RejudgeFencingSEVsZeroAndCrossCourseQA(t *testing.T) {
 		VALUES ($1,1,1,'a.in','a.out',1,1)`, exA); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,type,prompt_md,max_score,choice_config,is_published)
+	if err := db.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,type,prompt_md,max_score,choice_config,is_visible)
 		VALUES ($1,$2,'单选','single_choice','题干',10,'{"options":["A","B"],"correct":[0],"partial_credit":false,"explanation_md":""}'::jsonb,true) RETURNING id`, courseA, lessonA).Scan(&choiceA); err != nil {
 		t.Fatal(err)
 	}

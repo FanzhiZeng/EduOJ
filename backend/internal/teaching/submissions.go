@@ -47,11 +47,11 @@ func SubmitProgram(ctx context.Context, db *sql.DB, user, exercise int64, langua
 WITH eligible AS (
  SELECT e.id,e.course_id,(u.global_role='admin' OR m.role IN ('teacher','ta')) AS trial,p.template_version,p.testcase_version,e.grading_rule_version,p.time_limit_ms,p.memory_limit_mb,e.max_score,
         (SELECT count(*) FROM oj_testcases t WHERE t.exercise_id=e.id AND t.testcase_version=p.testcase_version) AS n
- FROM exercises e JOIN lessons l ON l.id=e.lesson_id JOIN courses c ON c.id=e.course_id
+ FROM exercise_access_v14 e JOIN courses c ON c.id=e.course_id
  JOIN oj_problems p ON p.exercise_id=e.id
  JOIN users u ON u.id=$1
  LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=u.id
- WHERE e.id=$2 AND $4=ANY(p.allowed_languages) AND c.deleted_at IS NULL AND u.is_active AND (m.user_id IS NOT NULL OR u.global_role='admin') AND c.learning_open AND c.archived_at IS NULL AND l.is_published AND e.is_published
+ WHERE e.id=$2 AND $4=ANY(p.allowed_languages) AND c.deleted_at IS NULL AND u.is_active AND c.archived_at IS NULL AND (u.global_role='admin' OR m.role IN ('teacher','ta') OR (m.role='student' AND c.learning_open AND e.effective_visible))
 ), submission AS (
  INSERT INTO exercise_submissions(course_id,exercise_id,user_id,language,source_code,template_version,is_trial)
  SELECT course_id,id,$1,$4,$3,template_version,trial FROM eligible WHERE n>0 AND ($5::integer=0 OR template_version=$5) RETURNING id

@@ -129,13 +129,13 @@ func TestM3ChoicesAccessConcurrencyAndDemoIdempotency(t *testing.T) {
 		"title":        "A 课时",
 		"content_type": "markdown",
 		"content_md":   "# A",
-		"is_published": true,
+		"is_visible":   true,
 	}, 201))
 	lessonB := mustID(call("POST", baseB+"/lessons", tokens["ch_teacher"], map[string]any{
 		"title":        "B 课时",
 		"content_type": "markdown",
 		"content_md":   "# B",
-		"is_published": true,
+		"is_visible":   true,
 	}, 201))
 	call("PATCH", baseA+"/learning-access", tokens["ch_teacher"], map[string]any{"learning_open": true, "revision": 1}, 200)
 	call("PATCH", baseB+"/learning-access", tokens["ch_teacher"], map[string]any{"learning_open": true, "revision": 1}, 200)
@@ -151,7 +151,7 @@ func TestM3ChoicesAccessConcurrencyAndDemoIdempotency(t *testing.T) {
 		"partial_credit": false,
 		"max_score":      10,
 		"lesson_id":      lessonA,
-		"is_published":   false,
+		"is_visible":     false,
 	}
 
 	// 1. Cross-course lesson binding rejected on POST.
@@ -186,7 +186,7 @@ func TestM3ChoicesAccessConcurrencyAndDemoIdempotency(t *testing.T) {
 	call("PUT", choicePath, tokens["ch_teacher"], crossEdit, 400)
 	call("PUT", choicePath, tokens["ch_teacher_other"], map[string]any{
 		"type": "single_choice", "title": "越权", "prompt_md": "x", "options": []string{"a", "b"},
-		"correct": []int{0}, "max_score": 10, "lesson_id": lessonA, "is_published": true, "revision": 1,
+		"correct": []int{0}, "max_score": 10, "lesson_id": lessonA, "is_visible": true, "revision": 1,
 	}, 403)
 
 	// Publish choice (rev 2): student sees prompt/options WITHOUT explanation/correct, guest sees no choices.
@@ -194,7 +194,8 @@ func TestM3ChoicesAccessConcurrencyAndDemoIdempotency(t *testing.T) {
 	for k, v := range draftBody {
 		pubBody[k] = v
 	}
-	pubBody["is_published"] = true
+	pubBody["is_visible"] = true
+	pubBody["course_revision"] = 2
 	pubBody["revision"] = 1
 	call("PUT", choicePath, tokens["ch_ta"], pubBody, 200)
 
@@ -209,11 +210,11 @@ func TestM3ChoicesAccessConcurrencyAndDemoIdempotency(t *testing.T) {
 
 	// 4. Unpublishing parent lesson immediately blocks choice submission; republishing restores it.
 	call("PUT", fmt.Sprintf("%s/lessons/%d", baseA, lessonA), tokens["ch_ta"], map[string]any{
-		"title": "A 课时", "content_type": "markdown", "content_md": "# A", "revision": 1, "is_published": false,
+		"title": "A 课时", "content_type": "markdown", "content_md": "# A", "revision": 1, "is_visible": false, "course_revision": 3,
 	}, 200)
 	call("POST", choicePath+"/submissions", tokens["ch_stu"], map[string]any{"answer": []int{0}, "revision": 2}, 403)
 	call("PUT", fmt.Sprintf("%s/lessons/%d", baseA, lessonA), tokens["ch_ta"], map[string]any{
-		"title": "A 课时", "content_type": "markdown", "content_md": "# A", "revision": 2, "is_published": true,
+		"title": "A 课时", "content_type": "markdown", "content_md": "# A", "revision": 2, "is_visible": true, "course_revision": 4,
 	}, 200)
 
 	// 5. Concurrent edit (rev 2 -> rev 3) vs student submit (rev 2):

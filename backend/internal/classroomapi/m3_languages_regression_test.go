@@ -120,13 +120,13 @@ func TestM3LanguagesTemplatesAndCEFencing(t *testing.T) {
 		"title":        "编译课",
 		"content_type": "markdown",
 		"content_md":   "# 多语言",
-		"is_published": true,
+		"is_visible":   true,
 	}, 201))
 	call("PATCH", baseA+"/learning-access", tokens["lang_teacher_a"], map[string]any{"learning_open": true, "revision": 1}, 200)
 	call("POST", baseA+"/join", tokens["lang_stu"], nil, 200)
 
 	var exerciseID int64
-	if err := db.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_published)
+	if err := db.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_visible)
 		VALUES ($1,$2,'多语言求和','输出两数之和',100,true) RETURNING id`, courseA, lessonA).Scan(&exerciseID); err != nil {
 		t.Fatal(err)
 	}

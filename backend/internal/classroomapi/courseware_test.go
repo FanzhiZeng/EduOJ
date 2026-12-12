@@ -114,7 +114,7 @@ func TestCoursewareRoles(t *testing.T) {
 	call("GET", base+"/members", admin, nil, 200)
 	call("DELETE", base+"/members/"+ids["teacher"], admin, nil, 409)
 	call("PUT", base+"/members", teacher, map[string]string{"login": "teacher", "role": "ta"}, 409)
-	chapter := id(call("POST", base+"/chapters", ta, map[string]any{"title": "第 1 章", "sort_order": 1}, 200))
+	chapter := id(call("POST", base+"/chapters", ta, map[string]any{"title": "第 1 章", "sort_order": 1, "is_visible": true}, 200))
 	var ch int64
 	fmt.Sscan(chapter, &ch)
 	pdf := []byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
@@ -144,11 +144,15 @@ func TestCoursewareRoles(t *testing.T) {
 	upload(ta, "notes.docx", storage.AssetMIME("docx"), archive.Bytes(), 201)
 	upload(ta, "notes.pptx", storage.AssetMIME("slide_pptx"), archive.Bytes(), 415)
 	asset := upload(ta, "讲义.pdf", "application/pdf", pdf, 201)
-	path := "/assets/" + asset + "/content"
+	legacyPath := "/assets/" + asset + "/content"
 	var aid int64
 	fmt.Sscan(asset, &aid)
-	lesson := map[string]any{"title": "讲义", "content_type": "slide_pdf", "asset_id": aid, "chapter_id": ch, "is_published": true}
+	lesson := map[string]any{"title": "讲义", "content_type": "slide_pdf", "asset_id": aid, "chapter_id": ch, "is_visible": true, "asset_visible": true}
 	lid := id(call("POST", base+"/lessons", ta, lesson, 201))
+	path := "/lessons/" + lid + "/asset?asset_id=" + asset
+	if raw("GET", legacyPath, student, "", nil).Code != 403 {
+		t.Fatal("bare asset accepted for student")
+	}
 	content := func(token string, want int) {
 		t.Helper()
 		w := raw("GET", path, token, "", nil)
@@ -163,11 +167,13 @@ func TestCoursewareRoles(t *testing.T) {
 	content(other, 403)
 	lesson["is_free_preview"] = true
 	lesson["revision"] = 1
+	lesson["course_revision"] = 3
 	call("PUT", base+"/lessons/"+lid, teacher, lesson, 200)
 	content("", 200)
 	content(other, 200)
 	lesson["is_free_preview"] = false
 	lesson["revision"] = 2
+	lesson["course_revision"] = 4
 	call("PUT", base+"/lessons/"+lid, ta, lesson, 200)
 	content("", 403)
 	app.FileServeMode = "x-accel"
@@ -186,7 +192,7 @@ func TestCoursewareRoles(t *testing.T) {
 	otherCourse := id(call("POST", "/courses", admin, makeCourse, 201))
 	delete(lesson, "chapter_id")
 	call("POST", "/courses/"+otherCourse+"/lessons", teacher, lesson, 400)
-	settings := map[string]any{"title": "私有课", "visibility": "private", "enrollment_mode": "invite", "rotate_code": true, "revision": 3}
+	settings := map[string]any{"title": "私有课", "visibility": "private", "enrollment_mode": "invite", "rotate_code": true, "revision": 5}
 	var invite struct {
 		Code string `json:"join_code"`
 	}
@@ -194,7 +200,7 @@ func TestCoursewareRoles(t *testing.T) {
 	call("GET", base, other, nil, 404)
 	call("POST", base+"/join", other, nil, 403)
 	old := invite.Code
-	settings["revision"] = 4
+	settings["revision"] = 6
 	_ = json.Unmarshal(call("PATCH", base, teacher, settings, 200), &invite)
 	call("POST", "/courses/join-by-code", other, map[string]string{"code": old}, 403)
 	call("POST", "/courses/join-by-code", other, map[string]string{"code": invite.Code}, 200)
@@ -225,6 +231,6 @@ func TestCoursewareRoles(t *testing.T) {
 	call("DELETE", "/courses/"+otherCourse, student, nil, 403)
 	call("DELETE", "/courses/"+otherCourse, admin, nil, 200)
 	call("GET", "/courses/"+otherCourse, teacher, nil, 404)
-	call("POST", base+"/archive", admin, map[string]int{"revision": 5}, 200)
+	call("POST", base+"/archive", admin, map[string]int{"revision": 7}, 200)
 	content("", 403)
 }

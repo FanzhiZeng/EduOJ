@@ -216,7 +216,7 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 	call("POST", baseA+"/join", tokens["qa_stu"], nil, 200)
 
 	// 4. Cross-course chapter and asset IDOR checks.
-	chAData, _ := call("POST", baseA+"/chapters", tokens["qa_ta"], map[string]any{"title": "A 章节", "sort_order": 1}, 200)
+	chAData, _ := call("POST", baseA+"/chapters", tokens["qa_ta"], map[string]any{"title": "A 章节", "sort_order": 1, "is_visible": true}, 200)
 	var chA struct{ ID int64 }
 	_ = json.Unmarshal(chAData, &chA)
 	// Updating Course A's chapter through Course B's endpoint must fail with 404.
@@ -227,7 +227,7 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 		"content_type": "markdown",
 		"content_md":   "# hi",
 		"chapter_id":   chA.ID,
-		"is_published": true,
+		"is_visible":   true,
 	}, 400)
 
 	pdf := []byte("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
@@ -248,27 +248,27 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 		"title":        "错类型课件",
 		"content_type": "docx",
 		"asset_id":     assetID,
-		"is_published": true,
+		"is_visible":   true,
 	}, 400)
 	// Attaching Course A's asset to Course B must fail with 400.
 	call("POST", baseB+"/lessons", tokens["qa_t1"], map[string]any{
 		"title":        "跨课课件",
 		"content_type": "slide_pdf",
 		"asset_id":     assetID,
-		"is_published": true,
+		"is_visible":   true,
 	}, 400)
 
 	// 5. Immediate authorization revocation on unpublish & public->private switch.
 	lData, _ := call("POST", baseA+"/lessons", tokens["qa_ta"], map[string]any{
-		"title":           "公开试看讲义",
-		"content_type":    "slide_pdf",
-		"asset_id":        assetID,
-		"chapter_id":      chA.ID,
-		"is_published":    true,
+		"title":        "公开试看讲义",
+		"content_type": "slide_pdf",
+		"asset_id":     assetID,
+		"chapter_id":   chA.ID,
+		"is_visible":   true, "asset_visible": true,
 		"is_free_preview": true,
 	}, 201)
 	lessonID := mustID(lData)
-	assetURL := fmt.Sprintf("/assets/%d/content", assetID)
+	assetURL := fmt.Sprintf("/lessons/%s/asset?asset_id=%d", lessonID, assetID)
 
 	assertAsset := func(token string, want int) {
 		t.Helper()
@@ -291,12 +291,12 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 
 	// Unpublishing the lesson must immediately revoke both guest and enrolled student, while TA/teacher keep access.
 	call("PUT", baseA+"/lessons/"+lessonID, tokens["qa_ta"], map[string]any{
-		"title":           "公开试看讲义",
-		"content_type":    "slide_pdf",
-		"asset_id":        assetID,
-		"chapter_id":      chA.ID,
-		"revision":        1,
-		"is_published":    false,
+		"title":        "公开试看讲义",
+		"content_type": "slide_pdf",
+		"asset_id":     assetID,
+		"chapter_id":   chA.ID,
+		"revision":     1,
+		"is_visible":   false, "asset_visible": true, "course_revision": 4,
 		"is_free_preview": true,
 	}, 200)
 	assertAsset("", 403)
@@ -305,12 +305,12 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 
 	// Republish with free preview, then flip course visibility public -> private: anonymous access must be revoked immediately!
 	call("PUT", baseA+"/lessons/"+lessonID, tokens["qa_ta"], map[string]any{
-		"title":           "公开试看讲义",
-		"content_type":    "slide_pdf",
-		"asset_id":        assetID,
-		"chapter_id":      chA.ID,
-		"revision":        2,
-		"is_published":    true,
+		"title":        "公开试看讲义",
+		"content_type": "slide_pdf",
+		"asset_id":     assetID,
+		"chapter_id":   chA.ID,
+		"revision":     2,
+		"is_visible":   true, "asset_visible": true, "course_revision": 5,
 		"is_free_preview": true,
 	}, 200)
 	assertAsset("", 200)
@@ -318,7 +318,7 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 	call("PATCH", baseA, tokens["qa_t1"], map[string]any{
 		"title":           "QA 课程 A",
 		"visibility":      "private",
-		"enrollment_mode": "manual", "revision": 4,
+		"enrollment_mode": "manual", "revision": 6,
 	}, 200)
 	assertAsset("", 403)
 	assertAsset(tokens["qa_out"], 403)
@@ -386,7 +386,7 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 	call("GET", base+"/members", ta, nil, 200)
 	call("POST", base+"/chapters", ta, map[string]any{"title": "hidden chapter"}, 200)
 	for _, v := range []bool{false, true} {
-		call("POST", base+"/lessons", ta, map[string]any{"title": fmt.Sprintf("lesson-%t", v), "content_type": "markdown", "content_md": "preview-body", "is_published": v, "is_free_preview": true}, 201)
+		call("POST", base+"/lessons", ta, map[string]any{"title": fmt.Sprintf("lesson-%t", v), "content_type": "markdown", "content_md": "preview-body", "is_visible": v, "asset_visible": true, "is_free_preview": true}, 201)
 	}
 	config := map[string]any{"title": "状态测试", "visibility": "private", "enrollment_mode": "self", "revision": 1}
 	call("PATCH", base, ta, config, 400)

@@ -219,11 +219,11 @@ func TestBatch2CourseLifecycleRosterAndAuditQA(t *testing.T) {
 	call("POST", baseA+"/restore", tokens["b2_t1"], map[string]int{"revision": 3}, 409)
 	call("PATCH", baseA+"/learning-access", tokens["b2_t1"], map[string]any{"learning_open": true, "revision": 3}, 200)
 	lessonA := mustID(call("POST", baseA+"/lessons", tokens["b2_ta"], map[string]any{
-		"title": "可见课时", "content_type": "markdown", "content_md": "# 复习资料", "is_published": true,
+		"title": "可见课时", "content_type": "markdown", "content_md": "# 复习资料", "is_visible": true, "asset_visible": true,
 	}, 201))
 	choiceA := mustID(call("POST", baseA+"/exercises", tokens["b2_ta"], map[string]any{
 		"type": "single_choice", "title": "单选", "prompt_md": "选 A", "options": []string{"A", "B"},
-		"correct": []int{0}, "explanation_md": "", "partial_credit": false, "max_score": 10, "lesson_id": lessonA, "is_published": true,
+		"correct": []int{0}, "explanation_md": "", "partial_credit": false, "max_score": 10, "lesson_id": lessonA, "is_visible": true,
 	}, 201))
 	// Student submits before archive, then course is archived -> read-only review works, new submission rejected.
 	call("POST", fmt.Sprintf("/exercises/%d/submissions", choiceA), tokens["b2_stu1"], map[string]any{"answer": []int{0}, "revision": 1}, 201)
@@ -249,7 +249,7 @@ func TestBatch2CourseLifecycleRosterAndAuditQA(t *testing.T) {
 	// 5. Course C archived BEFORE ever opening: enrolled student sees empty lessons/exercises, still gets gradebook 200.
 	call("POST", baseC+"/students", tokens["b2_t1"], map[string]string{"login": "b2_stu1"}, 201)
 	call("POST", baseC+"/lessons", tokens["b2_t1"], map[string]any{
-		"title": "未开课课件", "content_type": "markdown", "content_md": "secret-before-open", "is_published": true,
+		"title": "未开课课件", "content_type": "markdown", "content_md": "secret-before-open", "is_visible": true, "asset_visible": true,
 	}, 201)
 	call("POST", baseC+"/archive", tokens["b2_t1"], map[string]int{"revision": 1}, 200)
 	cView := call("GET", baseC, tokens["b2_stu1"], nil, 200)

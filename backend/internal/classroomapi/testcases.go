@@ -16,11 +16,11 @@ import (
 )
 
 // The same visibility rule guards listing, preview and both download modes.
-const exerciseAccess = ` FROM exercises e JOIN lessons l ON l.id=e.lesson_id
+const exerciseAccess = ` FROM exercise_access_v14 e
  JOIN courses c ON c.id=e.course_id
  LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
  WHERE c.deleted_at IS NULL AND ($2='admin' OR m.role IN ('teacher','ta')
- OR (m.role='student' AND c.learning_open AND l.is_published AND e.is_published)) `
+ OR (m.role='student' AND c.learning_open AND e.effective_visible)) `
 
 const visibleExercises = "WITH visible AS (SELECT e.id, ($2='admin' OR m.role IN ('teacher','ta')) AS staff" + exerciseAccess + ") "
 const caseAccess = ` FROM oj_testcases t

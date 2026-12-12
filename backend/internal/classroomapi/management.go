@@ -304,8 +304,11 @@ func (s *Server) joinByCode(w http.ResponseWriter, r *http.Request, u user) {
 
 func (s *Server) chapter(w http.ResponseWriter, r *http.Request, u user) {
 	var b struct {
-		Title string
-		Order int `json:"sort_order"`
+		Title          string
+		Order          int   `json:"sort_order"`
+		Visible        bool  `json:"is_visible"`
+		Preview        bool  `json:"is_free_preview"`
+		CourseRevision int64 `json:"course_revision"`
 	}
 	if !read(w, r, &b) {
 		return
@@ -323,14 +326,30 @@ func (s *Server) chapter(w http.ResponseWriter, r *http.Request, u user) {
 	defer tx.Rollback()
 	var key int64
 	if r.Method == "POST" {
-		err = tx.QueryRowContext(ctx, "INSERT INTO chapters(course_id,title,sort_order) VALUES ($1,$2,$3) RETURNING id", course, strings.TrimSpace(b.Title), b.Order).Scan(&key)
+		err = tx.QueryRowContext(ctx, "INSERT INTO chapters(course_id,title,sort_order,is_visible,is_free_preview) VALUES ($1,$2,$3,$4,$5) RETURNING id", course, strings.TrimSpace(b.Title), b.Order, b.Visible, b.Preview).Scan(&key)
 	} else {
 		key, err = strconv.ParseInt(r.PathValue("chapter"), 10, 64)
 		if err != nil {
 			fail(w, 400, "章节标识无效")
 			return
 		}
-		err = tx.QueryRowContext(ctx, "UPDATE chapters SET title=$3,sort_order=$4 WHERE id=$2 AND course_id=$1 RETURNING id", course, key, strings.TrimSpace(b.Title), b.Order).Scan(&key)
+		var owned bool
+		if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM chapters WHERE id=$1 AND course_id=$2)", key, course).Scan(&owned); err != nil {
+			managementError(w, err)
+			return
+		}
+		if !owned {
+			fail(w, 404, "章节不存在")
+			return
+		}
+		change, ok := beginChange(w, r, tx, course, b.CourseRevision, "chapter", key)
+		if !ok {
+			return
+		}
+		err = tx.QueryRowContext(ctx, "UPDATE chapters SET title=$3,sort_order=$4,is_visible=$5,is_free_preview=$6 WHERE id=$2 AND course_id=$1 RETURNING id", course, key, strings.TrimSpace(b.Title), b.Order, b.Visible, b.Preview).Scan(&key)
+		if err == nil {
+			err = change.record(ctx, tx, u.ID)
+		}
 	}
 	if err == nil {
 		err = tx.Commit()

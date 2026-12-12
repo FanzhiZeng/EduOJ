@@ -18,7 +18,7 @@ func verifyChoices(t *testing.T, call choiceCall, a, b http.Handler, cp, teacher
 		return data
 	}
 	body := map[string]any{"type": "multiple_choice", "title": "选择题验收", "prompt_md": "选择两个正确选项", "options": []string{"甲", "乙", "丙"},
-		"correct": []int{2, 0}, "explanation_md": "第一版解析", "partial_credit": true, "max_score": 5, "lesson_id": lesson, "is_published": true}
+		"correct": []int{2, 0}, "explanation_md": "第一版解析", "partial_credit": true, "max_score": 5, "lesson_id": lesson, "is_visible": true}
 	request(a, "POST", cp+"/exercises", student, body, 403)
 	created := request(a, "POST", cp+"/exercises", teacher, body, 201)
 	var saved struct {

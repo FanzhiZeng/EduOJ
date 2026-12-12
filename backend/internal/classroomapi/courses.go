@@ -41,25 +41,25 @@ func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
     ) SELECT jsonb_build_object('id',c.id,'title',c.title,'status',c.status,'role',c.role,'visibility',c.visibility,'description',c.description,
       'revision',c.revision,'archived_at',c.archived_at,'learning_open',c.learning_open,'enrollment_mode',c.enrollment_mode,
       'join_code',CASE WHEN c.staff THEN c.join_code END,'invite_required',c.join_code IS NOT NULL,
-      'chapters',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',ch.id,'title',ch.title,'sort_order',ch.sort_order) ORDER BY ch.sort_order,ch.id)
-        FROM chapters ch WHERE ch.course_id=c.id AND (c.staff OR c.learning_open)),'[]'),
-      'lessons',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',l.id,'title',l.title,'revision',l.revision,'is_published',l.is_published,
+      'chapters',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',ch.id,'title',ch.title,'sort_order',ch.sort_order,'is_visible',ch.is_visible,'is_free_preview',ch.is_free_preview) ORDER BY ch.sort_order,ch.id)
+        FROM chapters ch WHERE ch.course_id=c.id AND (c.staff OR (c.learning_open AND ch.is_visible))),'[]'),
+      'lessons',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',l.id,'title',l.title,'revision',l.revision,'is_visible',l.is_visible,'effective_visible',l.effective_visible,'asset_visible',l.asset_visible,
         'chapter_id',l.chapter_id,'sort_order',l.sort_order,'is_free_preview',l.is_free_preview,'content_type',l.content_type,
-        'asset_id',CASE WHEN c.role<>'guest' OR c.staff OR l.is_free_preview THEN l.primary_asset_id END,
-        'filename',CASE WHEN c.role<>'guest' OR c.staff OR l.is_free_preview THEN (SELECT a.original_filename FROM courseware_assets a WHERE a.id=l.primary_asset_id) END,
-        'content_md',CASE WHEN c.role<>'guest' OR c.staff OR l.is_free_preview THEN l.content_md END) ORDER BY l.sort_order,l.id)
-        FROM lessons l WHERE l.course_id=c.id AND ((c.learning_open AND l.is_published) OR c.staff)),'[]'),
+        'asset_id',CASE WHEN c.staff OR (l.asset_visible AND (c.role='student' OR l.preview_enabled)) THEN l.primary_asset_id END,
+        'filename',CASE WHEN c.staff OR (l.asset_visible AND (c.role='student' OR l.preview_enabled)) THEN (SELECT a.original_filename FROM courseware_assets a WHERE a.id=l.primary_asset_id) END,
+        'content_md',CASE WHEN c.staff OR (l.asset_visible AND (c.role='student' OR l.preview_enabled)) THEN l.content_md END) ORDER BY l.sort_order,l.id)
+        FROM lesson_access_v14 l WHERE l.course_id=c.id AND ((c.learning_open AND l.effective_visible) OR c.staff)),'[]'),
       'choices',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
         'type',e.type,'prompt_md',e.prompt_md,'max_score',e.max_score,'revision',e.grading_rule_version,
-        'is_published',e.is_published,'options',e.choice_config->'options','partial_credit',e.choice_config->'partial_credit')
+        'is_visible',e.is_visible,'effective_visible',e.effective_visible,'purpose',e.purpose,'options',e.choice_config->'options','partial_credit',e.choice_config->'partial_credit')
         || CASE WHEN c.staff THEN e.choice_config ELSE '{}'::jsonb END ORDER BY e.id)
-        FROM exercises e JOIN lessons l ON l.id=e.lesson_id WHERE e.course_id=c.id AND e.type<>'programming'
-        AND (c.staff OR (c.role='student' AND c.learning_open AND e.is_published AND l.is_published))), '[]'),
+        FROM exercise_access_v14 e WHERE e.course_id=c.id AND e.type<>'programming'
+        AND (c.staff OR (c.role='student' AND c.learning_open AND e.effective_visible))), '[]'),
       'exercises',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
-        'prompt_md',e.prompt_md,'samples',p.samples_json,'languages',p.allowed_languages,'template_version',p.template_version,
+        'prompt_md',e.prompt_md,'is_visible',e.is_visible,'effective_visible',e.effective_visible,'purpose',e.purpose,'revision',e.grading_rule_version,'samples',p.samples_json,'languages',p.allowed_languages,'template_version',p.template_version,
         'starter_codes',COALESCE((SELECT jsonb_object_agg(t.language,t.starter_code) FROM oj_problem_templates t WHERE t.exercise_id=e.id AND (c.staff OR t.language=ANY(p.allowed_languages))),'{}'::jsonb),'time_limit_ms',p.time_limit_ms,'memory_limit_mb',p.memory_limit_mb) ORDER BY e.id)
-        FROM exercises e JOIN oj_problems p ON p.exercise_id=e.id JOIN lessons l ON l.id=e.lesson_id
-        WHERE e.course_id=c.id AND (c.role<>'guest' OR c.staff) AND ((c.learning_open AND e.is_published AND l.is_published) OR c.staff)),'[]'))
+        FROM exercise_access_v14 e JOIN oj_problems p ON p.exercise_id=e.id
+        WHERE e.course_id=c.id AND (c.role<>'guest' OR c.staff) AND ((c.learning_open AND e.effective_visible) OR c.staff)),'[]'))
       FROM visible c`, u.ID, id(r), u.GlobalRole)
 }
 func (s *Server) join(w http.ResponseWriter, r *http.Request, u user) {
@@ -132,36 +132,73 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	reply(w, 201, map[string]int64{"submission_id": sid, "run_id": run})
 }
+
+// A visible course is never sufficient for history. Always check ownership
+// or current staff membership before deciding whether to include the details.
 func (s *Server) submission(w http.ResponseWriter, r *http.Request, u user) {
-	s.queryJSON(w, r, `SELECT CASE WHEN s.choice_result IS NOT NULL THEN s.choice_result || jsonb_build_object('id',s.id,'exercise_id',s.exercise_id) ELSE jsonb_build_object('id',s.id,'exercise_id',s.exercise_id,'run_id',r.id,
-      'status',r.status,'score',r.score,'judge_node',r.claimed_by,'language',s.language,'compile_output',r.compile_output,'cases',COALESCE((SELECT jsonb_agg(item || jsonb_strip_nulls(jsonb_build_object('note',NULLIF(t.note,''))) ORDER BY ord)
+	s.queryJSON(w, r, `SELECT jsonb_build_object('id',s.id,'exercise_id',e.id,'created_at',s.created_at)
+ || CASE WHEN s.choice_result IS NOT NULL THEN
+      CASE WHEN access.full_access THEN s.choice_result ELSE `+choiceSummary+` END
+    ELSE jsonb_build_object('language',s.language,'source_code',s.source_code,'run_id',r.id,
+      'status',r.status,'score',r.score,'max_score',r.max_score,'finished_at',r.finished_at)
+    || CASE WHEN access.full_access THEN jsonb_build_object('judge_node',r.claimed_by,'compile_output',r.compile_output,
+      'cases',COALESCE((SELECT jsonb_agg(item || jsonb_strip_nulls(jsonb_build_object('note',NULLIF(t.note,''))) ORDER BY ord)
           FROM jsonb_array_elements(r.case_results_json) WITH ORDINALITY AS results(item,ord)
-          LEFT JOIN oj_testcases t ON t.exercise_id=s.exercise_id AND t.testcase_version=r.testcase_version AND t.case_no=(item->>'case_no')::int),'[]')) END
-      FROM exercise_submissions s LEFT JOIN submission_judge_runs r ON r.id=s.current_run_id
-      WHERE s.id=$2 AND EXISTS(SELECT 1 FROM courses c WHERE c.id=s.course_id AND c.deleted_at IS NULL) AND ($3='admin' OR EXISTS
-        (SELECT 1 FROM course_members m WHERE m.course_id=s.course_id AND m.user_id=$1 AND (s.user_id=$1 OR m.role IN ('ta','teacher'))))`,
+          LEFT JOIN oj_testcases t ON t.exercise_id=s.exercise_id AND t.testcase_version=r.testcase_version AND t.case_no=(item->>'case_no')::int),'[]'))
+      ELSE '{"cases":[]}'::jsonb END END
+    FROM exercise_submissions s LEFT JOIN submission_judge_runs r ON r.id=s.current_run_id
+    JOIN exercise_access_v14 e ON e.id=s.exercise_id JOIN courses c ON c.id=s.course_id
+    LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
+    CROSS JOIN LATERAL (SELECT ($3='admin' OR m.role IN ('ta','teacher') OR (c.learning_open AND e.effective_visible)) AS full_access) access
+    WHERE s.id=$2 AND c.deleted_at IS NULL AND ($3='admin' OR m.role IN ('teacher','ta') OR (m.role='student' AND s.user_id=$1))`,
 		u.ID, id(r), u.GlobalRole)
 }
+
+func (s *Server) mySubmissions(w http.ResponseWriter, r *http.Request, u user) {
+	var before int64
+	if r.URL.Query().Has("before") {
+		n, err := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		if err != nil || n <= 0 {
+			fail(w, 400, "无效的历史游标")
+			return
+		}
+		before = n
+	}
+	s.queryJSON(w, r, `SELECT COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY id DESC) FROM (
+ SELECT s.id,s.exercise_id,s.created_at,s.language,s.is_trial,
+ CASE WHEN c.learning_open AND e.effective_visible OR m.role IN ('ta','teacher') OR $3='admin' THEN e.title END AS title,
+ coalesce(s.choice_result->>'status',j.status) AS status,
+ coalesce(s.choice_result->'score',to_jsonb(j.score)) AS score,
+ coalesce(s.choice_result->'max_score',to_jsonb(j.max_score)) AS max_score
+ FROM exercise_submissions s JOIN exercise_access_v14 e ON e.id=s.exercise_id
+ LEFT JOIN submission_judge_runs j ON j.id=s.current_run_id
+ WHERE s.course_id=c.id AND s.user_id=$1 AND ($4::bigint=0 OR s.id<$4) ORDER BY s.id DESC LIMIT 20
+ ) v),'[]') FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
+ WHERE c.id=$2 AND c.deleted_at IS NULL AND (m.role IS NOT NULL OR $3='admin')`, u.ID, id(r), u.GlobalRole, before)
+}
+
 func (s *Server) gradebook(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `SELECT COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.student,v.exercise_id)
       FROM (SELECT g.user_id,u.display_name AS student,g.exercise_id,e.title,g.score FROM exercise_grades g
-        JOIN users u ON u.id=g.user_id AND u.global_role<>'admin' JOIN exercises e ON e.id=g.exercise_id
-        WHERE g.course_id=c.id AND ($3='admin' OR m.role IN ('teacher','ta') OR g.user_id=$1)) v),'[]')
+        JOIN users u ON u.id=g.user_id AND u.global_role<>'admin' JOIN exercise_access_v14 e ON e.id=g.exercise_id AND e.effective_visible
+        WHERE g.course_id=c.id AND ($3='admin' OR m.role IN ('teacher','ta') OR (g.user_id=$1 AND c.learning_open))) v),'[]')
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
       WHERE c.deleted_at IS NULL AND c.id=$2 AND (m.role IS NOT NULL OR $3='admin')`, u.ID, id(r), u.GlobalRole)
 }
 
 func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
 	var b struct {
-		Title     string `json:"title"`
-		Markdown  string `json:"content_md"`
-		Published bool   `json:"is_published"`
-		Revision  int64  `json:"revision"`
-		Kind      string `json:"content_type"`
-		Asset     *int64 `json:"asset_id"`
-		Preview   bool   `json:"is_free_preview"`
-		Chapter   *int64 `json:"chapter_id"`
-		Order     int    `json:"sort_order"`
+		Title          string `json:"title"`
+		Markdown       string `json:"content_md"`
+		Visible        bool   `json:"is_visible"`
+		Material       bool   `json:"asset_visible"`
+		CourseRevision int64  `json:"course_revision"`
+		Revision       int64  `json:"revision"`
+		Kind           string `json:"content_type"`
+		Asset          *int64 `json:"asset_id"`
+		Preview        bool   `json:"is_free_preview"`
+		Chapter        *int64 `json:"chapter_id"`
+		Order          int    `json:"sort_order"`
 	}
 	if !read(w, r, &b) {
 		return
@@ -219,17 +256,24 @@ func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
 	code := 200
 	if r.Method == "POST" {
 		code = 201
-		err = tx.QueryRowContext(ctx, "INSERT INTO lessons(course_id,title,content_md,is_published,content_type,primary_asset_id,is_free_preview,chapter_id,sort_order,is_visible,asset_visible) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$4,$4) RETURNING id,revision",
-			course, b.Title, b.Markdown, b.Published, b.Kind, b.Asset, b.Preview, b.Chapter, b.Order).Scan(&lesson, &revision)
+		err = tx.QueryRowContext(ctx, "INSERT INTO lessons(course_id,title,content_md,is_published,content_type,primary_asset_id,is_free_preview,chapter_id,sort_order,is_visible,asset_visible) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$4,$10) RETURNING id,revision",
+			course, b.Title, b.Markdown, b.Visible, b.Kind, b.Asset, b.Preview, b.Chapter, b.Order, b.Material).Scan(&lesson, &revision)
 	} else {
 		key, e := strconv.ParseInt(r.PathValue("lesson"), 10, 64)
 		if e != nil || key <= 0 || b.Revision <= 0 {
 			fail(w, 400, "缺少有效课时版本")
 			return
 		}
-		err = tx.QueryRowContext(ctx, `UPDATE lessons SET title=$3,content_md=$4,is_published=$5,is_visible=$5,asset_visible=$5,revision=revision+1,content_type=$7,primary_asset_id=$8,is_free_preview=$9,chapter_id=$10,sort_order=$11
+		change, ok := checkLessonChange(w, r, tx, course, key, b.CourseRevision, b.Chapter, b.Asset, b.Visible, b.Material, b.Preview)
+		if !ok {
+			return
+		}
+		err = tx.QueryRowContext(ctx, `UPDATE lessons SET title=$3,content_md=$4,is_published=$5,is_visible=$5,asset_visible=$12,revision=revision+1,content_type=$7,primary_asset_id=$8,is_free_preview=$9,chapter_id=$10,sort_order=$11
           WHERE course_id=$1 AND id=$2 AND revision=$6 RETURNING id,revision`,
-			course, key, b.Title, b.Markdown, b.Published, b.Revision, b.Kind, b.Asset, b.Preview, b.Chapter, b.Order).Scan(&lesson, &revision)
+			course, key, b.Title, b.Markdown, b.Visible, b.Revision, b.Kind, b.Asset, b.Preview, b.Chapter, b.Order, b.Material).Scan(&lesson, &revision)
+		if err == nil {
+			err = change.record(ctx, tx, u.ID)
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 409, "课时已变更，请刷新后核对再保存")
 			return

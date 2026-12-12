@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -91,11 +92,34 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u user) {
 }
 func (s *Server) assetContent(w http.ResponseWriter, r *http.Request, u user) {
 	var key, kind, name string
-	err := s.DB.QueryRowContext(r.Context(), `SELECT a.storage_key,a.content_type,a.original_filename FROM courseware_assets a
-      JOIN courses c ON c.id=a.course_id LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$2
-      WHERE c.deleted_at IS NULL AND a.id=$1 AND ($3='admin' OR m.role IN ('teacher','ta') OR
-        (c.learning_open AND EXISTS(SELECT 1 FROM lessons l WHERE l.primary_asset_id=a.id AND l.is_published
-         AND (m.role='student' OR (l.is_free_preview AND c.visibility='public' AND c.archived_at IS NULL)))))`, id(r), u.ID, u.GlobalRole).Scan(&key, &kind, &name)
+	ctx := r.Context()
+	var err error
+	if raw := r.PathValue("lesson"); raw != "" {
+		lid, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil || lid <= 0 {
+			fail(w, 400, "课时编号无效")
+			return
+		}
+		var pinned int64
+		if r.URL.Query().Has("asset_id") {
+			pinned, parseErr = strconv.ParseInt(r.URL.Query().Get("asset_id"), 10, 64)
+			if parseErr != nil || pinned <= 0 {
+				fail(w, 400, "附件编号无效")
+				return
+			}
+		}
+		err = s.DB.QueryRowContext(ctx, `SELECT a.storage_key,a.content_type,a.original_filename
+ FROM lesson_access_v14 l JOIN courseware_assets a ON a.id=l.primary_asset_id AND a.course_id=l.course_id
+ JOIN courses c ON c.id=l.course_id LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$2
+ WHERE l.id=$1 AND c.deleted_at IS NULL AND ($4::bigint=0 OR a.id=$4)
+ AND ($3='admin' OR m.role IN ('teacher','ta') OR (c.learning_open AND l.effective_visible AND l.asset_visible
+ AND (m.role='student' OR (c.visibility='public' AND c.archived_at IS NULL AND l.preview_enabled))))`,
+			lid, u.ID, u.GlobalRole, pinned).Scan(&key, &kind, &name)
+	} else {
+		err = s.DB.QueryRowContext(ctx, `SELECT a.storage_key,a.content_type,a.original_filename FROM courseware_assets a
+ JOIN courses c ON c.id=a.course_id LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$2
+ WHERE c.deleted_at IS NULL AND a.id=$1 AND ($3='admin' OR m.role IN ('teacher','ta'))`, id(r), u.ID, u.GlobalRole).Scan(&key, &kind, &name)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, 403, "当前账号无法读取该课件")
 		return

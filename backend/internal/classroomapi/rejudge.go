@@ -80,21 +80,23 @@ func (s *Server) rejudge(w http.ResponseWriter, r *http.Request, u user, single 
 	reply(w, 202, map[string]int{"queued": count})
 }
 
-const visibleProgram = ` FROM exercise_submissions s JOIN courses c ON c.id=s.course_id AND c.deleted_at IS NULL
+const visibleProgram = ` FROM exercise_submissions s JOIN exercise_access_v14 e ON e.id=s.exercise_id JOIN courses c ON c.id=s.course_id AND c.deleted_at IS NULL
  LEFT JOIN course_members m ON m.course_id=s.course_id AND m.user_id=$1
  WHERE s.id=$2 AND s.language IS NOT NULL AND ($3='admin' OR m.role IN ('teacher','ta') OR (s.user_id=$1 AND m.role IS NOT NULL))`
 
 func (s *Server) runs(w http.ResponseWriter, r *http.Request, u user) {
-	s.queryJSON(w, r, `SELECT jsonb_build_object('id',s.id,'language',s.language,'source_code',s.source_code,'template_version',s.template_version,
- 'current_run_id',s.current_run_id,'runs',(SELECT jsonb_agg(jsonb_build_object(
+	s.queryJSON(w, r, `SELECT jsonb_build_object('id',s.id,'exercise_id',s.exercise_id,'language',s.language,'source_code',s.source_code,'created_at',s.created_at,
+ 'current_run_id',s.current_run_id,'runs',(SELECT jsonb_agg(CASE WHEN $3='admin' OR m.role IN ('teacher','ta') OR (c.learning_open AND e.effective_visible) THEN jsonb_build_object(
  'run_id',j.id,'status',j.status,'score',j.score,'judge_node',j.claimed_by,'compile_output',j.compile_output,
  'cases',COALESCE(j.case_results_json,'[]'),'testcase_version',j.testcase_version,'grading_rule_version',j.grading_rule_version,
  'time_limit_ms',j.time_limit_ms,'memory_limit_mb',j.memory_limit_mb,'max_score',j.max_score,
  'trigger_type',j.trigger_type,'requested_at',COALESCE(j.requested_at,s.created_at),'finished_at',j.finished_at,
  'triggered_by',CASE WHEN $3='admin' OR m.role IN ('teacher','ta') THEN a.username END,
  'reason',CASE WHEN $3='admin' OR m.role IN ('teacher','ta') THEN j.rejudge_reason END
- ) ORDER BY j.id DESC) FROM submission_judge_runs j LEFT JOIN users a ON a.id=COALESCE(j.triggered_by,s.user_id)
- WHERE j.submission_id=s.id))`+visibleProgram, u.ID, id(r), u.GlobalRole)
+ ) ELSE jsonb_build_object('run_id',j.id,'status',j.status,'score',j.score,'max_score',j.max_score,'finished_at',j.finished_at,'cases','[]'::jsonb)
+ END ORDER BY j.id DESC) FROM submission_judge_runs j LEFT JOIN users a ON a.id=COALESCE(j.triggered_by,s.user_id)
+ WHERE j.submission_id=s.id)) || CASE WHEN $3='admin' OR m.role IN ('teacher','ta') OR (c.learning_open AND e.effective_visible)
+ THEN jsonb_build_object('template_version',s.template_version) ELSE '{}'::jsonb END`+visibleProgram, u.ID, id(r), u.GlobalRole)
 }
 
 func (s *Server) submissions(w http.ResponseWriter, r *http.Request, u user) {

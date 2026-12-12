@@ -56,13 +56,14 @@ func (c choiceConfig) valid(kind string) bool {
 func (s *Server) saveChoice(w http.ResponseWriter, r *http.Request, u user) {
 	var b struct {
 		choiceConfig
-		Kind      string `json:"type"`
-		Title     string `json:"title"`
-		Prompt    string `json:"prompt_md"`
-		Lesson    int64  `json:"lesson_id"`
-		Max       int    `json:"max_score"`
-		Published bool   `json:"is_published"`
-		Revision  int    `json:"revision"`
+		Kind           string `json:"type"`
+		Title          string `json:"title"`
+		Prompt         string `json:"prompt_md"`
+		Lesson         int64  `json:"lesson_id"`
+		Max            int    `json:"max_score"`
+		Visible        bool   `json:"is_visible"`
+		CourseRevision int64  `json:"course_revision"`
+		Revision       int    `json:"revision"`
 	}
 	if !read(w, r, &b) {
 		return
@@ -106,16 +107,37 @@ func (s *Server) saveChoice(w http.ResponseWriter, r *http.Request, u user) {
 	var exercise int64
 	var version int
 	if editing {
+		var locked, changed bool
+		err = tx.QueryRowContext(ctx, "SELECT purpose='graded' AND max_score<>$3,lesson_id<>$4 OR is_visible<>$5 FROM exercises WHERE id=$1 AND course_id=$2", id(r), course, b.Max, b.Lesson, b.Visible).Scan(&locked, &changed)
+		if err != nil {
+			managementError(w, err)
+			return
+		}
+		if locked {
+			fail(w, 403, "计分作业满分只能在计分方案中修改")
+			return
+		}
+		var change *contentChange
+		if changed {
+			var ok bool
+			change, ok = beginChange(w, r, tx, course, b.CourseRevision, "exercise", id(r))
+			if !ok {
+				return
+			}
+		}
 		err = tx.QueryRowContext(ctx, `UPDATE exercises SET lesson_id=$2,title=$3,prompt_md=$4,max_score=$5,type=$6,choice_config=$7,
    is_published=$8,is_visible=$8,grading_rule_version=grading_rule_version+1 WHERE id=$1 AND grading_rule_version=$9
-   RETURNING id,grading_rule_version`, id(r), b.Lesson, b.Title, b.Prompt, b.Max, b.Kind, config, b.Published, b.Revision).Scan(&exercise, &version)
+   RETURNING id,grading_rule_version`, id(r), b.Lesson, b.Title, b.Prompt, b.Max, b.Kind, config, b.Visible, b.Revision).Scan(&exercise, &version)
+		if err == nil {
+			err = change.record(ctx, tx, u.ID)
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 409, "题目已更新，请重新载入后编辑")
 			return
 		}
 	} else {
 		err = tx.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,type,choice_config,is_published,is_visible)
-   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING id,grading_rule_version`, course, b.Lesson, b.Title, b.Prompt, b.Max, b.Kind, config, b.Published).Scan(&exercise, &version)
+   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING id,grading_rule_version`, course, b.Lesson, b.Title, b.Prompt, b.Max, b.Kind, config, b.Visible).Scan(&exercise, &version)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -173,9 +195,10 @@ func (s *Server) answerChoice(w http.ResponseWriter, r *http.Request, u user, se
 	var trial bool
 	err = tx.QueryRowContext(ctx, `SELECT e.type,e.title,e.prompt_md,e.max_score,e.grading_rule_version,e.choice_config,
  ($3='admin' OR EXISTS (SELECT 1 FROM course_members WHERE course_id=c.id AND user_id=$2 AND role IN ('ta','teacher')))
- FROM exercises e JOIN courses c ON c.id=e.course_id JOIN lessons l ON l.id=e.lesson_id
- WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND c.learning_open AND c.archived_at IS NULL AND e.is_published AND l.is_published
- AND ($3='admin' OR EXISTS(SELECT 1 FROM course_members m WHERE m.course_id=c.id AND m.user_id=$2))`, id(r), u.ID, u.GlobalRole).Scan(&kind, &title, &prompt, &max, &version, &raw, &trial)
+ FROM exercise_access_v14 e JOIN courses c ON c.id=e.course_id
+ LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$2
+ WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND c.archived_at IS NULL
+ AND ($3='admin' OR m.role IN ('teacher','ta') OR (m.role='student' AND c.learning_open AND e.effective_visible))`, id(r), u.ID, u.GlobalRole).Scan(&kind, &title, &prompt, &max, &version, &raw, &trial)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, 403, "请先选课并确认题目已发布")
 		return
@@ -217,6 +240,8 @@ func (s *Server) answerChoice(w http.ResponseWriter, r *http.Request, u user, se
 	reply(w, 201, result)
 }
 
+const choiceSummary = `jsonb_build_object('status',s.choice_result->'status','score',s.choice_result->'score','max_score',s.choice_result->'max_score')`
+
 func (s *Server) choiceHistory(w http.ResponseWriter, r *http.Request, u user) {
 	var before int64
 	if v := r.URL.Query().Get("before"); v != "" {
@@ -228,10 +253,12 @@ func (s *Server) choiceHistory(w http.ResponseWriter, r *http.Request, u user) {
 		before = n
 	}
 	s.queryJSON(w, r, `SELECT COALESCE((SELECT jsonb_agg(v.data ORDER BY v.id DESC) FROM (
- SELECT s.id,s.choice_result||jsonb_build_object('id',s.id,'created_at',s.created_at) AS data
+ SELECT s.id, (CASE WHEN $4='admin' OR m.role IN ('teacher','ta') OR (c.learning_open AND e.effective_visible)
+ THEN s.choice_result ELSE `+choiceSummary+` END)
+ ||jsonb_build_object('id',s.id,'exercise_id',e.id,'created_at',s.created_at) AS data
  FROM exercise_submissions s WHERE s.exercise_id=e.id AND s.user_id=$2 AND s.choice_result IS NOT NULL
  AND ($3::bigint=0 OR s.id<$3) ORDER BY s.id DESC LIMIT 20) v),'[]')
- FROM exercises e JOIN courses c ON c.id=e.course_id
- WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND ($4='admin' OR EXISTS (
- SELECT 1 FROM course_members m WHERE m.course_id=c.id AND m.user_id=$2))`, id(r), u.ID, before, u.GlobalRole)
+ FROM exercise_access_v14 e JOIN courses c ON c.id=e.course_id
+ LEFT JOIN course_members m ON m.course_id=e.course_id AND m.user_id=$2
+ WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND ($4='admin' OR m.role IS NOT NULL)`, id(r), u.ID, before, u.GlobalRole)
 }
