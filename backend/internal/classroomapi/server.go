@@ -69,6 +69,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/courses/{id}/join", s.withUser(s.join))
 	mux.HandleFunc("POST /api/v1/courses/{id}/publish", s.withUser(s.publish))
 	mux.HandleFunc("GET /api/v1/courses/{id}/gradebook", s.withUser(s.gradebook))
+	mux.HandleFunc("GET /api/v1/courses/{id}/gradebook/matrix", s.withUser(s.gradeMatrix))
+	mux.HandleFunc("GET /api/v1/courses/{id}/gradebook.csv", s.withUser(s.gradeCSV))
 	mux.HandleFunc("POST /api/v1/courses/{id}/exercises", s.withUser(s.saveChoice))
 	mux.HandleFunc("PUT /api/v1/exercises/{id}", s.withUser(s.saveChoice))
 	mux.HandleFunc("GET /api/v1/exercises/{id}/choice-attempts", s.withUser(s.choiceHistory))

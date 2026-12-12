@@ -131,7 +131,29 @@ func TestRejudgeAndStream(t *testing.T) {
 		must(e)
 		finish(claim(run), 8+i)
 	}
+	const matrix = "/courses/1/gradebook/matrix"
+	const export = "/courses/1/gradebook.csv"
+	checkGrade := func(want int) {
+		t.Helper()
+		var out struct {
+			Data struct {
+				Average float64 `json:"average"`
+				Rows    []struct {
+					Total float64 `json:"total"`
+				} `json:"rows"`
+			}
+		}
+		must(json.Unmarshal([]byte(call("GET", matrix, "teacher", "", 200)), &out))
+		if len(out.Data.Rows) != 1 || out.Data.Average != float64(want) || out.Data.Rows[0].Total != float64(want) {
+			t.Fatalf("unexpected matrix %+v", out)
+		}
+	}
 	grade(90)
+	checkGrade(90)
+	call("GET", matrix, "outsider", "", 404)
+	call("GET", export, "outsider", "", 404)
+	call("GET", export, "student", "", 403)
+	call("GET", matrix, "", "", 401)
 	exec("UPDATE oj_problems SET testcase_version=2; UPDATE exercises SET grading_rule_version=2")
 	const batch = "/exercises/1/rejudge"
 	const single = "/submissions/1/rejudge"
@@ -187,6 +209,7 @@ func TestRejudgeAndStream(t *testing.T) {
 		t.Fatal("missing jobs")
 	}
 	grade(90)
+	checkGrade(90)
 	rows := call("GET", list+"?student=stud&exercise=1&status=Pending&language=python3", "assistant", "", 200)
 	if strings.Count(rows, `"username":"student"`) != 2 || strings.Contains(rows, "print(42)") {
 		t.Fatal(rows)
@@ -224,6 +247,7 @@ func TestRejudgeAndStream(t *testing.T) {
 	must(scan.Err())
 	finish(claim(latest(2)), 7)
 	grade(100)
+	checkGrade(100)
 	staff := call("GET", history, "assistant", "", 200)
 	for _, want := range []string{`"reason":"adjusted"`, `"triggered_by":"assistant"`, `"grading_rule_version":2`, `"testcase_version":1`, `"testcase_version":2`, "print(42)", `"status":"SE"`} {
 		if !strings.Contains(staff, want) {
@@ -234,10 +258,43 @@ func TestRejudgeAndStream(t *testing.T) {
 	if strings.Contains(own, "adjusted") || strings.Contains(own, "hidden.in") || strings.Count(own, `"run_id"`) != 3 {
 		t.Fatal(own)
 	}
+	exec(`INSERT INTO course_members VALUES(1,4,'student');
+ INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,is_published,type,choice_config)
+ VALUES(1,1,'choice','',5,true,'single_choice','{}'),(1,1,'draft','',100,false,'single_choice','{}');
+ INSERT INTO exercise_submissions(course_id,exercise_id,user_id,choice_result) VALUES
+ (1,2,2,'{"score":2.5}'),(1,2,2,'{"score":0}'),(1,2,4,'{"score":0}'),(1,2,1,'{"score":5}')`)
+	overview := call("GET", matrix, "assistant", "", 200)
+	for _, part := range []string{`"average":51.25`, `"max_total":105`, `"1":50`, `"total":102.5`} {
+		if !strings.Contains(overview, part) {
+			t.Fatalf("missing %s from %s", part, overview)
+		}
+	}
+	if strings.Contains(overview, "draft") || strings.Contains(overview, "teacher") {
+		t.Fatal(overview)
+	}
+	mine := call("GET", matrix, "student", "", 200)
+	if strings.Contains(mine, "outsider") || strings.Contains(mine, "average") || strings.Contains(mine, "pass_rates") {
+		t.Fatal(mine)
+	}
+	personal := call("GET", matrix+"?scope=mine", "teacher", "", 200)
+	if !strings.Contains(personal, `"total":5`) || strings.Contains(personal, "outsider") {
+		t.Fatal(personal)
+	}
+	csv := call("GET", export, "assistant", "", 200)
+	if !strings.Contains(csv, "student,student,100,2.5,102.5") || !strings.Contains(csv, "outsider,outsider,,0,0") {
+		t.Fatal(csv)
+	}
 	exec("DELETE FROM course_members WHERE user_id=2 AND course_id=1")
+	call("GET", matrix, "student", "", 404)
+	if strings.Contains(call("GET", export, "teacher", "", 200), "student,student") {
+		t.Fatal("removed student exported")
+	}
 	call("GET", stream, "student", "", 404)
 	call("GET", history, "student", "", 404)
 	call("GET", "/submissions/1", "student", "", 404)
 	exec("UPDATE courses SET status='archived'")
 	call("POST", batch, "teacher", "{}", 403)
+	call("GET", export, "teacher", "", 200)
+	exec("UPDATE courses SET deleted_at=now()")
+	call("GET", export, "teacher", "", 404)
 }
