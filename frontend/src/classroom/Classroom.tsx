@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { Grades } from "./Grades";
 import { Review } from "./Review";
 import { watchSubmission } from "./watchSubmission";
 import { Testcases } from "./Testcases";
 import { AdminPanel } from "./AdminPanel";
 import Markdown from "react-markdown";
-import { Account, api, ApiError, Course, Detail, explain, Grade, forgetSession, login, logout, register, Verdict } from "./api";
+import { Account, api, ApiError, Course, Detail, explain, forgetSession, login, logout, register, Verdict } from "./api";
 import { binary } from "./api";
 import { ManageCourse, JoinCode, Chapters } from "./Management";
 import type { Format } from "./Courseware";
@@ -74,14 +75,6 @@ function Submission({ exercise, archived, canEdit, user, refresh }: {exercise:De
   </article>;
 }
 
-function Grades({ course }: {course:number}) {
-  const [revision,setRevision]=useState(0);
-  const {data,error}=useLoad<Grade[]>("/courses/"+course+"/gradebook",revision);
-  return <div className="panel"><h2>成绩簿</h2><button className="quiet" onClick={()=>setRevision(n=>n+1)}>刷新成绩</button>
-    {error && <p role="alert">{error}</p>}
-    {data?.length ? <table><thead><tr><th>学生</th><th>题目</th><th>最高分</th></tr></thead><tbody>{data.map(g=><tr key={g.user_id+"-"+g.exercise_id}><td>{g.student}</td><td>{g.title}</td><td>{g.score}</td></tr>)}</tbody></table>:<p>{data?"暂无已评成绩":"正在读取…"}</p>}</div>;
-}
-
 function LessonEditor({course,lesson,chapters,done}:{course:number;chapters?:Detail["chapters"];lesson?:Detail["lessons"][number];done:()=>void}){
   const [open,setOpen]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [title,setTitle]=useState(lesson?.title??""),[markdown,setMarkdown]=useState(lesson?.content_md??"");
@@ -145,7 +138,7 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
       </nav>}
       {tab==="lessons" && canEdit && <><Chapters course={data} refresh={()=>setRevision(n=>n+1)}/><LessonEditor course={course} chapters={data.chapters} done={()=>setRevision(n=>n+1)}/></>}
       {data.role==="guest" && user.id!==0 && data.invite_required&&<JoinCode joined={()=>setRevision(n=>n+1)}/>}
-      {tab==="review"?<Review course={data}/>:tab==="manage"?<ManageCourse course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:tab==="grades"?<Grades course={course}/>:data.lessons.slice().sort((a,b)=>{
+      {tab==="review"?<Review course={data}/>:tab==="manage"?<ManageCourse course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:tab==="grades"?<Grades course={course} staff={data.role==="teacher"||data.role==="ta"||user.global_role==="admin"}/>:data.lessons.slice().sort((a,b)=>{
         const pos=(ch?:number)=>data.chapters?.findIndex(x=>x.id===ch)??-1;
         return pos(a.chapter_id)-pos(b.chapter_id)||(a.sort_order??0)-(b.sort_order??0)||a.id-b.id;
       }).map(l=><div className="panel lesson" key={l.id}>

@@ -105,7 +105,11 @@ def main():
         join = student.get_by_role("button", name="加入课程",exact=True)
         if join.count():
             join.click()
-        student.get_by_label("Python 代码").fill("a=int(input())\nb=int(input())\nprint(a+b)")
+        student.get_by_label("提交语言").select_option("python3")
+        editor = student.get_by_label("Python 3 代码")
+        editor.click()
+        editor.press("ControlOrMeta+a")
+        student.keyboard.insert_text("import sys\nprint(sum(map(int, sys.stdin.read().split())))")
         student.get_by_role("button",name="提交判题").click()
         result = student.locator(".verdict")
         expect(result).to_contain_text("100 分",timeout=60000)
@@ -113,7 +117,7 @@ def main():
         teacher.get_by_role("button",name=re.compile("Python 语言入门")).click()
         teacher.get_by_role("button",name="成绩簿").click()
         row=teacher.get_by_role("row").filter(has_text=args.student)
-        expect(row).to_contain_text("两数之和")
+        expect(teacher.get_by_role("columnheader",name=re.compile("两数之和"))).to_be_visible()
         expect(row).to_contain_text("100")
         if args.backend_ip:
             sid = re.search(r"#(\d+)",result.inner_text()).group(1)

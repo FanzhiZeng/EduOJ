@@ -106,3 +106,15 @@ python infra/ansible/verify-m2a-web.py --url https://192.168.3.210 --student edu
 在 vm1 的仓库运行 `bash infra/ansible/test-m2a.sh both`，检查 `TestRejudgeAndStream`、`TestM3LanguagesTemplatesAndCEFencing` 与 `TestTakeoverAcrossSandboxes`。整题重判只在隔离数据库中验收，避免改变已有教学记录。
 
 在 Windows 运行 `python infra/ansible/verify-m3-rejudge-web.py --url https://192.168.3.210`，输入演示教师密码。脚本只对当次新建的 Python 练习提交执行单条重判，验证 SSE 响应、原始记录与新有效成绩。
+
+## M4 成绩簿与教务导出
+
+在课程的「成绩簿」里，学生可看本人的各题最高有效分和总分。教师、助教和全局管理员默认看全班，可切换到「查看我的成绩」核对自己的练习。全班表格支持按姓名或用户名查找学生，查找不改变平均分、通过率和导出范围。窄屏下可横向滚动，首列保留姓名和用户名。
+
+- 统计以当前课程角色为学生的名单为准，含暂无成绩的学生。课程教职人员的练习不参与班级统计。只统计已发布课时内的已发布习题。归档课程的教职人员仍可查看和导出。
+- 每题取各次提交当前有效成绩的最高值，保留原有计分规则。未产生有效成绩的单元格在页面显示「—」，导出时留空，汇总按 0 计算。实际得 0 分会写入数字 0。班级平均分为全班总分之和除以学生人数。每题通过率为达到当前满分的人数除以全班学生人数。两项统计均四舍五入到两位小数。若教师修改过满分，旧成绩仍保留原得分。
+- 「导出全班 CSV」会重新读取数据库，以点击导出时的成绩为准。文件使用 UTF-8 BOM 和 CRLF，标题带题号以区分重名题。汇总行列出通过率和班级平均分。若恰逢重判完成，点击「刷新成绩」核对最新结果。
+
+接口保留 `GET /api/v1/courses/{id}/gradebook` 原有明细格式。新页面读取 `GET /api/v1/courses/{id}/gradebook/matrix`，教职人员可附加 `?scope=mine`。全班文件使用 `GET /api/v1/courses/{id}/gradebook.csv`，每次校验当前权限。
+
+vm1 运行 `bash infra/ansible/test-m2a.sh both`。Windows 运行 `python infra/ansible/verify-m4-grades-web.py --url https://192.168.3.210`，使用「EduOJ 使用教学」现有演示教师和已选课学生核验两种视图与导出。该脚本不提交答案，下载的临时 CSV 在读取后删除。

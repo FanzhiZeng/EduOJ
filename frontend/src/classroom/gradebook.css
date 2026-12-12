@@ -1,0 +1,25 @@
+.classroom .gradebook {font-variant-numeric:tabular-nums;min-width:0}
+.classroom .grade-actions {display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap}
+.classroom .grade-actions :is(h2,button,label) {margin:0}
+.classroom .grade-actions h2 {margin-right:auto}
+.classroom .grade-actions input {max-width:100%;box-sizing:border-box}
+.classroom .grade-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:1rem;padding:1rem;background:#eef4ef;border-radius:.6rem}
+.classroom .grade-stats dt {font-size:.9rem;color:#365948}
+.classroom .grade-stats dd {font-weight:650;margin:.3rem 0 0;font-size:1.2rem}
+.classroom .grade-stats small {font-size:.85rem;font-weight:400}
+.classroom .gradebook table {border-collapse:separate;border-spacing:0}
+.classroom .gradebook caption {font-weight:600;text-align:start;padding:.75rem 0}
+.classroom .gradebook th {overflow-wrap:anywhere}
+.classroom .gradebook :is(th,td):not(:first-child) {text-align:right}
+.classroom .gradebook .meta {font-size:.9rem;line-height:1.6}
+.classroom .grade-total strong {font-size:1.55rem;color:#215645}
+.classroom .grade-scroll {overflow:auto;max-height:60vh;isolation:isolate}
+.classroom .grade-scroll:focus-visible {outline:3px solid #23614f;outline-offset:3px}
+.classroom .grade-scroll thead th {position:sticky;top:0;background:#e4eee8;z-index:1;vertical-align:bottom}
+.classroom .grade-scroll thead th:not(:first-child) {min-width:7rem;max-width:16rem}
+.classroom .grade-scroll tr>:first-child {position:sticky;left:0;min-width:6rem;max-width:9rem;border-right:1px solid #d2ddd4}
+.classroom .grade-scroll thead th:first-child {z-index:2}
+.classroom .grade-scroll tbody th {background:white}
+.classroom .grade-scroll tbody tr:hover>* {background:#f5f8f3}
+.classroom .grade-scroll tfoot>* {background:#eef4ef;font-weight:600}
+.classroom .grade-scroll small {display:block;font-weight:400;margin-top:.25rem}

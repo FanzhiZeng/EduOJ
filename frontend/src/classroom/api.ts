@@ -14,7 +14,6 @@ export type Detail = Course & {
     languages?:Language[]; starter_codes?:Partial<Record<Language,string>>; template_version?:number;
     time_limit_ms: number; memory_limit_mb: number; samples: { input: string; output: string }[] }[];
 };
-export type Grade = { user_id: number; student: string; exercise_id: number; title: string; score: number };
 export type Verdict = { id: number; status: string; score: number | null; judge_node: string | null; compile_output?:string;
   cases: {case_no: number; status: string; time_ms: number; memory_kb: number; note?:string}[] };
 
@@ -82,6 +81,6 @@ export async function binary(path:string,init:RequestInit={},signal?:AbortSignal
     headers:{...init.headers,...(accessToken?{Authorization:"Bearer "+accessToken}:{})}});
   let r=await send();
   if(r.status===401 && accessToken && !signal?.aborted){await refresh();r=await send();}
-  if(!r.ok){const d=await r.json().catch(()=>null);throw new ApiError(r.status,d?.message||"课件请求失败（HTTP "+r.status+"）");}
+  if(!r.ok){const d=await r.json().catch(()=>null);throw new ApiError(r.status,d?.message|| "文件请求失败（HTTP "+r.status+"）");}
   return r;
 }
