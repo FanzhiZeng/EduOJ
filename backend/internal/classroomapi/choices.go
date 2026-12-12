@@ -107,14 +107,20 @@ func (s *Server) saveChoice(w http.ResponseWriter, r *http.Request, u user) {
 	var exercise int64
 	var version int
 	if editing {
-		var locked, changed bool
-		err = tx.QueryRowContext(ctx, "SELECT purpose='graded' AND max_score<>$3,lesson_id<>$4 OR is_visible<>$5 FROM exercises WHERE id=$1 AND course_id=$2", id(r), course, b.Max, b.Lesson, b.Visible).Scan(&locked, &changed)
+		var locked, changed, needsPreview bool
+		err = tx.QueryRowContext(ctx, `SELECT purpose='graded' AND max_score<>$3,lesson_id<>$4 OR is_visible<>$5,
+ max_score<>$3 AND EXISTS(SELECT 1 FROM exercise_submissions WHERE exercise_id=$1)
+ FROM exercises WHERE id=$1 AND course_id=$2`, id(r), course, b.Max, b.Lesson, b.Visible).Scan(&locked, &changed, &needsPreview)
 		if err != nil {
 			managementError(w, err)
 			return
 		}
 		if locked {
 			fail(w, 403, "计分作业满分只能在计分方案中修改")
+			return
+		}
+		if needsPreview {
+			fail(w, 409, "该题已有提交，请在成绩簿的计分方案中预览后修改满分")
 			return
 		}
 		var change *contentChange

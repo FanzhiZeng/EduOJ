@@ -321,6 +321,7 @@ func TestRejudgeAndStream(t *testing.T) {
 		t.Fatal(csv)
 	}
 	t.Run("GradingImpactAndReports", func(t *testing.T) { verifyGrading(t, db, call) })
+	t.Run("ChapterGrading", func(t *testing.T) { verifyChapterGrading(t, db, call) })
 	exec("DELETE FROM course_members WHERE user_id=2 AND course_id=1")
 	call("GET", matrix, "student", "", 404)
 	if strings.Contains(call("GET", export, "teacher", "", 200), "student,student") {

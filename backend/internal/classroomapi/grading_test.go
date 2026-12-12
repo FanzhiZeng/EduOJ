@@ -88,6 +88,7 @@ func verifyGrading(t *testing.T, db *sql.DB, call func(string, string, string, s
 	check(call("GET", matrix, "teacher", "", 200), `"max_total":100`, `"average":50`, `"excluded_reason":"practice"`)
 	check(call("GET", export, "assistant", "", 200), "练习，不计入总分", "student,student,100,5.5,100")
 	body["revision"], body["course_revision"], body["max_score"] = 3, 3, 20
+	call("PUT", "/exercises/2", "assistant", `{"title":"choice","prompt_md":"test","max_score":20,"lesson_id":1,"type":"single_choice","options":["a","b"],"correct":[0],"revision":3,"is_visible":true}`, 409)
 	show(plan, "assistant")
 	call("PATCH", plan, "assistant", request(), 200)
 	body["revision"], body["course_revision"], body["purpose"] = 4, 4, "graded"
