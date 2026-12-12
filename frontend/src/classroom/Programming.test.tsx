@@ -25,4 +25,6 @@ it("keeps independent drafts across languages and accounts and confirms template
   ui.rerender(<Programming {...props} user={1}/>);
   confirm.mockReturnValue(true);fireEvent.click(screen.getByRole("button",{name:"重置为默认模板"}));
   expect(view("C17 代码").state.doc.toString()).toBe("/* C */");
+  ui.rerender(<Programming {...props} user={1} exercise={{...exercise,template_version:3,starter_codes:{c:"updated"}}}/>);
+  expect(view("C17 代码").state.doc.toString()).toBe("updated");
 });

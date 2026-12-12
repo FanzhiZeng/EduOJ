@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 type program struct {
@@ -24,7 +23,7 @@ func pythonProgram(source string) program {
 }
 
 func (s Sandbox) prepare(ctx context.Context, language, source string) (program, error) {
-	ctx, cancel := context.WithTimeout(ctx, 13*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 18*time.Second)
 	defer cancel()
 	var args []string
 	var name string
@@ -43,7 +42,7 @@ func (s Sandbox) prepare(ctx context.Context, language, source string) (program,
 	}
 	cmd := map[string]any{"args": args, "env": []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8", "TMPDIR=/w"},
 		"files":    []any{map[string]string{"content": ""}, map[string]any{"name": "stdout", "max": 65536, "pipe": true}, map[string]any{"name": "stderr", "max": 65536, "pipe": true}},
-		"cpuLimit": int64(10 * time.Second), "clockLimit": int64(10 * time.Second), "memoryLimit": 512 << 20, "procLimit": 48,
+		"cpuLimit": int64(10 * time.Second), "clockLimit": int64(15 * time.Second), "memoryLimit": 512 << 20, "procLimit": 48,
 		"copyIn": map[string]any{name: map[string]string{"content": source}}}
 	if language != "python3" {
 		cmd["copyOutCached"] = []string{"main?"}
@@ -72,14 +71,9 @@ func (s Sandbox) prepare(ctx context.Context, language, source string) (program,
 	switch r.Status {
 	case "Nonzero Exit Status", "Non Zero Exit Status", "Time Limit Exceeded", "Memory Limit Exceeded", "Output Limit Exceeded", "Signalled":
 		msg := strings.TrimSpace(strings.ReplaceAll(r.Files["stderr"], "\x00", ""))
+		msg = strings.ToValidUTF8(msg[:min(len(msg), 65536)], "")
 		if msg == "" {
 			msg = "编译失败：" + r.Status
-		}
-		if len(msg) > 65536 {
-			msg = msg[:65536]
-			for !utf8.ValidString(msg) {
-				msg = msg[:len(msg)-1]
-			}
 		}
 		return program{}, &preparationFailure{"CE", msg}
 	default:

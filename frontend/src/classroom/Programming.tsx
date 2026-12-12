@@ -4,7 +4,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { cpp } from "@codemirror/lang-cpp";
 import { python } from "@codemirror/lang-python";
-import { api, explain, type Detail, type Language } from "./api";
+import { api, ApiError, explain, type Detail, type Language } from "./api";
 
 type Exercise=Detail["exercises"][number];
 const labels:Record<Language,string>={python3:"Python 3",c:"C17",cpp:"C++17"};
@@ -30,11 +30,12 @@ function TemplateSettings({exercise,refresh}:{exercise:Exercise;refresh:()=>void
     {error&&<p role="alert">{error}</p>}<button disabled={busy||!enabled.length}>保存语言与模板</button>
   </form></details>
 }
-function Draft({exercise,lang,user,onSent}:{exercise:Exercise;lang:Language;user:number;onSent:(id:number)=>void}){
+function Draft({exercise,lang,user,onSent,refresh}:{refresh:()=>void;exercise:Exercise;lang:Language;user:number;onSent:(id:number)=>void}){
   const storageKey="eduoj:draft:"+user+":"+exercise.id+":"+lang;
   const template=exercise.starter_codes?.[lang]??defaults[lang];
   const host=useRef<HTMLDivElement>(null),editor=useRef<EditorView|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [conflict,setConflict]=useState(false);
   useEffect(()=>{
     if(!host.current)return;
     let doc=template;
@@ -51,10 +52,13 @@ function Draft({exercise,lang,user,onSent}:{exercise:Exercise;lang:Language;user
     if(!source?.trim()){setError("请输入代码");return}
     setBusy(true);setError("");
     try{const r=await api<{submission_id:number}>("/exercises/"+exercise.id+"/submissions","POST",{language:lang,source_code:source,template_version:exercise.template_version});onSent(r.submission_id)}
-    catch(err){setError(explain(err))}finally{setBusy(false)}
+    catch(err){setConflict(err instanceof ApiError && err.status===409);setError(explain(err))}finally{setBusy(false)}
   }
-  function reset(){const view=editor.current;if(view && window.confirm("用当前起始代码替换这份草稿？"))view.dispatch({changes:{from:0,to:view.state.doc.length,insert:template}})}
-  return <form onSubmit={submit}><div ref={host} className="program-editor"/><div><button disabled={busy}>提交判题</button> <button className="quiet" type="button" onClick={reset}>重置为默认模板</button></div>{error&&<p role="alert">{error}</p>}</form>
+  function reset(){const view=editor.current;if(!view || !window.confirm("用当前起始代码替换这份草稿？"))return;
+    view.dispatch({changes:{from:0,to:view.state.doc.length,insert:template}});
+    try{localStorage.removeItem(storageKey)}catch{/* No persistent storage. */}
+  }
+  return <form onSubmit={submit}><div ref={host} className="program-editor"/><div><button disabled={busy}>提交判题</button> <button className="quiet" type="button" onClick={reset}>重置为默认模板</button></div>{error&&<p role="alert">{error} {conflict&&<button type="button" onClick={refresh}>刷新题目</button>}</p>}</form>
 }
 export function Programming({exercise,user,canEdit,archived,refresh,onSent}:{exercise:Exercise;user:number;canEdit:boolean;archived:boolean;refresh:()=>void;onSent:(id:number)=>void}){
   const languages=exercise.languages??["python3"];
@@ -62,6 +66,6 @@ export function Programming({exercise,user,canEdit,archived,refresh,onSent}:{exe
   const lang=languages.includes(preferred)?preferred:languages[0];
   return <>{canEdit && <TemplateSettings key={exercise.template_version} exercise={exercise} refresh={refresh}/>}
     {!archived && <><label>提交语言<select value={lang} onChange={e=>setPreferred(e.target.value as Language)}>{languages.map(k=><option value={k} key={k}>{labels[k]}</option>)}</select></label>
-    <Draft key={lang} exercise={exercise} lang={lang} user={user} onSent={onSent}/></>}
+    <Draft key={user+":"+exercise.id+":"+lang+":"+exercise.template_version} refresh={refresh} exercise={exercise} lang={lang} user={user} onSent={onSent}/></>}
   </>;
 }

@@ -503,7 +503,7 @@ sequenceDiagram
     R-->>API: Event -> SSE Push to FE
 
     Note over W: 校验本地 /var/cache/eduoj/testcases/{eid}/v{ver}，未命中则从 NFS 原子同步
-    W->>GJ: Step 1: Compile (C/C++/Py syntax check, timeout=10s, mem=512MB)
+    W->>GJ: Step 1: Compile (C/C++/Py syntax check, CPU=10s, wall=15s, mem=512MB)
     alt Compile Error
         W->>PG: 单事务 Fencing 回写 (WHERE id=run_id AND claim_attempt=my_attempt) -> CE + submission + job done
     else Compile OK
@@ -552,7 +552,7 @@ sequenceDiagram
 4. **恶意代码防御（OJ 安全红线）**：
    - **网络隔离**：`go-judge` 启用独立 network namespace（无网卡），用户代码无法访问内网 `vm1` 数据库/Redis 或外网。
    - **Fork Bomb 防护**：cgroup `pids.max = 32` + `RLIMIT_NPROC`。
-   - **编译炸弹防护**：编译阶段单独设置 10s 超时、512 MB 内存限制、输出文件大小限制（如 C++ 模板递归展开炸弹或 `#include </dev/random>`）。
+   - **编译炸弹防护**：编译阶段单独设置 CPU 10s、墙钟 15s、512 MB 内存限制、输出文件大小限制（如 C++ 模板递归展开炸弹或 `#include </dev/random>`）。
    - **输出泛洪防护（OLE）**：限制 `stdout`/`stderr` 最大捕获字节数（如 16 MB），超限直接判 `OLE`。
    - **过期接管与防脏写**：Worker 崩溃或卡死后，无需依赖心跳续期；一旦达到固定领取截止时间 `lease_expires_at`，后台补偿扫表器将重新投递该 `run_id` 由健康节点接管（递增 `claim_attempt`），迟到旧 Worker 的回写会被 Fencing 校验拒绝，既不丢单也不产生脏成绩。
 

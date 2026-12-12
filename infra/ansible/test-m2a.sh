@@ -26,6 +26,7 @@ createdb -h "$lab" -U eduoj_test eduoj_roles_test
 createdb -h "$lab" -U eduoj_test eduoj_m2b_qa
 createdb -h "$lab" -U eduoj_test eduoj_m3_qa
 createdb -h "$lab" -U eduoj_test eduoj_choices_qa
+createdb -h "$lab" -U eduoj_test eduoj_languages_qa
 createdb -h "$lab" -U eduoj_test eduoj_admin_test
 createdb -h "$lab" -U eduoj_test eduoj_m2a_takeover
 redis-server --port 0 --unixsocket "$lab/redis.sock" --unixsocketperm 700 --save "" --appendonly no --dir "$lab" >"$lab/redis.log" 2>&1 &
