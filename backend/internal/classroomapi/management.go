@@ -247,7 +247,7 @@ func (s *Server) courseSettings(w http.ResponseWriter, r *http.Request, u user) 
 		return
 	}
 	ctx := r.Context()
-	tx, err := staffTransaction(ctx, s.DB, u, id(r), false)
+	tx, err := staffTransaction(ctx, s.DB, u, id(r), true)
 	if err != nil {
 		managementError(w, err)
 		return

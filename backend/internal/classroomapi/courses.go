@@ -39,7 +39,7 @@ func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
       WHERE c.deleted_at IS NULL AND c.id=$2 AND ((c.status='published' AND (c.visibility='public' OR m.user_id IS NOT NULL)) OR m.role IN ('teacher','ta') OR $3='admin')
     ) SELECT jsonb_build_object('id',c.id,'title',c.title,'status',c.status,'role',c.role,'visibility',c.visibility,'description',c.description,
-      'join_code',CASE WHEN c.role='teacher' OR $3='admin' THEN c.join_code END,'invite_required',c.join_code IS NOT NULL,
+      'join_code',CASE WHEN c.staff THEN c.join_code END,'invite_required',c.join_code IS NOT NULL,
       'chapters',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',ch.id,'title',ch.title,'sort_order',ch.sort_order) ORDER BY ch.sort_order,ch.id)
         FROM chapters ch WHERE ch.course_id=c.id),'[]'),
       'lessons',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',l.id,'title',l.title,'revision',l.revision,'is_published',l.is_published,

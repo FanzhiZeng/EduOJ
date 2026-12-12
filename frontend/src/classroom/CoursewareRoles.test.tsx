@@ -25,7 +25,7 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     vi.unstubAllGlobals();
   });
 
-  it("teacher sees chapter/lesson editing and member management; TA sees editing but not member settings or publish", async () => {
+  it("teacher sees chapter/lesson editing and member management; TA can edit settings without roster or lifecycle controls", async () => {
     const courseDetail = (role: "teacher" | "ta") => ({
       id: 10,
       title: "数据结构",
@@ -78,7 +78,8 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     render(<Classroom />);
     fireEvent.click(await screen.findByRole("button", { name: /数据结构/ }));
 
-    expect(await screen.findByRole("button", { name: "发布课程与习题" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "公开课程内容" })).toBeTruthy();
+    expect(screen.getByText(/课程可见范围不变/)).toBeTruthy();
     expect(screen.getByText("编排章节")).toBeTruthy();
     expect(screen.getByRole("button", { name: "新增课时" })).toBeTruthy();
     const manageTab = screen.getByRole("button", { name: "成员与设置" });
@@ -117,7 +118,14 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     expect(screen.getByText("编排章节")).toBeTruthy();
     expect(screen.getByRole("button", { name: "编辑课时" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "成员与设置" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "发布课程与习题" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "公开课程内容" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", {name:"课程设置"}));
+    expect(screen.getByRole("button",{name:"保存设置"})).toBeTruthy();
+    expect(screen.getByLabelText("邀请码")).toBeTruthy();
+    for(const name of ["添加或更新成员","归档课程","删除课程"]){
+      expect(screen.queryByRole("button",{name})).toBeNull();
+    }
+    expect(fetchMock.mock.calls.some(([url])=>String(url).endsWith("/members"))).toBe(false);
   });
 
   it("student hides staff tools while anonymous guest sees free preview and blocks locked lessons", async () => {

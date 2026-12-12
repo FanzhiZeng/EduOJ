@@ -16,7 +16,15 @@ func Publish(ctx context.Context, db *sql.DB, user, course int64) error {
 		return err
 	}
 	defer tx.Rollback()
+	// Wait for any concurrent role change before evaluating staff membership.
 	var id int64
+	err = tx.QueryRowContext(ctx, "SELECT id FROM courses WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", course).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrForbidden
+	}
+	if err != nil {
+		return err
+	}
 	err = tx.QueryRowContext(ctx, `UPDATE courses c SET status='published'
       WHERE c.id=$2 AND c.status IN ('draft','published') AND EXISTS
       (SELECT 1 FROM users u WHERE u.id=$1 AND u.is_active AND

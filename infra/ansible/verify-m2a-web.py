@@ -75,7 +75,7 @@ def main():
         for title in ("EduOJ 使用教学", "Python 语言入门"):
             teacher.get_by_role("button", name=re.compile(title)).click()
             expect(teacher.get_by_role("heading", name=title, exact=True)).to_be_visible()
-            publish = teacher.get_by_role("button", name="发布课程与习题")
+            publish = teacher.get_by_role("button", name="公开课程内容")
             if publish.count():
                 publish.click()
                 expect(publish).to_have_count(0)

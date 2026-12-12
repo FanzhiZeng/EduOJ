@@ -188,11 +188,27 @@ func TestM2bSecurityAndConcurrencyRegressions(t *testing.T) {
 	baseA, baseB := "/courses/"+courseA, "/courses/"+courseB
 
 	call("PUT", baseA+"/members", tokens["qa_t1"], map[string]string{"login": "qa_ta", "role": "ta"}, 200)
-	// TA boundaries: cannot publish, edit settings, archive, or delete course.
-	call("POST", baseA+"/publish", tokens["qa_ta"], nil, 403)
-	call("PATCH", baseA, tokens["qa_ta"], map[string]string{"title": "篡改", "visibility": "public", "invite": "keep"}, 403)
-	call("POST", baseA+"/archive", tokens["qa_ta"], nil, 403)
-	call("DELETE", baseA, tokens["qa_ta"], nil, 403)
+	// TAs can edit settings in their course, but cannot publish it or manage its roster.
+	ta := tokens["qa_ta"]
+	settings := map[string]string{"title": "QA 课程 A", "visibility": "public", "invite": "rotate"}
+	call("POST", baseA+"/publish", ta, nil, 403)
+	call("PATCH", baseA, ta, settings, 200)
+	detail, _ := call("GET", baseA, ta, nil, 200)
+	if !bytes.Contains(detail, []byte(`"join_code":"`)) {
+		t.Fatal("missing TA invite code")
+	}
+	settings["invite"] = "off"
+	call("PATCH", baseA, ta, settings, 200)
+	call("GET", baseA+"/members", ta, nil, 403)
+	call("PUT", baseA+"/members", ta, map[string]string{"login": "qa_ta", "role": "teacher"}, 403)
+	call("DELETE", baseA+"/members/"+ids["qa_t1"], ta, nil, 403)
+	call("POST", baseA+"/archive", ta, nil, 403)
+	call("DELETE", baseA, ta, nil, 403)
+	call("POST", baseB+"/publish", ta, nil, 403)
+	call("PATCH", baseB, ta, settings, 403)
+	call("POST", baseB+"/archive", ta, nil, 403)
+	call("DELETE", baseB, ta, nil, 403)
+	call("GET", "/admin/users", ta, nil, 403)
 
 	call("POST", baseA+"/publish", tokens["qa_t1"], nil, 200)
 	call("POST", baseB+"/publish", tokens["qa_t1"], nil, 200)

@@ -54,7 +54,7 @@ bash infra/ansible/m2a.sh web
 
 Windows 的教学入口是 `https://192.168.3.210/`，集群状态页是 `https://192.168.3.210/status`。浏览器所在的 Windows 用户需信任 vm1 的 `~/.config/eduoj/m2a/pki/ca.crt` 公共证书。导入前可在 vm1 运行 `openssl x509 -in ~/.config/eduoj/m2a/pki/ca.crt -noout -fingerprint -sha256` 核对指纹。CA 私钥与教师初始密码保存在 vm1 操作者的私有目录。
 
-首次部署会创建教师 `eduoj_teacher` 与两门示例草稿课。教师初始密码可在自己的终端运行 `ssh vm1 'cat ~/.config/eduoj/m2a/teacher.password'` 查看。教师可发布课程，在《EduOJ 使用教学》中新增或编辑 Markdown 课时，同一课时的并发编辑按版本校验。学生可自行注册、加入《Python 语言入门》并提交「两数之和」；教师可查看该题每位学生的最高有效得分。重复初始化保留课程、修改、提交和成绩。
+首次部署会创建教师 `eduoj_teacher` 与两门示例草稿课。教师初始密码可在自己的终端运行 `ssh vm1 'cat ~/.config/eduoj/m2a/teacher.password'` 查看。教师可公开课程内容，在《EduOJ 使用教学》中新增或编辑 Markdown 课时，同一课时的并发编辑按版本校验。学生可自行注册、加入《Python 语言入门》并提交「两数之和」；教师可查看该题每位学生的最高有效得分。重复初始化保留课程、修改、提交和成绩。
 
 隔离验证使用临时 PostgreSQL 和 Redis 实例。以下命令通过 SSH 转发到真实沙箱，测试原子提交、断投补偿、跨机租约接管与迟到回写，以及课程权限和成绩。测试直接调整隔离实例中的到期时间。
 
@@ -79,7 +79,7 @@ python infra/ansible/verify-m2a-web.py --url https://192.168.3.210 --student edu
 
 管理员在「管理员后台」创建课程草稿并按现有用户名或邮箱指派首位教师。教师在「成员与设置」添加学生、任命助教或调整教师，服务端会保留至少一名在用教师。私有课可由教师手动添加成员，或开启邀请码让学生在课程首页输入；旋转邀请码后原码立即失效。归档后学生停止访问，课程删除采用软删除以保留原有记录。
 
-教师、助教可以创建章节，设置课时排序、发布与免费试看。新增课时支持 Markdown、Markdown 幻灯片、Word DOCX、PDF 或 PowerPoint PPTX。文件上限 30 MiB，上传、关联课时和每次获取原件均验证课程归属与权限。公开课程的试看片段可匿名阅读；撤销试看或移除成员后，新的文件请求立即按新权限处理。
+教师、助教可以创建章节，设置课时排序、发布与免费试看。助教在「课程设置」可修改本课名称、简介、可见性和邀请码，无成员管理权限。只有本课教师和平台管理员能公开整门课程的内容、归档或删除课程。「公开课程内容」会同时公开全部课时和习题草稿，保留原来的公开或私有设置，操作前请先核对草稿。新增课时支持 Markdown、Markdown 幻灯片、Word DOCX、PDF 或 PowerPoint PPTX。文件上限 30 MiB，上传、关联课时和每次获取原件均验证课程归属与权限。公开课程的试看片段可匿名阅读；撤销试看或移除成员后，新的文件请求立即按新权限处理。
 
 集群配置使用 EDUOJ_STORAGE_DIR=/mnt/eduoj 与 EDUOJ_FILE_SERVE_MODE=x-accel，授权通过后由 Nginx 从 internal 目录下发原件。单机可以把存储根设为可写本地目录，并设 EDUOJ_FILE_SERVE_MODE=direct，由 Go 处理鉴权后的内容与 Range 请求。Word/PPTX 在浏览器隔离框架内解析，复杂版式建议另附 PDF。
 
