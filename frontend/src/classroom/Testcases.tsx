@@ -26,10 +26,12 @@ function CaseRow({item,edit}:{item:Case;edit:boolean}) {
     a.href=url;a.download="case_"+item.case_no+"."+part;a.click();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  function save(e:FormEvent) {
+  function save(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form=e.currentTarget;
     void action(async()=>{
       await api(base,"PATCH",{is_public:isPublic,note});
+      delete form.dataset.edited;
       setMessage("已保存");setPreview(undefined);
     });
   }
@@ -37,8 +39,8 @@ function CaseRow({item,edit}:{item:Case;edit:boolean}) {
     <h4>测试点 {item.case_no}</h4>
     <p>输入 {item.input_bytes.toLocaleString()} 字节 · 预期输出 {item.output_bytes.toLocaleString()} 字节</p>
     {edit && <form onSubmit={save}>
-      <label><input type="checkbox" checked={isPublic} onChange={e=>setPublic(e.target.checked)}/> 对选课学生公开数据</label>
-      <label>教学备注（学生提交后可见）<textarea maxLength={2000} value={note} onChange={e=>setNote(e.target.value)}/></label>
+      <label><input type="checkbox" disabled={busy} checked={isPublic} onChange={e=>setPublic(e.target.checked)}/> 对选课学生公开数据</label>
+      <label>教学备注（学生提交后可见）<textarea disabled={busy} maxLength={2000} value={note} onChange={e=>setNote(e.target.value)}/></label>
       <button disabled={busy}>保存测试点</button>
     </form>}
     <button disabled={busy} onClick={()=>preview?setPreview(undefined):void action(async()=>setPreview(await api<Preview>(base+"/preview")))}>{preview?"收起数据":"查看数据"}</button>

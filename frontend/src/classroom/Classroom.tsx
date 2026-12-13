@@ -92,14 +92,28 @@ function Submission({ exercise, archived, canEdit, user, refresh,courseRevision,
     <Suspense fallback={<p>正在加载代码编辑器…</p>}><Programming language={language} onLanguage={onLanguage} exercise={exercise} archived={archived} canEdit={canEdit} user={user} refresh={refresh} onSent={id=>{setResult(undefined);setError("");setSid(id)}}/></Suspense>
     </>}
     {error && <p role="alert">{error} {sid && <button className="quiet" onClick={()=>{setError("");setRetry(n=>n+1);}}>刷新结果</button>}</p>}
-    {sid && <div aria-live="polite" className="verdict"><strong>提交 #{sid}</strong> · {result?.status??"Pending"}{result?.score!=null && " · "+result.score+" 分"}
+    {sid && <div aria-live="polite" className="verdict"><strong>提交 #{sid}</strong> · {result?.status??"正在读取结果…"}{result?.score!=null && " · "+result.score+" 分"}
       {result?.compile_output && <pre>{result.compile_output}</pre>}
       {result?.cases.map(c=><p key={c.case_no}>测试点 {c.case_no}　{c.status}　{c.time_ms} ms　{c.memory_kb} KiB{c.note && <small>　教学备注：{c.note}</small>}</p>)}</div>}
   </article>;
 }
 
-function LessonEditor({course,courseRevision,lesson,chapters,done}:{course:number;courseRevision?:number;chapters?:Detail["chapters"];lesson?:Detail["lessons"][number];done:(saved?:number)=>void}){
-  const [open,setOpen]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+type LessonEditorProps = {
+  course:number;
+  courseRevision?:number;
+  chapters?:Detail["chapters"];
+  lesson?:Detail["lessons"][number];
+  done:(saved?:number)=>void;
+};
+
+function LessonEditor(props:LessonEditorProps){
+  const [open,setOpen]=useState(false);
+  if(!open)return <button className="quiet" onClick={()=>setOpen(true)}>{props.lesson?"编辑课时":"新增课时"}</button>;
+  return <LessonForm {...props} close={()=>setOpen(false)}/>;
+}
+
+function LessonForm({course,courseRevision,lesson,chapters,done,close}:LessonEditorProps & {close:()=>void}){
+  const [error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [title,setTitle]=useState(lesson?.title??""),[markdown,setMarkdown]=useState(lesson?.content_md??"");
   const [visible,setVisible]=useState(lesson?.is_visible??false);
   const [material,setMaterial]=useState(lesson?.asset_visible??false);
@@ -123,10 +137,9 @@ function LessonEditor({course,courseRevision,lesson,chapters,done}:{course:numbe
       }
       const saved=await api<{id:number}>(path,lesson?"PUT":"POST",{title,content_md:textKind?markdown:"",is_visible:visible,asset_visible:material,course_revision:courseRevision,revision:lesson?.revision??0,
         content_type:kind,asset_id:assetId,is_free_preview:preview,chapter_id:Number(fields.get("chapter"))||null,sort_order:Number(fields.get("order"))});
-      setOpen(false);done(saved?.id);
+      close();done(saved?.id);
     }catch(e){setError(explain(e));}finally{setBusy(false);}
   }
-  if(!open)return <button className="quiet" onClick={()=>setOpen(true)}>{lesson?"编辑课时":"新增课时"}</button>;
   const key=lesson?.id??"new";
   return <form method="post" aria-label="编辑课时内容" onSubmit={save}>
     <label htmlFor={"title-"+key}>课时标题</label><input id={"title-"+key} name="title" maxLength={160} required value={title} onChange={e=>setTitle(e.target.value)}/>
@@ -140,7 +153,7 @@ function LessonEditor({course,courseRevision,lesson,chapters,done}:{course:numbe
     <label><input type="checkbox" checked={visible} onChange={e=>setVisible(e.target.checked)}/> 课时可见</label>
     <label><input type="checkbox" checked={material} onChange={e=>setMaterial(e.target.checked)}/> 课件可见</label>
     <small>隐藏课件保留本课时的习题。隐藏课时会同时隐藏其下的课件和习题。</small>
-    {error&&<p role="alert">{error} <button type="button" className="quiet" onClick={()=>{setOpen(false);setError("");done()}}>刷新课程</button></p>}<div><button disabled={busy}>保存课时</button> <button className="quiet" type="button" disabled={busy} onClick={()=>setOpen(false)}>取消</button></div>
+    {error&&<p role="alert">{error} <button type="button" className="quiet" onClick={()=>{close();done()}}>刷新课程</button></p>}<div><button disabled={busy}>保存课时</button> <button className="quiet" type="button" disabled={busy} onClick={close}>取消</button></div>
   </form>;
 }
 
@@ -242,8 +255,10 @@ function CoursePage({ course, user, back, slot }: {
   </>;
   return <main className="workspace" onChangeCapture={event=>{
     if(!staff) return;
-    const form=(event.target as HTMLElement).closest("form:not(.choice-answer,.code-answer)");
+    const form=(event.target as HTMLElement).closest("form:not(.choice-answer,.code-answer,.review-filter)");
     if(form) form.setAttribute("data-edited","true");
+  }} onResetCapture={event=>{
+    if (event.target instanceof HTMLFormElement) delete event.target.dataset.edited;
   }}>
     {slot && createPortal(heading,slot)}
     {error && <p role="alert">{error} <button className="quiet" onClick={()=>setRevision(n=>n+1)}>重试</button></p>}

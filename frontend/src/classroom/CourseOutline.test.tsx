@@ -27,6 +27,11 @@ async function open(role="student") {
     if(url.endsWith("/me")) return json({id:1,display_name:"测试",global_role:"user"});
     if(url.endsWith("/courses")) return json([data]);
     if(url.endsWith("/courses/15"))return json(data);
+    if(url.includes("/courses/15/submissions?") || url.endsWith("/members"))return json([]);
+    if(url.endsWith("/students"))return json({added:true});
+    if(url.endsWith("/exercises/8/testcases"))return json([{id:18,case_no:1,input_bytes:1,output_bytes:1,is_public:false}]);
+    if(url.endsWith("/testcases/18") && init.method==="PATCH")return json(null);
+    if(url.endsWith("/templates") && init.method==="PUT")return json(null);
     if(url.endsWith("/courses/15?view=student"))return json({...data,role:"student"});
     if(url.endsWith("/lessons/2") && init.method==="PUT")return json({id:2});
     if(url.endsWith("/exercises/8/submissions"))return json({submission_id:123});
@@ -104,4 +109,80 @@ it("protects unsaved changes when the header logo is used to exit",async()=>{
   confirm.mockReturnValue(true);
   fireEvent.click(screen.getByRole("link",{name:"EduOJ"}));
   expect(await screen.findByRole("heading",{name:"我的课程"})).toBeTruthy();
+});
+
+it.each(["编辑课时","新增课时"])("discards the cancelled %s form, including visibility",async action=>{
+  await open("teacher");
+  fireEvent.click(await screen.findByRole("button",{name:action}));
+  const title=()=>screen.getByLabelText("课时标题") as HTMLInputElement;
+  const visible=()=>screen.getByLabelText("课时可见") as HTMLInputElement;
+  const saved=[title().value,visible().checked];
+  fireEvent.change(title(),{target:{value:"取消的输入"}});
+  fireEvent.click(visible());
+  fireEvent.click(btn("取消"));
+  fireEvent.click(btn(action));
+  expect([title().value,visible().checked]).toEqual(saved);
+  expect(document.querySelector("form[data-edited]")).toBeNull();
+});
+
+it("drops unsaved choice edits and added options when the editor closes", async()=>{
+  await open("teacher");
+  fireEvent.click(await screen.findByRole("button",{name:"编辑选择题"}));
+  fireEvent.change(screen.getByLabelText("题目名称"),{target:{value:"误改"}});
+  fireEvent.click(btn("添加选项"));
+  fireEvent.click(btn("关闭编辑"));
+  fireEvent.click(btn("编辑选择题"));
+  expect((screen.getByLabelText("题目名称") as HTMLInputElement).value).toBe("单选");
+  expect(screen.queryByLabelText("选项 C")).toBeNull();
+});
+
+it("does not prompt when leaving read-only review filters", async()=>{
+  const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
+  await open("teacher");
+  fireEvent.click(await screen.findByRole("button",{name:"提交审阅"}));
+  fireEvent.change(screen.getByPlaceholderText("姓名或用户名"),{target:{value:"同学"}});
+  fireEvent.click(btn("课程内容"));
+  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.getByText("正文1")).toBeTruthy();
+});
+
+it("drops the saved member flag after a successful TA enrollment", async()=>{
+  await open("ta");
+  fireEvent.click(await screen.findByRole("button",{name:"选课与成员"}));
+  fireEvent.change(screen.getByLabelText("用户名或邮箱"),{target:{value:"student"}});
+  expect(document.querySelector("form[data-edited]")).toBeTruthy();
+  fireEvent.click(btn("添加学生"));
+  await screen.findByText("学生已添加。");
+  expect(document.querySelector("form[data-edited]")).toBeNull();
+});
+
+it("stops prompting after an in-place testcase save",async()=>{
+  await open("teacher");
+  fireEvent.click(await screen.findByRole("button",{name:"代码课"}));
+  fireEvent.click(screen.getByText("测试点"));
+  fireEvent.change(await screen.findByLabelText(/教学备注/),{target:{value:"提示"}});
+  expect(document.querySelector("form[data-edited]")).toBeTruthy();
+  fireEvent.click(btn("保存测试点"));
+  await screen.findByText("已保存");
+  expect(document.querySelector("form[data-edited]")).toBeNull();
+});
+
+it("keeps a failed testcase edit dirty and clears only the form saved successfully",async()=>{
+  const {fetcher}=await open("teacher");
+  fireEvent.click(await screen.findByRole("button",{name:"代码课"}));
+  fireEvent.click(screen.getByText("测试点"));
+  fireEvent.change(await screen.findByLabelText(/教学备注/),{target:{value:"重试"}});
+  fetcher.mockResolvedValueOnce(new Response(JSON.stringify({code:1,message:"保存未完成"}),{status:409}));
+  fireEvent.click(btn("保存测试点"));
+  await screen.findByText("保存未完成");
+  expect(document.querySelector("form[data-edited]")).toBeTruthy();
+  fireEvent.click(await screen.findByText("设置语言与起始代码"));
+  fireEvent.change(screen.getByLabelText("起始代码"),{target:{value:"print(1)"}});
+  expect(document.querySelectorAll("form[data-edited]")).toHaveLength(2);
+  fireEvent.click(btn("保存测试点"));
+  await screen.findByText("已保存");
+  expect(document.querySelectorAll("form[data-edited]")).toHaveLength(1);
+  expect(screen.getByLabelText("起始代码").closest("form")?.dataset.edited).toBe("true");
+  fireEvent.click(btn("保存语言与模板"));
+  await waitFor(()=>expect(document.querySelector("form[data-edited]")).toBeNull());
 });

@@ -15,8 +15,21 @@ function updateKeys(keys:number[],index:number,multiple:boolean){
   return keys.includes(index)?keys.filter(n=>n!==index):[...keys,index];
 }
 
-export function ChoiceEditor({course,courseRevision,lesson,initial,onSave}:{course:number;courseRevision?:number;lesson:number;initial?:Choice;onSave:()=>void}){
+type ChoiceEditorProps = {
+  course:number;
+  courseRevision?:number;
+  lesson:number;
+  initial?:Choice;
+  onSave:()=>void;
+};
+
+export function ChoiceEditor(props:ChoiceEditorProps){
   const [open,setOpen]=useState(false);
+  if(!open)return <button className="quiet" onClick={()=>setOpen(true)}>{props.initial?"编辑选择题":"新增选择题"}</button>;
+  return <ChoiceForm {...props} close={()=>setOpen(false)}/>;
+}
+
+function ChoiceForm({course,courseRevision,lesson,initial,onSave,close}:ChoiceEditorProps & {close:()=>void}){
   const [kind,setKind]=useState<Choice["type"]>(initial?.type??"single_choice");
   const [title,setTitle]=useState(initial?.title??"");
   const [prompt,setPrompt]=useState(initial?.prompt_md??"");
@@ -37,10 +50,9 @@ export function ChoiceEditor({course,courseRevision,lesson,initial,onSave}:{cour
         type:kind,title,prompt_md:prompt,options,correct,explanation_md:solution,partial_credit:multiple&&partial,
         max_score:max,lesson_id:lesson,is_visible:published,course_revision:courseRevision,revision:initial?.revision??0
       });
-      setOpen(false);onSave();
+      close();onSave();
     }catch(err){setError(explain(err))}finally{setBusy(false)}
   }
-  if(!open)return <button className="quiet" onClick={()=>setOpen(true)}>{initial?"编辑选择题":"新增选择题"}</button>;
   return <form className="panel" aria-label="选择题编辑" onSubmit={save}>
     <label>题型<select value={kind} onChange={e=>{setKind(e.target.value as Choice["type"]);setCorrect([])}}>
       <option value="single_choice">单选题</option><option value="multiple_choice">多选题</option></select></label>
@@ -58,7 +70,7 @@ export function ChoiceEditor({course,courseRevision,lesson,initial,onSave}:{cour
     <label>提交后显示的解析（Markdown）<textarea value={solution} onChange={e=>setSolution(e.target.value)}/></label>
     <label><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)}/> 习题可见</label>
     {error && <p role="alert">{error}</p>}<button disabled={busy}>保存选择题</button>
-    <button type="button" className="quiet" onClick={()=>setOpen(false)}>关闭编辑</button>
+    <button type="button" className="quiet" disabled={busy} onClick={close}>关闭编辑</button>
   </form>;
 }
 

@@ -38,15 +38,16 @@ function TemplateSettings({exercise,refresh}:{exercise:Exercise;refresh:()=>void
   const [lang,setLang]=useState<Language>("python3");
   const [codes,setCodes]=useState({...defaults,...exercise.starter_codes});
   const [error,setError]=useState(""),[busy,setBusy]=useState(false);
-  async function save(e:FormEvent){
+  async function save(e:FormEvent<HTMLFormElement>){
+    const form=e.currentTarget;
     e.preventDefault();setBusy(true);setError("");
-    try{await api("/exercises/"+exercise.id+"/templates","PUT",{template_version:exercise.template_version,languages:enabled,starter_codes:codes});refresh()}
+    try{await api("/exercises/"+exercise.id+"/templates","PUT",{template_version:exercise.template_version,languages:enabled,starter_codes:codes});delete form.dataset.edited;refresh()}
     catch(err){setError(explain(err))}finally{setBusy(false)}
   }
   return <details><summary>设置语言与起始代码</summary><form onSubmit={save}>
-    <fieldset><legend>允许提交的语言</legend>{(Object.keys(labels) as Language[]).map(k=><label key={k}><input type="checkbox" checked={enabled.includes(k)} onChange={()=>setEnabled(enabled.includes(k)?enabled.filter(v=>v!==k):[...enabled,k])}/>{labels[k]}</label>)}</fieldset>
-    <label>模板语言<select value={lang} onChange={e=>setLang(e.target.value as Language)}>{(Object.keys(labels) as Language[]).map(k=><option key={k} value={k}>{labels[k]}</option>)}</select></label>
-    <label>起始代码<textarea value={codes[lang]} onChange={e=>setCodes({...codes,[lang]:e.target.value})} rows={7}/></label>
+    <fieldset disabled={busy}><legend>允许提交的语言</legend>{(Object.keys(labels) as Language[]).map(k=><label key={k}><input type="checkbox" checked={enabled.includes(k)} onChange={()=>setEnabled(enabled.includes(k)?enabled.filter(v=>v!==k):[...enabled,k])}/>{labels[k]}</label>)}</fieldset>
+    <label>模板语言<select disabled={busy} value={lang} onChange={e=>setLang(e.target.value as Language)}>{(Object.keys(labels) as Language[]).map(k=><option key={k} value={k}>{labels[k]}</option>)}</select></label>
+    <label>起始代码<textarea disabled={busy} value={codes[lang]} onChange={e=>setCodes({...codes,[lang]:e.target.value})} rows={7}/></label>
     {error&&<p role="alert">{error}</p>}<button disabled={busy||!enabled.length}>保存语言与模板</button>
   </form></details>
 }
