@@ -24,7 +24,7 @@ def sign_in(page, base, username, password):
     page.get_by_label("用户名或邮箱").fill(username)
     fill_password(page,password)
     page.get_by_role("button", name="登录", exact=True).click()
-    expect(page.get_by_role("heading", name="课程", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="我的课程", exact=True)).to_be_visible()
 
 
 def verify_backends(base, addresses, sid, username, password):
@@ -98,9 +98,13 @@ def main():
             student.get_by_label("邮箱", exact=True).fill(args.student+"@example.invalid")
             fill_password(student,student_pass)
             student.get_by_role("button",name="注册并登录").click()
-            expect(student.get_by_role("heading",name="课程",exact=True)).to_be_visible()
+            expect(student.get_by_role("heading",name="我的课程",exact=True)).to_be_visible()
         else:
             sign_in(student,args.url,args.student,student_pass)
+        expect(student.locator(".course-card, .course-home [role=status]").first).to_be_visible()
+        expect(student.get_by_text("正在读取课程…", exact=True)).to_have_count(0)
+        if not student.get_by_role("button", name=re.compile("Python 语言入门")).count():
+            student.get_by_role("button", name="加入课程", exact=True).click()
         student.get_by_role("button", name=re.compile("Python 语言入门")).click()
         expect(student.get_by_role("heading",name="Python 语言入门",exact=True)).to_be_visible()
         join = student.get_by_role("button", name="加入课程",exact=True)
@@ -124,6 +128,7 @@ def main():
         if args.backend_ip:
             sid = re.search(r"#(\d+)",result.inner_text()).group(1)
             verify_backends(args.url,args.backend_ip,sid,args.student,student_pass)
+        student.get_by_role("button",name="账号菜单",exact=True).click()
         student.get_by_role("button",name="退出",exact=True).click()
         expect(student.get_by_role("button",name="登录",exact=True)).to_be_visible()
         print("PASS: trusted HTTPS, learning access, student enrollment, Python AC (4/4), gradebook 100, logout")

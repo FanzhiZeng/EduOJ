@@ -17,6 +17,8 @@ const FileReaderView=lazy(()=>import("./Courseware").then(m=>({default:m.FileLes
 const Slides=lazy(()=>import("./Slides"));
 const formatNames:Record<Format,string>={markdown:"Markdown",slide_md:"Markdown 幻灯片",docx:"Word 文档",slide_pdf:"PDF 幻灯片",slide_pptx:"PowerPoint 幻灯片"};
 import "./classroom.css";
+import { Catalog, SiteHeader } from "./Catalog";
+import "./catalog.css";
 
 function useLoad<T>(path: string, revision = 0) {
   const [state, set] = useState<{key:string; data?:T; error?:string}>({key:""});
@@ -43,17 +45,17 @@ function Login({ success }: {success:(u:Account)=>void}) {
       success(await login(name,password));
     } catch (e) { setError(explain(e)); } finally { setBusy(false); }
   }
-  return <main className="entry"><div className="panel"><h1>{signup?"创建学习账号":"登录 EduOJ"}</h1>
+  return <main className="entry"><h1>{signup?"创建学习账号":"登录 EduOJ"}</h1>
     <form key={String(signup)} method="post" onSubmit={submit}>
       <label htmlFor="username">{signup?"用户名":"用户名或邮箱"}</label>
-      <input id="username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required
+      <input id="username" autoCorrect="off" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required
         pattern={signup?"[a-z0-9_][a-z0-9_\\-]{2,31}":undefined} />
       {signup && <><small>3–32 位小写字母、数字、下划线或连字符</small><label htmlFor="email">邮箱</label><input required type="email" id="email" name="email" autoComplete="email" /></>}
       <label htmlFor="password">密码</label><input required minLength={signup?8:undefined} id="password" name="password" type="password" autoComplete={signup?"new-password":"current-password"} />
       {signup && <small>8–72 字节</small>}
       {error && <p role="alert">{error}</p>}
       <button disabled={busy}>{busy?"正在处理…":signup?"注册并登录":"登录"}</button>
-    </form><button className="quiet" disabled={busy} onClick={()=>{setSignup(!signup);setError("");}}>{signup?"返回登录":"创建账号"}</button></div></main>;
+    </form><button className="quiet" disabled={busy} onClick={()=>{setSignup(!signup);setError("");}}>{signup?"返回登录":"创建账号"}</button></main>;
 }
 
 function Submission({ exercise, archived, canEdit, user, refresh,courseRevision,preview }: {preview:boolean;courseRevision?:number;exercise:Detail["exercises"][number];archived:boolean;canEdit:boolean;user:number;refresh:()=>void}) {
@@ -215,16 +217,45 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
   </main>;
 }
 
-function Courses({select,guest=false}:{select:(id:number)=>void;guest?:boolean}){
-  const {data,error}=useLoad<Course[]>("/courses");
-  return <main><h1>课程</h1>{!guest&&<JoinCode joined={select}/>} {error&&<p role="alert">{error}</p>}{!data&&!error&&<p>正在读取课程…</p>}
-    <div className="catalog">{data?.map(c=><button className="card" key={c.id} onClick={()=>select(c.id)}><small>{c.archived_at||c.status==="archived"?"已归档":!(c.learning_open??c.status==="published")?"尚未开课":c.role==="guest"?(c.enrollment_mode==="self"?"开放选课":c.enrollment_mode==="invite"?"凭码加入":"联系教师"):"我的课程"}</small><strong>{c.title}</strong><span>进入课程 →</span></button>)}</div>
-    {data?.length===0&&<p>暂无可查看的课程。</p>}</main>;
+function Courses({select, user}: {select:(id:number)=>void; user?:Account}) {
+  const [revision, retry] = useState(0);
+  const {data,error} = useLoad<Course[]>("/courses",revision);
+  return <Catalog courses={data} user={user} select={select} error={error} retry={()=>retry(n=>n+1)} />;
 }
+
 export function Classroom(){
   const [guest,setGuest]=useState(false),[admin,setAdmin]=useState(false), [notice,setNotice]=useState("");
   const [user,setUser]=useState<Account>(),[boot,setBoot]=useState(true),[error,setError]=useState(""),[course,setCourse]=useState<number>();
   useEffect(()=>{const c=new AbortController();api<Account>("/me","GET",undefined,c.signal).then(u=>{if(!c.signal.aborted)setUser(u);}).catch(e=>{if(!c.signal.aborted && !(e instanceof ApiError&&e.status===401))setError(explain(e));}).finally(()=>{if(!c.signal.aborted)setBoot(false);});return()=>c.abort();},[]);
-  return <div className="classroom"><header><a href="/">EduOJ</a><nav><a href="/status">集群状态</a>{!user&&<button className="quiet" onClick={()=>{setCourse(undefined);setGuest(v=>!v);}}>{guest?"返回登录":"浏览公开课程"}</button>}{user && <>{user.global_role==="admin" && <button className="quiet" onClick={()=>setAdmin(v=>!v)}>{admin?"课程首页":"管理员后台"}</button>}<span>{user.display_name}</span><button className="quiet" onClick={async()=>{try{await logout();setAdmin(false);setUser(undefined);setCourse(undefined);setError("");}catch(e){setError(explain(e));}}}>退出</button></>}</nav></header>
-    {notice && <p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}{boot?<main>正在读取会话…</main>:!user&&guest?(course?<CoursePage course={course} user={{id:0,username:"",display_name:"",global_role:"guest"}} back={()=>setCourse(undefined)}/>:<Courses select={setCourse} guest/>):!user?<Login success={u=>{setError("");setNotice("");setUser(u);}}/>:admin && user.global_role==="admin"?<AdminPanel signedOut={()=>{forgetSession();setUser(undefined);setCourse(undefined);setAdmin(false);setNotice("密码已更新，请用新密码重新登录。");}}/>:course?<CoursePage course={course} user={user} back={()=>setCourse(undefined)}/>:<Courses select={setCourse}/>}</div>;
+  const title = boot ? "EduOJ" : admin ? "管理员后台" : course ? "课程内容" : user ?
+    (user.global_role === "admin" ? "全部课程" : "我的课程") : guest ? "公开课程" : "登录";
+  useEffect(() => { document.title = title === "EduOJ" ? title : title + " · EduOJ"; }, [title]);
+
+  function clearAccount() {
+    setAdmin(false);
+    setCourse(undefined);
+    setGuest(false);
+    setUser(undefined);
+    setError("");
+  }
+  async function signOut() {
+    try { await logout(); clearAccount(); }
+    catch (e) { setError(explain(e)); }
+  }
+  const visitor: Account = {id:0,username:"",display_name:"",global_role:"guest"};
+  return <div className="classroom">
+    <SiteHeader user={user} guest={guest} admin={admin} boot={boot}
+      toggleGuest={()=>{setCourse(undefined);setGuest(!guest);setNotice("");}}
+      toggleAdmin={()=>{setCourse(undefined);setAdmin(!admin);}}
+      signOut={signOut} />
+    {notice && <p className="account-notice" role="status">{notice}</p>}
+    {error && <p className="account-notice" role="alert">{error}</p>}
+    {boot ? <main role="status">正在读取会话…</main>
+      : !user && !guest ? <Login success={u=>{setError("");setNotice("");setUser(u);}}/>
+      : admin && user?.global_role==="admin" ? <AdminPanel signedOut={()=>{
+          forgetSession();clearAccount();setNotice("密码已更新，请用新密码重新登录。");
+        }}/>
+      : course ? <CoursePage course={course} user={user ?? visitor} back={()=>setCourse(undefined)}/>
+      : <Courses select={setCourse} user={user}/>}
+  </div>;
 }

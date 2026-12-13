@@ -285,6 +285,7 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     });
 
     render(<Classroom />);
+    fireEvent.click(await screen.findByRole("button", { name: "账号菜单" }));
     fireEvent.click(await screen.findByRole("button", { name: "管理员后台" }));
     expect(await screen.findByRole("heading", { name: "管理员后台" })).toBeTruthy();
 

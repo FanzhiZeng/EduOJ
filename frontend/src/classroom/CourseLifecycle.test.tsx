@@ -83,6 +83,7 @@ it("offers self enrollment before opening but never exposes a manual join action
   });
   vi.stubGlobal("fetch",fetcher);
   render(<Classroom/>);
+  fireEvent.click(await screen.findByRole("button",{name:"加入课程"}));
   fireEvent.click(await screen.findByRole("button",{name:/编程实践/}));
   fireEvent.click(await screen.findByRole("button",{name:"加入课程"}));
   expect(await screen.findByText("成绩簿")).toBeTruthy();
@@ -92,6 +93,7 @@ it("offers self enrollment before opening but never exposes a manual join action
   cleanup();
   detail.role="guest";detail.enrollment_mode="manual";
   render(<Classroom/>);
+  fireEvent.click(await screen.findByRole("button",{name:"加入课程"}));
   fireEvent.click(await screen.findByRole("button",{name:/编程实践/}));
   expect(await screen.findByText("请联系教学团队添加学生。")).toBeTruthy();
   expect(screen.queryByRole("button",{name:"加入课程"})).toBeNull();

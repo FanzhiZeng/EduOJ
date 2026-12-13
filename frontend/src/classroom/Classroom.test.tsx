@@ -61,6 +61,7 @@ describe("Classroom", () => {
     fireEvent.click(screen.getByRole("button", { name: "登录" }));
 
     await waitFor(() => expect(screen.getByText("Python 语言入门")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "账号菜单" }));
     expect(screen.getByText("演示学生")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "退出" }));

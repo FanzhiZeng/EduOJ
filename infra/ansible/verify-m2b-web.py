@@ -40,7 +40,7 @@ def login(page,url,name,password):
     try: page.get_by_label("密码",exact=True).fill(password)
     except Exception: raise RuntimeError("Password field unavailable") from None
     page.get_by_role("button",name="登录",exact=True).click()
-    expect(page.get_by_role("heading",name="课程",exact=True)).to_be_visible()
+    expect(page.get_by_role("heading",name="我的课程",exact=True)).to_be_visible()
 
 
 def lesson(page,title):
@@ -87,6 +87,10 @@ def main():
             form.get_by_role("button",name="保存课时").click()
             expect(lesson(teacher,title)).to_be_visible(timeout=15000)
         login(student,args.url,args.student,student_pw)
+        expect(student.locator(".course-card, .course-home [role=status]").first).to_be_visible()
+        expect(student.get_by_text("正在读取课程…", exact=True)).to_have_count(0)
+        if not student.get_by_role("button", name=re.compile(GUIDE)).count():
+            student.get_by_role("button", name="加入课程", exact=True).click()
         student.get_by_role("button",name=re.compile(GUIDE)).click()
         join=student.get_by_role("button",name="加入课程",exact=True)
         expect(student.get_by_role("heading",name=GUIDE,exact=True)).to_be_visible()

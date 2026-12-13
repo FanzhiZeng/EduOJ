@@ -1,6 +1,6 @@
 export type Account = { id: number; username: string; display_name: string; global_role: string };
 export type Course = {
-  id:number; title:string; status:string; role:string;
+  id:number; title:string; status:string; role:string; slug?:string; visibility?:"public"|"private";
   revision?:number; archived_at?:string|null; learning_open?:boolean;
   enrollment_mode?:"manual"|"self"|"invite";
 };
@@ -11,7 +11,7 @@ export type ChoiceAttempt = {id:number;revision:number;score:number;max_score:nu
 export type Language = "python3"|"c"|"cpp";
 export type Detail = Course & {
   choices?:Choice[];
-  description?:string; visibility?:"public"|"private"; join_code?:string; invite_required?:boolean;
+  description?:string; join_code?:string; invite_required?:boolean;
   chapters?:{id:number;title:string;sort_order:number;is_visible:boolean;is_free_preview:boolean}[];
   lessons: { id: number; title: string; content_md: string | null; revision: number; is_visible: boolean; asset_visible?:boolean; effective_visible?:boolean; content_type?:import("./Courseware").Format; chapter_id?:number; sort_order?:number; is_free_preview?:boolean; asset_id?:number; filename?:string }[];
   exercises: { id: number; lesson_id: number; title: string; prompt_md: string;
