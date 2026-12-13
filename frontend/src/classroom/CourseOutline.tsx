@@ -11,7 +11,8 @@ export function orderedLessons(data: Detail) {
 }
 
 export function canLeaveEditor(scope: ParentNode = document) {
-  return !scope.querySelector(".workspace form[data-edited]") ||
+  const selector = scope===document ? ".workspace form[data-edited]" : "form[data-edited]";
+  return !scope.querySelector(selector) ||
     window.confirm("还有未保存的修改。放弃修改并离开？");
 }
 

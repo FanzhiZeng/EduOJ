@@ -61,14 +61,16 @@ function Enrollment({course}:{course?:Detail}){
   </>;
 }
 
-export function ManageCourse({course,refresh,back,manageMembers}:{course:Detail;manageMembers:boolean;refresh:()=>void;back:()=>void}){
+export function ManageCourse({course,refresh,back,manageMembers,notice=""}:{
+  course:Detail;manageMembers:boolean;refresh:(notice?:string)=>void;back:()=>void;notice?:string
+}){
   const base="/courses/"+course.id;
   const archived=Boolean(course.archived_at)||course.status==="archived";
   const [members,setMembers]=useState<Member[]>(),[tick,setTick]=useState(0);
   const [query,setQuery]=useState("");
   const text=query.trim().toLowerCase();
   const visible=members?.filter(m=>(m.display_name+" "+m.username).toLowerCase().includes(text));
-  const [msg,setMsg]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const [msg,setMsg]=useState(notice),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   useEffect(()=>{
     const c=new AbortController();
     api<Member[]>(base+"/members","GET",undefined,c.signal)
@@ -90,7 +92,7 @@ export function ManageCourse({course,refresh,back,manageMembers}:{course:Detail;
     const login=String(data.get("login")).trim();
     if(!login){setError("请填写用户名或邮箱");return}
     if(manageMembers){
-      void change("/members","PUT",{login,role:data.get("role")},()=>{form.reset();setTick(n=>n+1);setMsg("成员已更新。");refresh()});
+      void change("/members","PUT",{login,role:data.get("role")},()=>{form.reset();setTick(n=>n+1);refresh("成员已更新。")});
     }else{
       void change("/students","POST",{login},result=>{
         setTick(n=>n+1);form.reset();
@@ -101,15 +103,15 @@ export function ManageCourse({course,refresh,back,manageMembers}:{course:Detail;
   function settings(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     const data=new FormData(e.currentTarget);
-    void change("","PATCH",{...Object.fromEntries(data),rotate_code:data.has("rotate_code"),revision:course.revision},refresh);
+    void change("","PATCH",{...Object.fromEntries(data),rotate_code:data.has("rotate_code"),revision:course.revision},()=>refresh("课程设置已保存。"));
   }
   function toggleArchive(){
     const tip=archived?"确认解除归档？将恢复原学习入口，仅允许手动添加学生。旧邀请码不会恢复。":"归档后学生可复习和查分，不能再提交。停止招生并废止邀请码。确认归档？";
-    if(window.confirm(tip))void change(archived?"/restore":"/archive","POST",{revision:course.revision},refresh);
+    if(window.confirm(tip))void change(archived?"/restore":"/archive","POST",{revision:course.revision},()=>refresh());
   }
-  return <section className="panel course-admin">
+  return <section className="panel course-admin" onChangeCapture={()=>setMsg("")}>
     <h2>选课与成员</h2>
-    {error&&<p role="alert">{error} <button className="quiet" onClick={refresh}>刷新课程</button></p>}
+    {error&&<p role="alert">{error} <button className="quiet" onClick={()=>refresh()}>刷新课程</button></p>}
     {msg&&<p role="status">{msg}</p>}
     {!archived&&<form className="member-add" aria-label="成员操作" onSubmit={saveMember} method="post">
       <label>用户名或邮箱<input name="login" required/></label>
@@ -129,7 +131,7 @@ export function ManageCourse({course,refresh,back,manageMembers}:{course:Detail;
         <tbody>{visible.map(m=><tr key={m.id}>
           <th scope="row">{m.display_name}</th><td>{m.username}</td><td>{names[m.role]}</td>
           {manageMembers&&!archived&&<td><button className="quiet" disabled={busy} onClick={()=>{
-            if(window.confirm("从本课程移除 "+m.username+"？"))void change("/members/"+m.id,"DELETE",undefined,()=>{setTick(n=>n+1);setMsg("成员已移除。");refresh()})
+            if(window.confirm("从本课程移除 "+m.username+"？"))void change("/members/"+m.id,"DELETE",undefined,()=>{setTick(n=>n+1);refresh("成员已移除。")})
           }}>移除</button></td>}
         </tr>)}</tbody>
       </table>

@@ -174,6 +174,12 @@ function CoursePage({ course, user, back, slot }: {
   const [revision,setRevision]=useState(0);
   const {data,error}=useLoad<Detail>("/courses/"+course+(preview?"?view=student":""),revision);
   const [tab,setTab]=useState<View>("lessons");
+  // A successful PATCH reloads the authorized course and remounts ManageCourse.
+  const [managementNotice,setManagementNotice]=useState("");
+  function refreshManagement(notice="") {
+    setManagementNotice(notice);
+    setRevision(n=>n+1);
+  }
   const positionKey = "eduoj:lesson:"+user.id+":"+course;
   const [selected,setSelected] = useState<number|undefined>(()=>{
     try { return Number(sessionStorage.getItem(positionKey)) || undefined; }
@@ -190,6 +196,7 @@ function CoursePage({ course, user, back, slot }: {
   const [focusRequest, moveFocus]=useState(0);
 
   function choose(view:View,id?:number) {
+    setManagementNotice("");
     setTab(view);
     if (id!==undefined) (preview ? setPreviewLesson : setSelected)(id);
     moveFocus(n=>n+1);
@@ -299,7 +306,7 @@ function CoursePage({ course, user, back, slot }: {
         <LessonEditor courseRevision={data.revision} course={course} chapters={data.chapters} done={saved}/>
       </div>}
       {!staff&&!archived&&data.role==="guest" && user.id!==0 && data.enrollment_mode==="invite"&&<JoinCode joined={()=>setRevision(n=>n+1)}/>}
-      {tab==="history"?<MySubmissions key={course} course={course}/>:tab==="review"&&staff?<Review course={data}/>:tab==="manage"&&staff?<ManageCourse manageMembers={manageMembers} course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:tab==="grades"?<Grades course={course} staff={staff} plan={canEdit?{detail:data,teacher:manageMembers,refresh:()=>setRevision(n=>n+1)}:undefined}/>:l && <div className="lesson" key={l.id} data-active-lesson={l.id}>
+      {tab==="history"?<MySubmissions key={course} course={course}/>:tab==="review"&&staff?<Review course={data}/>:tab==="manage"&&staff?<ManageCourse manageMembers={manageMembers} course={data} notice={managementNotice} refresh={refreshManagement} back={back}/>:tab==="grades"?<Grades course={course} staff={staff} plan={canEdit?{detail:data,teacher:manageMembers,refresh:()=>setRevision(n=>n+1)}:undefined}/>:l && <div className="lesson" key={l.id} data-active-lesson={l.id}>
         <h2 className="lesson-heading" tabIndex={-1}>{l.title}</h2>
         {staff&&<p className="meta">{lessonStatus(data,l)}</p>}
         {canEdit && <LessonEditor courseRevision={data.revision} key={l.revision} course={course} chapters={data.chapters} lesson={l} done={saved}/>}

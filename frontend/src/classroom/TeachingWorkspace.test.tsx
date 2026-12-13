@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { forgetSession, type Detail } from "./api";
+import { Classroom } from "./Classroom";
+import { canLeaveEditor } from "./CourseOutline";
 import { Grades } from "./Grades";
 import { Review } from "./Review";
 import { ManageCourse } from "./Management";
@@ -120,4 +122,37 @@ it("preserves a pending whole-problem reason when toggling an individual entry",
   expect(confirm).toHaveBeenCalledTimes(1);
   expect(reason.value).toBe("替换样例");
   expect(reason.isConnected).toBe(true);
+});
+
+it("keeps the successful settings receipt through a real course reload, but not a new edit",async()=>{
+  let title="原始标题";
+  vi.stubGlobal("fetch",vi.fn(async(url:string,init:RequestInit)=>{
+    if(url.endsWith("/me"))return json({id:4,global_role:"user",display_name:"助教"});
+    if(url.endsWith("/courses"))return json([{...course,role:"ta"}]);
+    if(url.endsWith("/members"))return json([]);
+    if(url.endsWith("/courses/3")){
+      if(init.method==="PATCH"){title=JSON.parse(String(init.body)).title;return json(null)}
+      return json({...course,role:"ta",title});
+    }
+    throw new Error(url);
+  }));
+  render(<Classroom/>);
+  fireEvent.click(await screen.findByText(course.title));
+  fireEvent.click(await screen.findByRole("button",{name:"选课与成员"}));
+  fireEvent.click(screen.getByText("课程设置"));
+  fireEvent.change(screen.getByLabelText("课程名称"),{target:{value:"更新标题"}});
+  fireEvent.click(button("保存设置"));
+  await screen.findByRole("heading",{name:"更新标题"});
+  expect(screen.getByText("课程设置已保存。")).toBeTruthy();
+  fireEvent.click(screen.getByText("课程设置"));
+  fireEvent.change(screen.getByLabelText("课程名称"),{target:{value:"再改一次"}});
+  expect(screen.queryByText("课程设置已保存。")).toBeNull();
+});
+
+it("guards a scoped edit outside a classroom without matching unrelated forms",()=>{
+  const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
+  const {container}=render(<div><aside/><section><form data-edited="true"/></section></div>);
+  expect(canLeaveEditor(container.querySelector("aside")!)).toBe(true);
+  expect(canLeaveEditor(container.querySelector("section")!)).toBe(false);
+  expect(confirm).toHaveBeenCalledOnce();
 });
