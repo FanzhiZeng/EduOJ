@@ -4,11 +4,12 @@ import { MySubmissions } from "./MySubmissions";
 import { Review } from "./Review";
 import { watchSubmission } from "./watchSubmission";
 import { Testcases } from "./Testcases";
-import { AdminPanel } from "./AdminPanel";
+import { StatusPage } from "../pages/StatusPage";
+import { AdminPanel, Profile } from "./AdminPanel";
 import Markdown from "react-markdown";
 import { Account, api, ApiError, Course, Detail, explain, forgetSession, login, logout, register, Verdict } from "./api";
 import { binary } from "./api";
-import { ManageCourse, JoinCode, Chapters } from "./Management";
+import { UserManagement, ManageCourse, JoinCode, Chapters } from "./Management";
 import type { Format } from "./Courseware";
 const Programming=lazy(()=>import("./Programming").then(m=>({default:m.Programming})));
 const ChoiceEditor=lazy(()=>import("./Choices").then(m=>({default:m.ChoiceEditor})));
@@ -334,16 +335,22 @@ function Courses({select, user}: {select:(id:number)=>void; user?:Account}) {
 }
 
 export function Classroom(){
+  const [accountPage,setAccountPage]=useState<"profile"|"users">();
   const [homeVersion,resetHome]=useState(0);
   const [slot,setSlot]=useState<HTMLDivElement|null>(null);
   const [guest,setGuest]=useState(false),[admin,setAdmin]=useState(false), [notice,setNotice]=useState("");
   const [user,setUser]=useState<Account>(),[boot,setBoot]=useState(true),[error,setError]=useState(""),[course,setCourse]=useState<number>();
   useEffect(()=>{const c=new AbortController();api<Account>("/me","GET",undefined,c.signal).then(u=>{if(!c.signal.aborted)setUser(u);}).catch(e=>{if(!c.signal.aborted && !(e instanceof ApiError&&e.status===401))setError(explain(e));}).finally(()=>{if(!c.signal.aborted)setBoot(false);});return()=>c.abort();},[]);
-  const title = boot ? "EduOJ" : admin ? "管理员后台" : course ? "课程内容" : user ?
+  const status = window.location.pathname==="/status" && user?.global_role==="admin";
+  const title = boot ? "EduOJ" : status ? "集群状态" : accountPage==="profile" ? "个人中心" : accountPage==="users" ? "用户管理" : admin ? "管理员后台" : course ? "课程内容" : user ?
     (user.global_role === "admin" ? "全部课程" : "我的课程") : guest ? "公开课程" : "登录";
   useEffect(() => { document.title = title === "EduOJ" ? title : title + " · EduOJ"; }, [title]);
 
+  function afterPasswordChange(){
+    forgetSession();clearAccount();setNotice("密码已更新，请用新密码重新登录。");
+  }
   function clearAccount() {
+    setAccountPage(undefined);
     setAdmin(false);
     setCourse(undefined);
     setGuest(false);
@@ -354,21 +361,24 @@ export function Classroom(){
     try { await logout(); clearAccount(); }
     catch (e) { setError(explain(e)); }
   }
+  if(status) return <StatusPage/>;
   const visitor: Account = {id:0,username:"",display_name:"",global_role:"guest"};
   return <div className="classroom">
     <SiteHeader courseSlot={setSlot} home={()=>{
-      setAdmin(false);setCourse(undefined);resetHome(n=>n+1);
+      setAccountPage(undefined);setAdmin(false);setCourse(undefined);resetHome(n=>n+1);
     }} user={user} guest={guest} admin={admin} boot={boot}
       toggleGuest={()=>{setCourse(undefined);setGuest(!guest);setNotice("");}}
-      toggleAdmin={()=>{setCourse(undefined);setAdmin(!admin);}}
+      openAccount={view=>{setCourse(undefined);setAdmin(false);setAccountPage(view);}}
+      toggleAdmin={()=>{setAccountPage(undefined);setCourse(undefined);setAdmin(!admin);}}
       signOut={signOut} />
     {notice && <p className="account-notice" role="status">{notice}</p>}
     {error && <p className="account-notice" role="alert">{error}</p>}
     {boot ? <main role="status">正在读取会话…</main>
       : !user && !guest ? <Login success={u=>{setError("");setNotice("");setUser(u);}}/>
-      : admin && user?.global_role==="admin" ? <AdminPanel signedOut={()=>{
-          forgetSession();clearAccount();setNotice("密码已更新，请用新密码重新登录。");
-        }}/>
+      : user && accountPage==="profile" ? <Profile user={user} signedOut={afterPasswordChange}
+          updated={name=>setUser(old=>old?.id===user.id?{...old,display_name:name}:old)}/>
+      : user?.global_role==="admin" && accountPage==="users" ? <main className="account-page users-page"><UserManagement standalone/></main>
+      : admin && user?.global_role==="admin" ? <AdminPanel signedOut={afterPasswordChange}/>
       : course ? <CoursePage slot={slot} key={course} course={course} user={user ?? visitor} back={()=>setCourse(undefined)}/>
       : <Courses key={homeVersion} select={setCourse} user={user}/>}
   </div>;

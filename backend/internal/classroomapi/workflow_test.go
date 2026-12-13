@@ -133,7 +133,19 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 	loginAdmin(newPass, 200)
 
 	student, session := signup("student")
-	other, _ := signup("other")
+	other, otherSession := signup("other")
+	call(a, "PATCH", "/me", "", map[string]string{"display_name": "X"}, 401, nil)
+	call(a, "PATCH", "/me", other, map[string]string{"display_name": "X", "global_role": "admin"}, 400, nil)
+	call(a, "PATCH", "/me", other, map[string]string{"display_name": "   "}, 400, nil)
+	call(a, "PATCH", "/me", other, map[string]string{"display_name": "  新名称  "}, 200, nil)
+	profile, _ := call(b, "GET", "/me", other, nil, 200, nil)
+	var updated struct {
+		Name string `json:"display_name"`
+	}
+	if json.Unmarshal(profile, &updated) != nil || updated.Name != "新名称" {
+		t.Fatal("profile not updated across nodes")
+	}
+	call(a, "PATCH", "/me", other, map[string]string{"display_name": "other"}, 200, nil)
 	if err = demo.Install(ctx, db, "teacher"); err != nil {
 		t.Fatal(err)
 	}
@@ -274,4 +286,10 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 	call(a, "POST", "/auth/logout", "", nil, 200, session)
 	call(b, "GET", "/me", student, nil, 401, nil)
 	call(b, "POST", "/auth/refresh", "", nil, 401, session)
+	call(a, "POST", "/me/password", other, map[string]string{"current_password": "wrong", "new_password": newPass}, 403, nil)
+	call(b, "POST", "/me/password", other, map[string]string{"current_password": password, "new_password": newPass}, 200, nil)
+	call(a, "GET", "/me", other, nil, 401, nil)
+	call(b, "POST", "/auth/refresh", "", nil, 401, otherSession)
+	call(a, "POST", "/auth/login", "", map[string]string{"login": "other", "password": newPass}, 200, nil)
+
 }

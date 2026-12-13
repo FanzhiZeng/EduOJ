@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, explain, type Detail } from "./api";
 
-export function UserManagement(){
+export function UserManagement({standalone=false}:{standalone?:boolean}={}){
  const [query,setQuery]=useState(""),[search,setSearch]=useState(""),[tick,setTick]=useState(0),[error,setError]=useState("");
  const [users,setUsers]=useState<{id:number;username:string;display_name:string;is_active:boolean;global_role:string}[]>([]);
  useEffect(()=>{const ctl=new AbortController();api<typeof users>("/admin/users?q="+encodeURIComponent(search),"GET",undefined,ctl.signal).then(v=>{if(!ctl.signal.aborted)setUsers(v);}).catch(e=>{if(!ctl.signal.aborted)setError(explain(e));});return()=>ctl.abort();},[search,tick]);
  async function toggle(id:number,active:boolean){try{await api("/admin/users/"+id,"PATCH",{is_active:active});setTick(n=>n+1);setError("");}catch(e){setError(explain(e));}}
- return <section className="panel"><h2>用户管理</h2><form onSubmit={e=>{e.preventDefault();setSearch(query.trim());}}><label>查询用户名或邮箱<input value={query} onChange={e=>setQuery(e.target.value)}/></label><button>查询用户</button></form>
+ return <section className="panel">{standalone?<h1>用户管理</h1>:<h2>用户管理</h2>}<form onSubmit={e=>{e.preventDefault();setSearch(query.trim());}}><label>查询用户名或邮箱<input value={query} onChange={e=>setQuery(e.target.value)}/></label><button>查询用户</button></form>
  {error&&<p role="alert">{error}</p>}<table><thead><tr><th>用户名</th><th>状态</th><th>操作</th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.username}</td><td>{u.is_active?"启用":"已停用"}</td>
  <td>{u.global_role==="admin"?"管理员":<button className="quiet" onClick={()=>{if(u.is_active&&!window.confirm("停用 "+u.username+" 并撤销已有会话？"))return;void toggle(u.id,!u.is_active);}}>{u.is_active?"停用":"启用"}</button>}</td></tr>)}</tbody></table></section>;
 }

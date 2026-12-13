@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"eduoj.local/backend/internal/accounts"
@@ -233,6 +234,32 @@ func (s *Server) changeAdminPassword(w http.ResponseWriter, r *http.Request, u u
 		fail(w, 403, "需要全局管理员权限")
 		return
 	}
+	s.changePassword(w, r, u)
+}
+
+// Only the authenticated account's display name is editable. Login identifiers
+// and privileges cannot be supplied through the profile endpoint.
+func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request, u user) {
+	var b struct {
+		Name string `json:"display_name"`
+	}
+	if !read(w, r, &b) {
+		return
+	}
+	name := strings.TrimSpace(b.Name)
+	if name == "" || utf8.RuneCountInString(name) > 80 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		fail(w, 400, "显示名称需为 1–80 个字符，不能包含控制字符")
+		return
+	}
+	err := s.DB.QueryRowContext(r.Context(), "UPDATE users SET display_name=$1 WHERE id=$2 AND is_active RETURNING display_name", name, u.ID).Scan(&u.DisplayName)
+	if err != nil {
+		sessionError(w, err)
+		return
+	}
+	reply(w, 200, u)
+}
+
+func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, u user) {
 	var b struct {
 		Current string `json:"current_password"`
 		New     string `json:"new_password"`
@@ -240,7 +267,7 @@ func (s *Server) changeAdminPassword(w http.ResponseWriter, r *http.Request, u u
 	if !read(w, r, &b) {
 		return
 	}
-	if len(b.New) < 12 || len(b.New) > 72 || b.New == b.Current {
+	if len(b.Current) > 72 || len(b.New) < 12 || len(b.New) > 72 || b.New == b.Current {
 		fail(w, 400, "新密码需为 12–72 字节且与当前密码不同")
 		return
 	}
@@ -248,7 +275,7 @@ func (s *Server) changeAdminPassword(w http.ResponseWriter, r *http.Request, u u
 		return
 	}
 	var current string
-	if err := s.DB.QueryRowContext(r.Context(), "SELECT password_hash FROM users WHERE id=$1 AND global_role='admin' AND is_active", u.ID).Scan(&current); err != nil {
+	if err := s.DB.QueryRowContext(r.Context(), "SELECT password_hash FROM users WHERE id=$1 AND global_role=$2 AND is_active", u.ID, u.GlobalRole).Scan(&current); err != nil {
 		fail(w, 503, "密码修改暂不可用")
 		return
 	}
@@ -263,7 +290,7 @@ func (s *Server) changeAdminPassword(w http.ResponseWriter, r *http.Request, u u
 	}
 	var version int64
 	err = s.DB.QueryRowContext(r.Context(), `UPDATE users SET password_hash=$2,password_version=password_version+1
-        WHERE id=$1 AND password_hash=$3 AND is_active AND global_role='admin' RETURNING password_version`, u.ID, string(hash), current).Scan(&version)
+        WHERE id=$1 AND password_hash=$3 AND is_active AND global_role=$4 RETURNING password_version`, u.ID, string(hash), current, u.GlobalRole).Scan(&version)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, 409, "账号状态已变化，请重新登录")
 		return

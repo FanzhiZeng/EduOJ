@@ -49,6 +49,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/courses/{id}", s.withUser(s.removeCourse))
 	mux.HandleFunc("POST /api/v1/admin/password", s.withUser(s.changeAdminPassword))
 	mux.HandleFunc("POST /api/v1/auth/logout", s.logout)
+	mux.HandleFunc("PATCH /api/v1/me", s.withUser(s.updateProfile))
+	mux.HandleFunc("POST /api/v1/me/password", s.withUser(s.changePassword))
 	mux.HandleFunc("GET /api/v1/me", s.withUser(func(w http.ResponseWriter, r *http.Request, u user) { reply(w, 200, u) }))
 	mux.HandleFunc("GET /api/v1/courses", s.optionalUser(s.courses))
 	mux.HandleFunc("POST /api/v1/courses", s.withUser(s.createCourse))

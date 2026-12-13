@@ -171,3 +171,22 @@
   .card-caption {padding:16px 18px;font-size:1.125rem}
   .classroom .course-card small {margin:-6px 18px 16px}
 }
+
+.classroom:has(.account-page) {background:white;color:var(--ink)}
+.classroom .account-page {max-width:780px;padding-bottom:40px}
+.classroom .profile-page {max-width:540px}
+.classroom .account-page h1 {font-size:1.85rem}
+.classroom .account-page .panel {border-color:var(--rule);padding:24px}
+.classroom .account-page h2 {font-size:1.2rem}
+.account-page .panel p {margin:12px 0 4px;color:var(--subtle)}
+.classroom .account-page .panel [role=alert] {color:#922d26}
+.classroom .account-page .panel [role=status] {color:#14634a}
+.account-page input:not([type=checkbox]),.account-page select {width:100%;border-radius:8px;border:1px solid #7d8ea5}
+.classroom .account-page button:not(.quiet) {min-height:44px;background:var(--primary);border-radius:9px}
+.classroom .account-page .quiet {color:var(--primary)}
+.classroom .account-page .panel table {table-layout:fixed;overflow-wrap:anywhere}
+.classroom .account-page small {color:var(--subtle);line-height:1.55}
+@media(max-width:38rem) {
+  .classroom .account-page .panel {padding:16px}
+  .classroom .users-page .panel {padding:0;border:0}
+}

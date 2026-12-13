@@ -52,7 +52,9 @@ it("closes the account disclosure with Escape or outside pointer and restores ke
   const trigger=screen.getByRole("button",{name:"账号菜单"});
   fireEvent.click(trigger);
   expect(screen.queryByRole("button",{name:"管理员后台"})).toBeNull();
-  const link=screen.getByRole("link",{name:"集群状态"});
+  expect(screen.queryByRole("link",{name:"集群状态"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"用户管理"})).toBeNull();
+  const link=screen.getByRole("button",{name:"个人中心"});
   link.focus();
   fireEvent.keyDown(link,{key:"Escape"});
   expect(document.activeElement).toBe(trigger);

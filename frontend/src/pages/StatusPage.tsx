@@ -47,7 +47,7 @@ export function StatusPage() {
 
   return (
     <>
-      <header>EduOJ</header>
+      <header>EduOJ　<a href="/" style={{color:"inherit"}}>返回课程</a></header>
       <main>
         <h1>服务状态</h1>
         <section aria-label="API 状态" aria-live="polite">
