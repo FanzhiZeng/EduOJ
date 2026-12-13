@@ -56,21 +56,18 @@
 .classroom .submission-history p,.classroom .submission-history button {margin:.3rem 0}
 .classroom .submission-history pre {max-height:24rem;tab-size:4}
 .classroom .submission-history small {margin-left:.5rem}
-.classroom .access-bar,.classroom .course-life {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.classroom .access-bar {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 .classroom .access-bar {padding:1rem 1.25rem;border:1px solid #cbd6cc;border-radius:.6rem;background:white}
 .classroom .access-bar p {margin:.35rem 0 0;color:#476455;font-size:.92rem}
 .classroom .access-bar button {margin:0}
 .classroom .roster-scroll {overflow:auto;max-height:22rem}
 .classroom .roster-scroll :is(td,th) {overflow-wrap:anywhere}
-.classroom .course-admin form+form,.classroom .course-life {border-top:1px solid #cbd6cc;margin-top:1.4rem}
-.classroom .course-life button:last-child {color:#922d26}
 .classroom .course-admin :is(input,select,textarea) {box-sizing:border-box;max-width:100%}
 .classroom .review-filter {grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));align-items:end}
 .classroom .review-filter label {min-width:0}
-.classroom .review summary {margin:.9rem 0}
 .classroom .review-table {overflow-x:auto}
-.classroom .review-table td {max-width:14rem;overflow-wrap:anywhere}
+.classroom .review-table td {overflow-wrap:anywhere}
 .classroom .review-table .quiet {margin:0}
-.classroom .review-detail {border-top:1px solid #cbd6cc;margin-top:1rem;overflow-wrap:anywhere}
+.classroom .review-detail {overflow-wrap:anywhere}
 .classroom .review-detail pre {max-height:22rem}
 .classroom .review [role=status] {color:#215645}

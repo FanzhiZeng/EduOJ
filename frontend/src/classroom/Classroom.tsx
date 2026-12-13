@@ -23,6 +23,7 @@ import { createPortal } from "react-dom";
 import { canLeaveEditor, CourseOutline, LessonSteps, orderedLessons, type View } from "./CourseOutline";
 import type { Language } from "./api";
 import "./workspace.css";
+import "./teaching.css";
 
 function useLoad<T>(path: string, revision = 0) {
   const [state, set] = useState<{key:string; data?:T; error?:string}>({key:""});
@@ -271,7 +272,7 @@ function CoursePage({ course, user, back, slot }: {
       <CourseOutline data={data} lessons={lessons} current={current} view={tab}
         preview={preview} staff={staff} choose={choose}/>
       <div className="learning-content" tabIndex={-1} ref={content}>
-      {staff && <div className="teaching-tools">
+      {staff && tab==="lessons" && <div className="teaching-tools">
         {user.global_role==="admin" && data.role==="guest" && !archived && data.visibility==="public" && data.enrollment_mode==="self" &&
           <button className="quiet" disabled={busy} onClick={()=>{if(canLeaveEditor()) void action("join")}}>加入课程</button>}
         {tab==="lessons" && <button className="quiet" disabled={busy}
@@ -279,9 +280,9 @@ function CoursePage({ course, user, back, slot }: {
         {!archived && manageMembers && <button className="quiet" disabled={busy}
           onClick={()=>{if(canLeaveEditor()) void access()}}>{learning?"关闭学习入口":"开始授课"}</button>}
       </div>}
-      {staff&&<p className="course-context">{user.global_role==="admin"?"平台管理员":manageMembers?"本课教师":"本课助教"} · {data.visibility==="public"?"公开课":"私有课"} · {archived?"停止招生":data.enrollment_mode==="self"?"自助选课":data.enrollment_mode==="invite"?"凭码加入":"手动添加学生"}</p>}
+      {staff&&tab==="lessons"&&<p className="course-context">{user.global_role==="admin"?"平台管理员":manageMembers?"本课教师":"本课助教"} · {data.visibility==="public"?"公开课":"私有课"} · {archived?"停止招生":data.enrollment_mode==="self"?"自助选课":data.enrollment_mode==="invite"?"凭码加入":"手动添加学生"}</p>}
       {tab==="lessons" && data.description && <details className="course-intro"><summary>课程简介</summary><p>{data.description}</p></details>}
-      {showAccess && <div className="access-bar">
+      {showAccess && (tab==="lessons" || archived) && <div className="access-bar">
         <div>
           <strong>{archived?"已归档":learning?"学习入口已开放":"尚未开课"}</strong>
           <p>{archived?(learning?"仅供复习和查分，已停止招生与提交。":"归档前学习入口未开放，仍可查看历史和成绩。"):staff?

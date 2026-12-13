@@ -56,7 +56,15 @@ def main():
         teacher.get_by_role("searchbox").fill(args.student)
         expect(teacher.get_by_role("rowheader", name=re.compile(re.escape(args.student))).first).to_be_visible()
         teacher.set_viewport_size({"width": 390, "height": 844})
-        expect(teacher.get_by_role("region", name=re.compile("全班成绩"))).to_be_visible()
+        people = teacher.get_by_role("region", name="全班成绩 · 逐人明细", exact=True)
+        expect(people).to_be_visible()
+        person = people.locator("summary").filter(has_text=args.student).first
+        person.click()
+        expect(people.locator("details[open] dt")).to_have_count(len(book["exercises"]))
+        assert teacher.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        teacher.get_by_role("button", name="全班矩阵", exact=True).click()
+        expect(teacher.get_by_role("region", name="全班成绩 · 各题最高有效分", exact=True)).to_be_visible()
+        expect(teacher.get_by_role("searchbox")).to_have_value(args.student)
         assert teacher.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         with teacher.expect_download() as saved:
             teacher.get_by_role("button", name="导出全班 CSV").click()

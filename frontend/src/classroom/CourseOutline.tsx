@@ -10,8 +10,8 @@ export function orderedLessons(data: Detail) {
     pos(a)-pos(b) || (a.sort_order??0)-(b.sort_order??0) || a.id-b.id);
 }
 
-export function canLeaveEditor() {
-  return !document.querySelector(".workspace form[data-edited]") ||
+export function canLeaveEditor(scope: ParentNode = document) {
+  return !scope.querySelector(".workspace form[data-edited]") ||
     window.confirm("还有未保存的修改。放弃修改并离开？");
 }
 

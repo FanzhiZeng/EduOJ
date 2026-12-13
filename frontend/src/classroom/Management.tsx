@@ -64,7 +64,10 @@ function Enrollment({course}:{course?:Detail}){
 export function ManageCourse({course,refresh,back,manageMembers}:{course:Detail;manageMembers:boolean;refresh:()=>void;back:()=>void}){
   const base="/courses/"+course.id;
   const archived=Boolean(course.archived_at)||course.status==="archived";
-  const [members,setMembers]=useState<Member[]>([]),[tick,setTick]=useState(0);
+  const [members,setMembers]=useState<Member[]>(),[tick,setTick]=useState(0);
+  const [query,setQuery]=useState("");
+  const text=query.trim().toLowerCase();
+  const visible=members?.filter(m=>(m.display_name+" "+m.username).toLowerCase().includes(text));
   const [msg,setMsg]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   useEffect(()=>{
     const c=new AbortController();
@@ -108,35 +111,47 @@ export function ManageCourse({course,refresh,back,manageMembers}:{course:Detail;
     <h2>选课与成员</h2>
     {error&&<p role="alert">{error} <button className="quiet" onClick={refresh}>刷新课程</button></p>}
     {msg&&<p role="status">{msg}</p>}
-    {!archived&&<form aria-label="成员操作" onSubmit={saveMember} method="post">
+    {!archived&&<form className="member-add" aria-label="成员操作" onSubmit={saveMember} method="post">
       <label>用户名或邮箱<input name="login" required/></label>
       {manageMembers?<label>课程角色<select name="role">{Object.entries(names).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         :<small>仅能添加新学生，已有成员的角色将保持不变。</small>}
       <button disabled={busy}>{manageMembers?"添加或更新成员":"添加学生"}</button>
     </form>}
-    <div className="roster-scroll" role="region" aria-label="本课成员名单" tabIndex={0}>
+    {members && members.length>0 && <div className="roster-search">
+      <label>查找成员<input type="search" value={query} placeholder="姓名或用户名"
+        onChange={e=>setQuery(e.target.value)}/></label>
+      <span role="status">{text?"匹配 "+visible?.length+" 人":"共 "+members.length+" 人"}</span>
+    </div>}
+    {!members&&!error&&<p role="status">正在读取成员名单…</p>}
+    {visible?.length===0 && <p>{text?"没有匹配的成员。":"暂无课程成员。"}</p>}
+    {!!visible?.length && <div className="roster-scroll" role="region" aria-label="本课成员名单" tabIndex={0}>
       <table><thead><tr><th scope="col">成员</th><th scope="col">用户名</th><th scope="col">角色</th>{manageMembers&&!archived&&<th scope="col">操作</th>}</tr></thead>
-        <tbody>{members.map(m=><tr key={m.id}>
+        <tbody>{visible.map(m=><tr key={m.id}>
           <th scope="row">{m.display_name}</th><td>{m.username}</td><td>{names[m.role]}</td>
           {manageMembers&&!archived&&<td><button className="quiet" disabled={busy} onClick={()=>{
             if(window.confirm("从本课程移除 "+m.username+"？"))void change("/members/"+m.id,"DELETE",undefined,()=>{setTick(n=>n+1);setMsg("成员已移除。");refresh()})
           }}>移除</button></td>}
         </tr>)}</tbody>
       </table>
-    </div>
-    {!archived&&<form key={course.revision} onSubmit={settings} aria-label="课程设置" method="post">
-      <h3>课程设置</h3>
-      <label>课程名称<input name="title" defaultValue={course.title} required maxLength={160}/></label>
-      <label>简介<textarea name="description" defaultValue={course.description}/></label>
-      <Enrollment course={course}/>
-      <button disabled={busy}>保存设置</button>
-    </form>}
-    {manageMembers&&<div className="course-life">
+    </div>}
+    {!archived&&<details className="course-settings">
+      <summary>课程设置</summary>
+      <form key={course.revision} onSubmit={settings} aria-label="课程设置" method="post">
+        <label>课程名称<input name="title" defaultValue={course.title} required maxLength={160}/></label>
+        <label>简介<textarea name="description" defaultValue={course.description}/></label>
+        <Enrollment course={course}/>
+        <button disabled={busy}>保存设置</button>
+      </form>
+    </details>}
+    {manageMembers&&<details className="course-life">
+      <summary>{archived?"解除归档与删除":"归档与删除"}</summary>
+      <div>
       <button className="quiet" disabled={busy} onClick={toggleArchive}>{archived?"解除归档":"归档课程"}</button>
       <button className="quiet" disabled={busy} onClick={()=>{
         if(window.prompt("请输入课程名称以确认删除："+course.title)===course.title)void change("","DELETE",undefined,back)
       }}>删除课程</button>
-    </div>}
+      </div>
+    </details>}
   </section>;
 }
 export function Chapters({course,refresh}:{course:Detail;refresh:()=>void}){

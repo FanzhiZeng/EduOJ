@@ -1,3 +1,4 @@
+import {canLeaveEditor} from "./CourseOutline";
 import { useState, type FormEvent } from "react";
 import { api, ApiError, explain, type Detail } from "./api";
 
@@ -75,7 +76,7 @@ export function GradingPlan(props:Props){
   if(!task)return null;
   return <details className="grading-plan">
     <summary>{props.teacher?"计分方案":"查看计分方案与调整练习满分"}</summary>
-    <label>选择习题<select value={task.id} onChange={e=>setId(Number(e.target.value))}>
+    <label>选择习题<select value={task.id} onChange={e=>{if(canLeaveEditor())setId(Number(e.target.value))}}>
       {tasks.map(t=><option key={t.id} value={t.id}>#{t.id} {t.title} · {label(t.purpose)}{t.effective_visible?"":" · 已隐藏"}</option>)}
     </select></label>
     <RuleForm key={task.id+"-"+task.revision+"-"+detail.revision} {...props} task={task}/>

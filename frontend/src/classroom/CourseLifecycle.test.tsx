@@ -63,6 +63,7 @@ it("keeps archived rosters read-only and restores only after explicit confirmati
   ui.rerender(<ManageCourse {...props} manageMembers/>);
   expect(screen.queryByText("保存设置")).toBeNull();
   expect(screen.queryByText("移除")).toBeNull();
+  fireEvent.click(screen.getByText("解除归档与删除"));
   const button=screen.getByText("解除归档");
   fireEvent.click(button);
   expect(fetcher.mock.calls.some(([p])=>p.endsWith("/restore"))).toBe(false);

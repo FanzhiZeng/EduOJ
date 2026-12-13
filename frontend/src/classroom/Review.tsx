@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, explain, type Detail, type Verdict } from "./api";
+import { canLeaveEditor } from "./CourseOutline";
 import { inProgress } from "./watchSubmission";
 
 type Row = {
@@ -51,7 +52,7 @@ function Rejudge({target,label,done}:{target:string;label:string;done:(msg:strin
     }catch(e){setError(explain(e))}finally{setBusy(false)}
   }
   return <form onSubmit={submit}>
-    <label>重判原因（选填）<input name="reason" maxLength={500} /></label>
+    <label>重判原因（选填）<input name="reason" disabled={busy} maxLength={500} /></label>
     <button disabled={busy}>{busy?"正在加入队列…":label}</button>
     {error&&<p role="alert">{error}</p>}
   </form>;
@@ -63,7 +64,7 @@ function Inspect({id,revision,done,editable}:{id:number;revision:number;done:(ms
   if(!data)return <p>正在读取判题记录…</p>;
   return <section className="review-detail">
     <h3>提交 #{id} · {language(data.language)}</h3>
-    <pre>{data.source_code}</pre>
+    <pre className="review-source" tabIndex={0} aria-label="提交源码">{data.source_code}</pre>
     {editable&&!waitingHistory(data)&&<Rejudge target={"/submissions/"+id} label={"重判提交 #"+id} done={done}/>}
     <h4>历次判题</h4>
     {data.runs.map(run=><details key={run.run_id} open={run===data.runs[0]}>
@@ -83,6 +84,13 @@ export function Review({course}:{course:Detail}){
   const [filter,setFilter]=useState(""),[pages,setPages]=useState<number[]>([]);
   const [selected,select]=useState<number>(),[rev,refresh]=useState(0),[notice,announce]=useState("");
   const [problem,setProblem]=useState("");
+  const [filtersOpen,setFiltersOpen]=useState(()=>!window.matchMedia?.("(max-width: 42rem)").matches);
+  const formRef=useRef<HTMLFormElement>(null);
+  const filterToggle=useRef<HTMLElement>(null);
+  const detailId=useId();
+  const batch=useRef<HTMLDetailsElement>(null);
+  const list=useRef<HTMLDivElement>(null);
+  const leaveDetail=()=>!list.current || canLeaveEditor(list.current);
   const current=course.exercises.find(e=>String(e.id)===problem);
   const query=new URLSearchParams(filter);
   if(pages.length)query.set("before",String(pages.at(-1)));
@@ -92,39 +100,81 @@ export function Review({course}:{course:Detail}){
   function done(message:string){announce(message);refresh(v=>v+1)}
   function search(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
+    if(!leaveDetail())return;
     const params=new URLSearchParams();
     new FormData(e.currentTarget).forEach((val,key)=>{if(val)params.set(key,String(val))});
     setFilter(params.toString());page([]);refresh(v=>v+1);
+    if(window.matchMedia?.("(max-width: 42rem)").matches) {
+      setFiltersOpen(false);
+      filterToggle.current?.focus();
+    }
   }
   return <section className="panel review">
-    <h2>提交审阅</h2>
-    <form className="review-filter" onSubmit={search}>
-      <label>编程题<select name="exercise" value={problem} onChange={e=>setProblem(e.target.value)}>
-        <option value="">全部题目</option>{course.exercises.map(e=><option key={e.id} value={e.id}>{e.title}</option>)}
-      </select></label>
-      <label>学生<input name="student" placeholder="姓名或用户名"/></label>
-      <label>最新状态<select name="status"><option value="">全部状态</option>{statuses.map(s=><option key={s}>{s}</option>)}</select></label>
-      <label>语言<select name="language"><option value="">全部语言</option>{["python3","c","cpp"].map(l=><option key={l} value={l}>{language(l)}</option>)}</select></label>
-      <button>筛选</button>
-    </form>
-    {editable&&current&&query.get("exercise")===problem&&<details key={problem}>
+    <div className="page-actions">
+      <h2>提交审阅</h2>
+      <button className="quiet" onClick={()=>refresh(v=>v+1)}>刷新记录</button>
+    </div>
+    <details className="review-filters" open={filtersOpen} onToggle={e=>setFiltersOpen(e.currentTarget.open)}>
+      <summary ref={filterToggle}>筛选条件{filter && "（已应用 "+new URLSearchParams(filter).size+" 项）"}</summary>
+      <form ref={formRef} className="review-filter" onSubmit={search}>
+        <label>编程题<select name="exercise" value={problem} onChange={e=>{
+          if(!batch.current || canLeaveEditor(batch.current)) setProblem(e.target.value);
+        }}>
+          <option value="">全部题目</option>{course.exercises.map(e=><option key={e.id} value={e.id}>{e.title}</option>)}
+        </select></label>
+        <label>学生<input name="student" placeholder="姓名或用户名"/></label>
+        <label>最新状态<select name="status"><option value="">全部状态</option>{statuses.map(s=><option key={s}>{s}</option>)}</select></label>
+        <label>语言<select name="language"><option value="">全部语言</option>{["python3","c","cpp"].map(l=><option key={l} value={l}>{language(l)}</option>)}</select></label>
+        <div className="filter-actions">
+          <button>筛选</button>
+          <button type="button" className="quiet" onClick={()=>{
+            if (!canLeaveEditor()) return;
+            formRef.current?.reset();
+            setProblem("");setFilter("");page([]);refresh(v=>v+1);
+          }}>清空</button>
+        </div>
+      </form>
+      {editable&&!current&&<p className="meta">按编程题筛选后可发起整题重判。</p>}
+    </details>
+    {editable&&current&&query.get("exercise")===problem&&<details ref={batch} key={problem}>
       <summary>整题重判 · {current.title}</summary>
       <p>范围包括这道题的全部提交，学生、状态和语言筛选只影响列表。</p>
       <Rejudge target={"/exercises/"+problem} label={"重判《"+current.title+"》全部提交"} done={done}/>
     </details>}
-    {editable&&!current&&<p className="meta">按编程题筛选后可发起整题重判。</p>}
-    <button className="quiet" onClick={()=>refresh(v=>v+1)}>刷新记录</button>
-    <span role="status">{notice}</span>
+    {notice && <p role="status">{notice}</p>}
     {error?<p role="alert">{error}</p>:!data?<p>正在读取…</p>:!data.length?<p>没有符合条件的编程提交。</p>:
-    <div className="review-table" role="region" aria-label="编程提交列表" tabIndex={0}><table>
+    <div ref={list} className="review-table" role="region" aria-label="编程提交列表" tabIndex={0}><table>
       <thead><tr><th scope="col">提交</th><th scope="col">提交人</th><th scope="col">题目</th><th scope="col">语言</th><th scope="col">最新状态</th><th scope="col">有效分</th></tr></thead>
-      <tbody>{data.slice(0,50).map(row=><tr key={row.id}>
-        <td><button className="quiet" aria-expanded={selected===row.id} onClick={()=>select(selected===row.id?undefined:row.id)}>#{row.id}</button><br/><small>{time(row.created_at)}</small></td>
-        <td>{row.display_name}<br/><small>{row.username}</small>{row.is_trial===true&&<strong className="trial-tag">试答</strong>}{row.is_trial===null&&<small>身份待核对</small>}</td><td>{row.title}</td><td>{language(row.language)}</td><td>{row.status}</td><td>{row.score??"—"}{row.score!==null&&row.max_score&&<small> / {row.max_score}</small>}</td>
-      </tr>)}</tbody>
+      <tbody>{data.slice(0,50).map(row=>{
+        const expanded=selected===row.id;
+        return <Fragment key={row.id}>
+          <tr className="submission-row" data-expanded={expanded}>
+            <td className="submission-number">
+              <button className="quiet" aria-expanded={expanded} aria-controls={expanded?detailId:undefined}
+                onClick={()=>{
+                  if(selected!==undefined && !leaveDetail())return;
+                  select(expanded?undefined:row.id);
+                }}>#{row.id}</button>
+              <small>{time(row.created_at)}</small>
+            </td>
+            <td className="submission-user">{row.display_name}<small>{row.username}</small>
+              {row.is_trial===true&&<strong className="trial-tag">试答</strong>}
+              {row.is_trial===null&&<small>身份待核对</small>}
+            </td>
+            <td className="submission-title">{row.title}</td>
+            <td className="submission-language">{language(row.language)}</td>
+            <td className="submission-status"><strong data-status={row.status}>{row.status}</strong></td>
+            <td className="submission-score">{row.score??"—"}{row.score!==null&&row.max_score!=null&&<small> / {row.max_score}</small>}</td>
+          </tr>
+          {expanded && <tr className="submission-detail"><td colSpan={6} id={detailId}>
+            <Inspect id={row.id} revision={rev} editable={editable} done={done}/>
+          </td></tr>}
+        </Fragment>;
+      })}</tbody>
     </table></div>}
-    {pages.length>0&&<button onClick={()=>page(pages.slice(0,-1))}>上一页</button>}
-    {data&&data.length>50&&<button onClick={()=>page([...pages,data[49].id])}>下一页</button>}
-    {selected&&<Inspect key={selected} id={selected} revision={rev} editable={editable} done={done}/>}
+    {(pages.length>0 || (data && data.length>50)) && <nav className="review-pagination" aria-label="提交翻页">
+      {pages.length>0&&<button className="quiet" onClick={()=>{if(leaveDetail())page(pages.slice(0,-1))}}>上一页</button>}
+      {data&&data.length>50&&<button className="quiet" onClick={()=>{if(leaveDetail())page([...pages,data[49].id])}}>下一页</button>}
+    </nav>}
   </section>;
 }

@@ -57,6 +57,7 @@ it("lets TA view roster and add students without role overwrite, and warns when 
   expect(screen.queryByRole("button", { name: "移除" })).toBeNull();
   expect(screen.queryByRole("button", { name: "归档课程" })).toBeNull();
   expect(screen.queryByRole("button", { name: "删除课程" })).toBeNull();
+  fireEvent.click(screen.getByText("课程设置"));
   expect(screen.getByText("CODE8888")).toBeTruthy();
 
   // Adding a new student updates roster and shows success notice.
@@ -165,6 +166,7 @@ it("reloads the roster after removal and clears invite rotation on a new revisio
  fireEvent.click(await screen.findByText("移除"));
  await waitFor(()=>expect(screen.queryByText("被移除学生")).toBeNull());
  expect(refresh).toHaveBeenCalled();
+ fireEvent.click(screen.getByText("课程设置"));
  fireEvent.click(screen.getByLabelText(/更换邀请码/));
  ui.rerender(<ManageCourse {...props} course={{...course,revision:2,title:"课程乙",join_code:"NEW12345"}}/>);
  expect((screen.getByLabelText(/更换邀请码/) as HTMLInputElement).checked).toBe(false);

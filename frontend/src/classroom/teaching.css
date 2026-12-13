@@ -1,0 +1,149 @@
+/* Teacher tools share the lesson workspace without a second navigation bar. */
+.classroom .workspace :is(.review,.gradebook,.course-admin).panel {
+  border:0;
+  background:white;
+  padding:0;
+  border-radius:0;
+  min-width:0;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.classroom .workspace :is(.review,.gradebook,.course-admin) h2 {
+  font-size:clamp(1.55rem,3.3vw,1.85rem);
+  line-height:1.4;
+}
+.classroom .workspace .page-actions {display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap}
+.page-actions h2 {margin-right:auto}
+.classroom .workspace :is(.gradebook,.course-admin,.review) :is(input:not([type=checkbox]),select,textarea) {
+  background:white;
+  color:var(--ink);
+  font-size:1rem;
+  border:1px solid #7d8ea5;
+  border-radius:8px;
+  padding:9px 12px;
+  min-height:42px;
+  max-width:100%;
+  box-sizing:border-box;
+}
+.classroom .workspace :is(.gradebook,.course-admin,.review) :is(th,td) {
+  border-color:var(--rule);
+  line-height:1.5;
+  padding-block:14px;
+  vertical-align:top;
+}
+.classroom .workspace :is(.gradebook,.course-admin,.review) th {font-weight:600}
+.classroom .workspace :is(.course-admin,.review) thead {
+  background:#f4f7fc;
+  font-size:.9rem;
+  color:#40516a;
+}
+.classroom .workspace :is(.course-admin,.review) table {margin:0}
+.classroom .workspace :is(.course-admin,.review) form label {
+  margin:0;
+  font-weight:500;
+  color:#33435d;
+  font-size:.93rem;
+}
+.classroom .workspace :is(.roster-scroll,.review-table):focus-visible {
+  outline:3px solid var(--primary);
+  outline-offset:2px;
+}
+.classroom .workspace :is(.course-settings,.course-life,.review-filters) {
+  border-block-start:1px solid var(--rule);
+  margin-top:20px;
+  padding-top:14px;
+}
+.classroom .workspace :is(.course-settings,.course-life,.review-filters) > summary {padding:8px 0;color:var(--primary);font-weight:500}
+.classroom .workspace .course-life {margin-top:10px}
+.classroom .workspace .course-life > summary {color:var(--subtle)}
+.classroom .workspace .course-life div {display:flex;justify-content:space-between;gap:1rem}
+.classroom .workspace .course-life button:last-child,.classroom .workspace .roster-scroll .quiet {color:#a12431}
+.classroom .course-admin .member-add {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(8rem,.6fr) auto;
+  align-items:end;
+  gap:12px;
+  margin:22px 0;
+}
+.course-admin .member-add small {align-self:end}
+.classroom .course-admin .member-add button {margin:0}
+.roster-search {display:flex;gap:8px;align-items:end;justify-content:space-between;flex-wrap:wrap;margin:20px 0}
+.roster-search label {display:grid;gap:6px;min-width:0;font-size:.93rem}
+.roster-search span {color:var(--subtle);font-size:.92rem;padding-bottom:8px}
+.classroom .workspace .roster-scroll thead th {position:sticky;top:0;background:#f4f7fc}
+.classroom .workspace .roster-scroll :is(th,td):last-child {white-space:nowrap}
+.classroom .workspace .roster-scroll .quiet {min-height:32px;padding:0}
+.course-settings form {max-width:620px;gap:16px;margin-top:14px}
+.course-settings textarea {min-height:6rem}
+.classroom .workspace .course-settings button {margin-top:2px}
+.classroom .workspace .review-filters {padding-top:0;border:0;margin:12px 0 20px}
+.classroom .workspace .review-filter {grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:10px}
+.review-filter select {width:100%}
+.review-filter .filter-actions {grid-column:1/-1;display:flex;gap:20px}
+.classroom .workspace .review-filter button {margin:0}
+.classroom .workspace .review-filters .meta {font-size:.9rem;color:var(--subtle);margin:8px 0}
+.classroom .workspace .review-table {margin-top:16px}
+.review-table table {table-layout:fixed}
+.review-table th {box-sizing:border-box}
+.review-table th:nth-child(1) {width:19%}
+.review-table th:nth-child(2) {width:17%}
+.review-table th:nth-child(3) {width:21%}
+.review-table th:nth-child(4) {width:13%}
+.review-table th:nth-child(5) {width:14%}
+.review-table th:last-child,.review-table .submission-score {text-align:right}
+.review-table .submission-score small {white-space:nowrap}
+.review-table .submission-status {overflow-wrap:anywhere}
+.submission-number small,.submission-user small {display:block}
+.classroom .workspace .submission-number .quiet {padding:0;min-height:28px;line-height:1.2;font-weight:650}
+.submission-row[data-expanded=true] {background:#edf3ff}
+.submission-status strong {font:600 .95rem/1.5 ui-monospace,monospace;color:#8a4320}
+.submission-status [data-status=AC] {color:#126347}
+.submission-status :is([data-status=Judging],[data-status=Pending]) {color:#40516a}
+.review .trial-tag {background:#edf3ff;color:#23459a}
+.classroom .workspace .submission-detail td {padding:0}
+.classroom .workspace .review-detail {
+  border:none;
+  padding:16px;
+  background:#f5f8fc;
+  min-width:0;
+}
+.review-detail h3 {margin:0 0 10px}
+.review-detail form {display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+.review-detail form label {flex:1 1 14rem}
+.review-detail form button {margin:0}
+.review-detail summary {padding:10px 0}
+.review-detail details+details {border-top:1px solid var(--rule)}
+.classroom .workspace .review-detail pre {max-width:100%;box-sizing:border-box;tab-size:4}
+.classroom .workspace .review-source {background:#172338;color:#edf4ff;border-radius:10px}
+.review-pagination {display:flex;gap:16px;margin-top:10px}
+@media(max-width:62rem) {
+  .classroom .workspace .review-filter {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .classroom .course-admin .member-add {grid-template-columns:1fr 1fr}
+  .course-admin .member-add button {grid-column:1/-1}
+}
+@media(max-width:42rem) {
+  .classroom .course-admin .member-add {grid-template-columns:minmax(0,1fr)}
+  .classroom .workspace .roster-scroll :is(th,td) {padding-inline:4px;font-size:.9rem}
+  .classroom .workspace .review-table :is(table,tbody,.submission-detail, .submission-detail td) {display:block}
+  .review-table thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .review-table .submission-row {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(5rem,auto);
+    grid-template-areas:"number status" "title title" "person score" "language language";
+    gap:7px 12px;
+    padding:14px 8px;
+    border-top:1px solid var(--rule);
+  }
+  .classroom .workspace .review-table .submission-row td {padding:0;border:none}
+  .submission-number {grid-area:number;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .submission-title {grid-area:title;font-weight:600}
+  .submission-user {grid-area:person}
+  .submission-user small {display:inline;margin-left:.5rem}
+  .submission-language {grid-area:language;font-size:.92rem;color:var(--subtle)}
+  .submission-score {grid-area:score}
+  .submission-status {grid-area:status;text-align:right;align-self:center}
+  .classroom .workspace .submission-number .quiet {min-height:40px;min-width:44px;text-align:left}
+  .classroom .workspace .review-detail {padding:14px 10px}
+  .classroom .workspace .review-source {white-space:pre-wrap;overflow-wrap:anywhere}
+  .classroom .workspace .review-filter input {width:100%}
+}
