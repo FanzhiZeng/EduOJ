@@ -1,0 +1,176 @@
+/* The header slot and outline share one set of course controls at every width. */
+.classroom:has(.workspace) {
+  background:white;
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+.classroom .course-slot {
+  display:flex;
+  align-items:center;
+  min-width:0;
+  flex:1;
+  margin-inline:1rem;
+}
+.classroom .course-slot h1 {
+  font-size:1rem;
+  line-height:1.5;
+  font-weight:500;
+  color:#374358;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  overflow:hidden;
+  margin:0;
+}
+.classroom .site-header .course-back {
+  margin-right:6px;
+  font-size:1.25rem;
+  min-width:40px;
+}
+.classroom main.workspace {
+  max-width:1160px;
+  margin:0 auto;
+  padding:42px clamp(20px,4vw,40px) 70px;
+}
+.learning-layout {
+  display:grid;
+  grid-template-columns: minmax(210px,254px) minmax(0,1fr);
+  gap:clamp(32px,6vw,100px);
+}
+.learning-content,.learning-layout>* {min-width:0}
+.learning-content {outline:none;scroll-margin-top:24px}
+.workspace .lesson {max-width:714px;overflow-wrap:anywhere}
+.workspace .lesson-heading {
+  font-size:clamp(1.6rem,3.3vw,1.875rem);
+  font-weight:650;
+  scroll-margin-top:28px;
+  line-height:1.42;
+  outline:none;
+}
+.classroom .workspace .lesson p {color:#39465a;margin:14px 0;line-height:1.85}
+.workspace .lesson :is(img,video,iframe) {max-width:100%}
+.workspace .lesson table {display:block;overflow-x:auto}
+.workspace .lesson :is(iframe,.reveal) {box-sizing:border-box}
+.workspace .lesson h3 {font-size:1.2rem;margin-bottom:.5rem}
+.workspace .lesson .problem {margin-top:28px;border-color:var(--rule)}
+.classroom .workspace .lesson .meta,.workspace .course-context,
+.classroom .workspace small {color:var(--subtle);font-size:.9rem;line-height:1.65}
+.classroom .workspace .lesson .problem .meta {margin:6px 0}
+.classroom .workspace button:not(.quiet,.course-outline button) {
+  border-radius:9px;
+  background:var(--primary);
+  min-height:44px;
+  font-weight:550;
+}
+.classroom .workspace button:not(.quiet,.course-outline button):disabled {
+  color:#526177;
+  background:#e8edf6;
+  opacity:1;
+  cursor:default;
+}
+.classroom .workspace .quiet {color:var(--primary);min-height:42px;margin:0}
+.classroom .workspace :is(button,a,summary,input,select,textarea):focus-visible {
+  outline:3px solid #4079f7;
+  outline-offset:2px;
+}
+.workspace .quiet:hover {text-decoration:underline;text-underline-offset:4px}
+.outline-rail {position:sticky;align-self:start;top:24px;max-height:calc(100dvh - 48px);overflow:auto;padding:4px}
+.course-outline {color:#445167;font-size:.95rem;overflow-wrap:anywhere}
+.course-outline strong {
+  display:block;
+  padding:16px 12px 8px;
+  font-size:.85rem;
+  color:#5a687e;
+}
+.outline-list > div:first-child strong {padding-top:0}
+.course-outline button {
+  display:flex;
+  gap:12px;
+  align-items:baseline;
+  width:100%;
+  text-align:left;
+  padding:10px 13px;
+  min-height:44px;
+  margin:0 0 3px;
+  color:inherit;
+  background:none;
+  line-height:1.5;
+  border-radius:9px;
+  overflow-wrap:anywhere;
+}
+.course-outline button:hover {background:#f6f8fc}
+.course-outline :is([aria-current],[aria-pressed=true]) {
+  color:var(--primary);
+  background:#edf3ff;
+  font-weight:600;
+}
+.outline-list button span:first-child {font: .82rem Arial;min-width:1rem;font-variant-numeric:tabular-nums}
+.outline-actions {border-top:1px solid var(--rule);margin-top:22px;padding-top:14px}
+.outline-mobile > button {display:flex;align-items:center;gap:6px}
+.outline-drawer {margin:0;border:none;width:min(82vw,340px);padding:0;height:100dvh;max-height:none;color:var(--ink)}
+.outline-drawer::backdrop {background:#0c193a55}
+body:has(.outline-drawer[open]) {overflow:hidden}
+.drawer-inner {padding:12px 20px 30px}
+.drawer-caption {display:flex;align-items:center;justify-content:space-between;font-weight:600;margin-bottom:14px}
+.drawer-caption button {width:44px;font-size:1.6rem}
+.lesson-steps {display:flex;justify-content:space-between;border-top:1px solid var(--rule);margin-top:32px;padding-top:15px}
+.classroom .workspace .lesson-steps button.next-step {margin-left:auto}
+.workspace .choice-answer fieldset {margin:0;padding:0;border:0}
+.workspace .choice-answer legend {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+.classroom .workspace .choice-answer fieldset label {
+  display:flex;
+  align-items:center;
+  gap:13px;
+  padding:13px 16px;
+  border:1px solid var(--rule);
+  border-radius:10px;
+  margin:0 0 10px;
+  font-weight:400;
+  line-height:1.5;
+  cursor:pointer;
+}
+.choice-answer label:has(:enabled):hover {background:#f8faff}
+.classroom .workspace .choice-answer fieldset label:has(:checked) {
+  background:#f2f6ff;
+  color:#1848b4;
+  border-color:var(--primary);
+}
+.classroom .workspace .choice-answer input {
+  width:18px;
+  height:18px;
+  margin:0;
+  flex:none;
+  padding:0;
+  accent-color:var(--primary);
+}
+.choice-answer button {margin:.4rem 0}
+.workspace .samples pre,.workspace .verdict {background:#f3f6fb}
+.workspace .teaching-tools,.workspace .authoring {display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.classroom .workspace .course-context {margin:0 0 10px}
+.workspace .authoring {margin:0 0 1rem}
+.classroom .workspace .authoring details {margin:0;padding:0;border:none;color:var(--primary)}
+.workspace .authoring details[open],.workspace .authoring form {width:100%;color:var(--ink)}
+.workspace .authoring details summary,.workspace .course-intro summary {font-weight:500}
+.workspace .course-intro {margin-bottom:1rem;color:var(--subtle)}
+.classroom .workspace .preview-bar {background:#edf3ff;margin:0 0 20px}
+.classroom .workspace .access-bar {margin:0 0 20px;border-color:var(--rule)}
+@media(max-width:52rem){
+  .learning-layout {display:block}
+  .classroom main.workspace {padding-top:12px}
+  .outline-mobile {margin-bottom:14px}
+  .classroom .course-slot {margin-inline:6px}
+  .classroom .site-header .course-back {min-width:32px}
+  .workspace .lesson {margin:auto}
+  .workspace .teaching-tools {gap:0 1rem}
+}
+@media(max-width:30rem){
+  .site-bar:has(.course-slot h1) .site-logo {font-size:0;gap:0}
+}
+
+.workspace .code-answer {margin-top:12px}
+.workspace .code-answer .program-editor {min-width:0;font-size:1rem}
+.workspace .problem > label:has(select) {display:flex;align-items:center;gap:12px}
+.workspace .problem > label select {background:white;border:1px solid #7d8ea5;border-radius:7px}
+.workspace .code-answer button {margin-right:14px}
+.classroom .workspace .lesson p[role=alert] {color:#922d26}
+.workspace .lesson .choice-answer label:has(:disabled) {cursor:default}
+.workspace .lesson .choice-answer label:has(:focus-visible) {outline:2px solid var(--primary)}

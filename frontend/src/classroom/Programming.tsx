@@ -3,8 +3,28 @@ import { basicSetup } from "codemirror";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { cpp } from "@codemirror/lang-cpp";
+import { syntaxHighlighting, HighlightStyle } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import { python } from "@codemirror/lang-python";
 import { api, ApiError, explain, type Detail, type Language } from "./api";
+
+const darkEditor = EditorView.theme({
+  "&": {backgroundColor:"#172338",color:"#e3eeff",borderRadius:"12px",overflow:"hidden"},
+  ".cm-scroller": {minHeight:"220px",maxHeight:"60vh",fontFamily:"Consolas,monospace",lineHeight:"1.65"},
+  ".cm-content": {caretColor:"white",paddingBlock:"14px"},
+  ".cm-gutters": {backgroundColor:"#172338",color:"#9aafcd",border:"0",paddingInline:"6px"},
+  ".cm-activeLine, .cm-activeLineGutter": {backgroundColor:"#22324c"},
+  ".cm-cursor": {borderLeftColor:"white"},
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {backgroundColor:"#345482"},
+  "&.cm-focused": {outline:"3px solid #4079f7",outlineOffset:"2px"}
+}, {dark:true});
+const codeColors = syntaxHighlighting(HighlightStyle.define([
+  {tag:[tags.keyword,tags.typeName],color:"#c2b1ff"},
+  {tag:[tags.number,tags.bool],color:"#ffcb86"},
+  {tag:tags.string,color:"#93ebd4"},
+  {tag:tags.comment,color:"#adc0da",fontStyle:"italic"},
+  {tag:tags.function(tags.variableName),color:"#92d3ff"}
+]));
 
 type Exercise=Detail["exercises"][number];
 const labels:Record<Language,string>={python3:"Python 3",c:"C17",cpp:"C++17"};
@@ -30,7 +50,7 @@ function TemplateSettings({exercise,refresh}:{exercise:Exercise;refresh:()=>void
     {error&&<p role="alert">{error}</p>}<button disabled={busy||!enabled.length}>保存语言与模板</button>
   </form></details>
 }
-function Draft({exercise,lang,user,onSent,refresh}:{refresh:()=>void;exercise:Exercise;lang:Language;user:number;onSent:(id:number)=>void}){
+function Draft({exercise,lang,user,onSent,refresh,trial}:{trial:boolean;refresh:()=>void;exercise:Exercise;lang:Language;user:number;onSent:(id:number)=>void}){
   const storageKey="eduoj:draft:"+user+":"+exercise.id+":"+lang;
   const template=exercise.starter_codes?.[lang]??defaults[lang];
   const host=useRef<HTMLDivElement>(null),editor=useRef<EditorView|null>(null);
@@ -41,7 +61,7 @@ function Draft({exercise,lang,user,onSent,refresh}:{refresh:()=>void;exercise:Ex
     let doc=template;
     try{doc=localStorage.getItem(storageKey)??template}catch{ /* Storage can be unavailable in private browsing. */ }
     const view=new EditorView({parent:host.current,state:EditorState.create({doc,extensions:[
-      basicSetup,lang==="python3"?python():cpp(),EditorView.lineWrapping,
+      basicSetup,darkEditor,codeColors,lang==="python3"?python():cpp(),EditorView.lineWrapping,
       EditorView.contentAttributes.of({"aria-label":labels[lang]+" 代码"}),
       EditorView.updateListener.of(update=>{if(update.docChanged){try{localStorage.setItem(storageKey,update.state.doc.toString())}catch{/* The current editor still holds the draft. */}}})
     ]})});
@@ -58,14 +78,15 @@ function Draft({exercise,lang,user,onSent,refresh}:{refresh:()=>void;exercise:Ex
     view.dispatch({changes:{from:0,to:view.state.doc.length,insert:template}});
     try{localStorage.removeItem(storageKey)}catch{/* No persistent storage. */}
   }
-  return <form onSubmit={submit}><div ref={host} className="program-editor"/><div><button disabled={busy}>提交判题</button> <button className="quiet" type="button" onClick={reset}>重置为默认模板</button></div>{error&&<p role="alert">{error} {conflict&&<button type="button" onClick={refresh}>刷新题目</button>}</p>}</form>
+  return <form className="code-answer" onSubmit={submit}><div ref={host} className="program-editor"/><div><button disabled={busy}>{trial?"试答判题":"提交判题"}</button> <button className="quiet" type="button" onClick={reset}>重置为默认模板</button></div>{error&&<p role="alert">{error} {conflict&&<button type="button" onClick={refresh}>刷新题目</button>}</p>}</form>
 }
-export function Programming({exercise,user,canEdit,archived,refresh,onSent}:{exercise:Exercise;user:number;canEdit:boolean;archived:boolean;refresh:()=>void;onSent:(id:number)=>void}){
+export function Programming({exercise,user,canEdit,archived,refresh,onSent,language,onLanguage}:{
+  language?:Language;onLanguage?:(lang:Language)=>void;exercise:Exercise;user:number;canEdit:boolean;archived:boolean;refresh:()=>void;onSent:(id:number)=>void}){
   const languages=exercise.languages??["python3"];
-  const [preferred,setPreferred]=useState<Language>("python3");
+  const [preferred,setPreferred]=useState<Language>(language??"python3");
   const lang=languages.includes(preferred)?preferred:languages[0];
   return <>{canEdit && <TemplateSettings key={exercise.template_version} exercise={exercise} refresh={refresh}/>}
-    {!archived && <><label>提交语言<select value={lang} onChange={e=>setPreferred(e.target.value as Language)}>{languages.map(k=><option value={k} key={k}>{labels[k]}</option>)}</select></label>
-    <Draft key={user+":"+exercise.id+":"+lang+":"+exercise.template_version} refresh={refresh} exercise={exercise} lang={lang} user={user} onSent={onSent}/></>}
+    {!archived && <><label>提交语言<select value={lang} onChange={e=>{const value=e.target.value as Language;setPreferred(value);onLanguage?.(value)}}>{languages.map(k=><option value={k} key={k}>{labels[k]}</option>)}</select></label>
+    <Draft trial={canEdit} key={user+":"+exercise.id+":"+lang+":"+exercise.template_version} refresh={refresh} exercise={exercise} lang={lang} user={user} onSent={onSent}/></>}
   </>;
 }

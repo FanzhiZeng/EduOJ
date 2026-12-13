@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { Account, Course } from "./api";
+import { canLeaveEditor } from "./CourseOutline";
 import { JoinCode } from "./Management";
 
 type HeaderProps = {
   user?: Account;
+  home?: ()=>void;
+  courseSlot?: (node:HTMLDivElement|null)=>void;
   guest: boolean;
   admin: boolean;
   boot: boolean;
@@ -12,7 +15,7 @@ type HeaderProps = {
   signOut: () => Promise<void>;
 };
 
-export function SiteHeader({ user, guest, admin, boot, toggleGuest, toggleAdmin, signOut }: HeaderProps) {
+export function SiteHeader({ user, guest, admin, boot, toggleGuest, toggleAdmin, signOut, courseSlot, home }: HeaderProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const profile = useRef<HTMLDivElement>(null);
@@ -38,7 +41,12 @@ export function SiteHeader({ user, guest, admin, boot, toggleGuest, toggleAdmin,
   }
   return <header className="site-header">
     <div className="site-bar">
-      <a href="/" className="site-logo">EduOJ</a>
+      <a href="/" className="site-logo" aria-label="EduOJ" onClick={event=>{
+        if (!home || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        if (canLeaveEditor()) home();
+      }}>EduOJ</a>
+      <div className="course-slot" ref={courseSlot}/>
       {!boot && !user && <button className="quiet" onClick={toggleGuest}>
         {guest ? "返回登录" : "浏览公开课程"}
       </button>}
@@ -51,11 +59,12 @@ export function SiteHeader({ user, guest, admin, boot, toggleGuest, toggleAdmin,
         </button>
         <div id="profile-links" hidden={!open}>
           <span>{name}</span>
-          {user.global_role === "admin" && <button onClick={()=>{close(); toggleAdmin();}}>
+          {user.global_role === "admin" && <button onClick={()=>{if(canLeaveEditor()){close(); toggleAdmin();}}}>
             {admin ? "课程首页" : "管理员后台"}
           </button>}
           <a href="/status">集群状态</a>
           <button disabled={busy} onClick={async()=>{
+            if (!canLeaveEditor()) return;
             setBusy(true);
             close();
             try { await signOut(); } finally { setBusy(false); }
@@ -109,7 +118,7 @@ export function Catalog({ courses, user, select, error, retry }: CatalogProps) {
         {joining ? "返回课程" : <><span aria-hidden="true">＋ </span>加入课程</>}
       </button>}
     </div>
-    {joining && <JoinCode joined={select}/>}
+    {joining && <JoinCode expanded={listed?.length===0} joined={select}/>}
     {searchable && <input type="search" className="catalog-search" aria-label="搜索课程"
       placeholder="搜索课程" value={query} onChange={event=>setQuery(event.target.value)}/>}
     {error && <p role="alert">{error} <button className="quiet" onClick={retry}>重试</button></p>}

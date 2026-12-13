@@ -52,7 +52,7 @@ it("permits staff trials before opening and edits lesson and material visibility
  }));
  render(<Classroom/>);
  fireEvent.click(await screen.findByRole("button",{name:/练习课程/}));
- expect(await screen.findByRole("button",{name:"提交答案"})).toBeTruthy();
+ expect(await screen.findByRole("button",{name:"试答"})).toBeTruthy();
  fireEvent.click(screen.getByText("编辑课时"));
  fireEvent.click(screen.getByLabelText("课时可见"));
  fireEvent.click(screen.getByLabelText("课件可见"));

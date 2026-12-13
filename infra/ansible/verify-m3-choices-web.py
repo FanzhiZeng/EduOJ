@@ -20,12 +20,17 @@ def main():
         page.get_by_label("用户名或邮箱").fill(args.student)
         page.get_by_label("密码", exact=True).fill(password)
         page.get_by_role("button", name="登录", exact=True).click()
-        page.get_by_role("button", name=re.compile("EduOJ 使用教学")).click()
+        with page.expect_response(lambda r: re.search(r"/api/v1/courses/\d+$", r.url)) as loaded:
+            page.get_by_role("button", name=re.compile("EduOJ 使用教学")).click()
+        assert loaded.value.status == 200
+        course = loaded.value.json()["data"]
         checks = (
             ("在哪里查看本题最高分？", "radio", "A · 课程成绩簿", "正确", 10),
             ("公开测试点能怎样使用？", "checkbox", "A · 按需查看限量预览", "部分正确", 5),
         )
         for title, role, option, status, score in checks:
+            target = next(c for c in course["choices"] if c["title"] == title)
+            page.locator(f'[data-lesson-id="{target["lesson_id"]}"]').click()
             problem = page.locator("article").filter(has=page.get_by_role("heading", name=title, exact=True))
             expect(problem.get_by_text("题目解析", exact=True)).to_have_count(0)
             problem.get_by_role(role, name=option).check()

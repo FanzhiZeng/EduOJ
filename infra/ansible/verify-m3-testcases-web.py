@@ -23,8 +23,13 @@ def main():
         page.get_by_label("用户名或邮箱").fill(args.teacher)
         page.get_by_label("密码", exact=True).fill(password)
         page.get_by_role("button", name="登录", exact=True).click()
-        page.get_by_role("button", name=re.compile(re.escape(args.course))).click()
-        problem = page.locator("article.problem").first
+        with page.expect_response(lambda r: re.search(r"/api/v1/courses/\d+$", r.url)) as loaded:
+            page.get_by_role("button", name=re.compile(re.escape(args.course))).click()
+        assert loaded.value.status == 200
+        course = loaded.value.json()["data"]
+        target = course["exercises"][0]
+        page.locator(f'[data-lesson-id="{target["lesson_id"]}"]').click()
+        problem = page.locator("article.problem").filter(has=page.get_by_role("heading",name=target["title"],exact=True))
         expect(problem).to_be_visible()
         with page.expect_response(lambda r: r.url.endswith("/testcases")) as listing:
             problem.get_by_text("测试点", exact=True).click()

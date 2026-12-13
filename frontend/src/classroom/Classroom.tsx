@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Grades } from "./Grades";
 import { MySubmissions } from "./MySubmissions";
 import { Review } from "./Review";
@@ -19,6 +19,10 @@ const formatNames:Record<Format,string>={markdown:"Markdown",slide_md:"Markdown 
 import "./classroom.css";
 import { Catalog, SiteHeader } from "./Catalog";
 import "./catalog.css";
+import { createPortal } from "react-dom";
+import { canLeaveEditor, CourseOutline, LessonSteps, orderedLessons, type View } from "./CourseOutline";
+import type { Language } from "./api";
+import "./workspace.css";
 
 function useLoad<T>(path: string, revision = 0) {
   const [state, set] = useState<{key:string; data?:T; error?:string}>({key:""});
@@ -58,8 +62,10 @@ function Login({ success }: {success:(u:Account)=>void}) {
     </form><button className="quiet" disabled={busy} onClick={()=>{setSignup(!signup);setError("");}}>{signup?"返回登录":"创建账号"}</button></main>;
 }
 
-function Submission({ exercise, archived, canEdit, user, refresh,courseRevision,preview }: {preview:boolean;courseRevision?:number;exercise:Detail["exercises"][number];archived:boolean;canEdit:boolean;user:number;refresh:()=>void}) {
-  const [sid,setSid]=useState<number>(), [result,setResult]=useState<Verdict>();
+function Submission({ exercise, archived, canEdit, user, refresh,courseRevision,preview, sid, setSid, language, onLanguage }: {
+  sid?:number; setSid:(id:number)=>void; language?:Language; onLanguage:(value:Language)=>void;
+  preview:boolean;courseRevision?:number;exercise:Detail["exercises"][number];archived:boolean;canEdit:boolean;user:number;refresh:()=>void}) {
+  const [result,setResult]=useState<Verdict>();
   const [error,setError]=useState(""), [retry,setRetry]=useState(0);
   useEffect(()=>{
     if (!sid) return;
@@ -79,11 +85,11 @@ function Submission({ exercise, archived, canEdit, user, refresh,courseRevision,
       <small>{!exercise.is_visible?"本题已隐藏":!exercise.effective_visible?"上级已隐藏":"本题可见"} · 教职试答不计入成绩</small>
     </div>}
     <Markdown skipHtml>{exercise.prompt_md}</Markdown>
-    <p className="meta">{exercise.purpose==="graded"?"计分作业":"练习"} · {exercise.max_score} 分 · {exercise.time_limit_ms} ms · {exercise.memory_limit_mb} MiB</p>
+    <p className="meta">{exercise.purpose==="graded"?"计分作业":"练习"}{exercise.max_score!=null && " · "+exercise.max_score+" 分"} · {exercise.time_limit_ms} ms · {exercise.memory_limit_mb} MiB</p>
     {exercise.samples.map((s,i)=><div className="samples" key={i}><div><strong>样例输入</strong><pre>{s.input}</pre></div><div><strong>样例输出</strong><pre>{s.output}</pre></div></div>)}
     {!preview&&<>
     <Testcases exercise={exercise.id} edit={canEdit}/>
-    <Suspense fallback={<p>正在加载代码编辑器…</p>}><Programming exercise={exercise} archived={archived} canEdit={canEdit} user={user} refresh={refresh} onSent={id=>{setResult(undefined);setError("");setSid(id)}}/></Suspense>
+    <Suspense fallback={<p>正在加载代码编辑器…</p>}><Programming language={language} onLanguage={onLanguage} exercise={exercise} archived={archived} canEdit={canEdit} user={user} refresh={refresh} onSent={id=>{setResult(undefined);setError("");setSid(id)}}/></Suspense>
     </>}
     {error && <p role="alert">{error} {sid && <button className="quiet" onClick={()=>{setError("");setRetry(n=>n+1);}}>刷新结果</button>}</p>}
     {sid && <div aria-live="polite" className="verdict"><strong>提交 #{sid}</strong> · {result?.status??"Pending"}{result?.score!=null && " · "+result.score+" 分"}
@@ -92,7 +98,7 @@ function Submission({ exercise, archived, canEdit, user, refresh,courseRevision,
   </article>;
 }
 
-function LessonEditor({course,courseRevision,lesson,chapters,done}:{course:number;courseRevision?:number;chapters?:Detail["chapters"];lesson?:Detail["lessons"][number];done:()=>void}){
+function LessonEditor({course,courseRevision,lesson,chapters,done}:{course:number;courseRevision?:number;chapters?:Detail["chapters"];lesson?:Detail["lessons"][number];done:(saved?:number)=>void}){
   const [open,setOpen]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [title,setTitle]=useState(lesson?.title??""),[markdown,setMarkdown]=useState(lesson?.content_md??"");
   const [visible,setVisible]=useState(lesson?.is_visible??false);
@@ -115,9 +121,9 @@ function LessonEditor({course,courseRevision,lesson,chapters,done}:{course:numbe
         if(uploaded.content_type!==kind)throw new ApiError(400,"请选择与课时格式相符的文件");
         assetId=uploaded.id;setAsset(uploaded.id);setFile(undefined);
       }
-      await api(path,lesson?"PUT":"POST",{title,content_md:textKind?markdown:"",is_visible:visible,asset_visible:material,course_revision:courseRevision,revision:lesson?.revision??0,
+      const saved=await api<{id:number}>(path,lesson?"PUT":"POST",{title,content_md:textKind?markdown:"",is_visible:visible,asset_visible:material,course_revision:courseRevision,revision:lesson?.revision??0,
         content_type:kind,asset_id:assetId,is_free_preview:preview,chapter_id:Number(fields.get("chapter"))||null,sort_order:Number(fields.get("order"))});
-      setOpen(false);done();
+      setOpen(false);done(saved?.id);
     }catch(e){setError(explain(e));}finally{setBusy(false);}
   }
   if(!open)return <button className="quiet" onClick={()=>setOpen(true)}>{lesson?"编辑课时":"新增课时"}</button>;
@@ -147,18 +153,78 @@ function lessonStatus(data:Detail,lesson:Detail["lessons"][number]){
   return "课时可见 · "+material+(preview?" · 游客可试看":"");
 }
 
-function CoursePage({ course, user, back }: {course:number;user:Account;back:()=>void}) {
+function CoursePage({ course, user, back, slot }: {
+  course:number; user:Account; back:()=>void; slot:HTMLDivElement|null;
+}) {
   const [preview,setPreview]=useState(false);
   const [revision,setRevision]=useState(0);
   const {data,error}=useLoad<Detail>("/courses/"+course+(preview?"?view=student":""),revision);
-  const [tab,setTab]=useState<"lessons"|"grades"|"review"|"manage"|"history">("lessons");
+  const [tab,setTab]=useState<View>("lessons");
+  const positionKey = "eduoj:lesson:"+user.id+":"+course;
+  const [selected,setSelected] = useState<number|undefined>(()=>{
+    try { return Number(sessionStorage.getItem(positionKey)) || undefined; }
+    catch { return undefined; }
+  });
+  const [previewLesson,setPreviewLesson] = useState<number>();
+  const [answers,setAnswers] = useState<Record<string,number[]>>({});
+  const [runs,setRuns] = useState<Record<number,number>>({});
+  const [languages,setLanguages] = useState<Record<number,Language>>({});
+  const lessons = data ? orderedLessons(data) : [];
+  const requested = preview ? previewLesson ?? selected : selected;
+  const current = lessons.find(l=>l.id===requested) ?? lessons[0];
+  const content = useRef<HTMLDivElement>(null);
+  const [focusRequest, moveFocus]=useState(0);
+
+  function choose(view:View,id?:number) {
+    setTab(view);
+    if (id!==undefined) (preview ? setPreviewLesson : setSelected)(id);
+    moveFocus(n=>n+1);
+  }
+  function saved(id?:number) {
+    if (id) choose("lessons",id);
+    setRevision(n=>n+1);
+  }
+  useLayoutEffect(()=>{
+    if (!data || !focusRequest) return;
+    const target = content.current?.querySelector<HTMLElement>(".lesson-heading") ?? content.current;
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView?.({block:"start"});
+  },[data,focusRequest]);
+
+  useEffect(()=>{
+    if (!data) return;
+    if (preview) { setPreviewLesson(current?.id); return; }
+    setSelected(current?.id);
+    try {
+      if (current) sessionStorage.setItem(positionKey,String(current.id));
+      else sessionStorage.removeItem(positionKey);
+    } catch { /* navigation still works when storage is blocked */ }
+  },[data,current?.id,positionKey,preview]);
+
+  // Keep only drafts for exercises in the current authorized projection.
+  useEffect(()=>{
+    if (preview || !data) return;
+    const choices=new Set(data.choices?.map(e=>e.id+":"+e.revision));
+    const programs=new Set(data.exercises.map(e=>e.id));
+    setAnswers(old=>Object.fromEntries(Object.entries(old).filter(([k])=>choices.has(k))));
+    setRuns(old=>Object.fromEntries(Object.entries(old).filter(([k])=>programs.has(Number(k)))));
+    setLanguages(old=>Object.fromEntries(Object.entries(old).filter(([k])=>programs.has(Number(k)))));
+  },[data,preview]);
+  useEffect(()=>{
+    function warn(event:BeforeUnloadEvent) {
+      if(document.querySelector(".workspace form[data-edited]")) event.preventDefault();
+    }
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[]);
   const [busy,setBusy]=useState(false), [problem,setProblem]=useState("");
   const archived=Boolean(data?.archived_at)||data?.status==="archived";
   const manageMembers=!preview&&(data?.role==="teacher" || user.global_role==="admin");
   const staff=!preview&&(manageMembers || data?.role==="ta");
   const canEdit=!!data && !archived && staff;
-  const settings=staff;
+  const l = tab==="lessons" ? current : undefined;
   const learning=data?.learning_open??data?.status==="published";
+  const showAccess = archived || !learning || (!staff && data?.role==="guest");
   async function access(){
     if(!data||busy)return;
     if(learning&&!window.confirm("关闭后学生将暂停学习和提交，历史成绩保留。确认关闭？"))return;
@@ -169,16 +235,38 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
     }catch(e){setProblem(explain(e))}finally{setBusy(false)}
   }
   async function action(name:string){setBusy(true);setProblem("");try{await api("/courses/"+course+"/"+name,"POST");setRevision(n=>n+1);}catch(e){setProblem(explain(e));}finally{setBusy(false);}}
-  return <main><button className="quiet" onClick={back}>← 全部课程</button>{error && <p role="alert">{error} <button className="quiet" onClick={()=>setRevision(n=>n+1)}>重试</button></p>}
+  const heading = <>
+    <button className="quiet course-back" aria-label="← 全部课程" title="返回课程首页"
+      onClick={()=>{if(canLeaveEditor()) back()}}>←</button>
+    <h1 title={data?.title}>{data?.title ?? "课程"}</h1>
+  </>;
+  return <main className="workspace" onChangeCapture={event=>{
+    if(!staff) return;
+    const form=(event.target as HTMLElement).closest("form:not(.choice-answer,.code-answer)");
+    if(form) form.setAttribute("data-edited","true");
+  }}>
+    {slot && createPortal(heading,slot)}
+    {error && <p role="alert">{error} <button className="quiet" onClick={()=>setRevision(n=>n+1)}>重试</button></p>}
     {!data&&!error&&<p role="status">正在读取课程…</p>}
     {preview&&<div className="preview-bar"><strong>学生视图 · 只读</strong>
       <button onClick={()=>setPreview(false)}>返回教学工作台</button>
       <p>按在籍学生的权限显示课件和题目。预览中不加载个人记录、测试点或提交工具。</p>
     </div>}
-    {data && <><h1>{data.title}</h1>
+    {data && <div className="learning-layout">
+      <CourseOutline data={data} lessons={lessons} current={current} view={tab}
+        preview={preview} staff={staff} choose={choose}/>
+      <div className="learning-content" tabIndex={-1} ref={content}>
+      {staff && <div className="teaching-tools">
+        {user.global_role==="admin" && data.role==="guest" && !archived && data.visibility==="public" && data.enrollment_mode==="self" &&
+          <button className="quiet" disabled={busy} onClick={()=>{if(canLeaveEditor()) void action("join")}}>加入课程</button>}
+        {tab==="lessons" && <button className="quiet" disabled={busy}
+          onClick={()=>{if(canLeaveEditor()){setProblem("");setPreviewLesson(undefined);setPreview(true)}}}>查看学生视图</button>}
+        {!archived && manageMembers && <button className="quiet" disabled={busy}
+          onClick={()=>{if(canLeaveEditor()) void access()}}>{learning?"关闭学习入口":"开始授课"}</button>}
+      </div>}
       {staff&&<p className="course-context">{user.global_role==="admin"?"平台管理员":manageMembers?"本课教师":"本课助教"} · {data.visibility==="public"?"公开课":"私有课"} · {archived?"停止招生":data.enrollment_mode==="self"?"自助选课":data.enrollment_mode==="invite"?"凭码加入":"手动添加学生"}</p>}
-      {data.description&&<p>{data.description}</p>}
-      <div className="access-bar">
+      {tab==="lessons" && data.description && <details className="course-intro"><summary>课程简介</summary><p>{data.description}</p></details>}
+      {showAccess && <div className="access-bar">
         <div>
           <strong>{archived?"已归档":learning?"学习入口已开放":"尚未开课"}</strong>
           <p>{archived?(learning?"仅供复习和查分，已停止招生与提交。":"归档前学习入口未开放，仍可查看历史和成绩。"):staff?
@@ -186,34 +274,33 @@ function CoursePage({ course, user, back }: {course:number;user:Account;back:()=
             data.role==="student"?(learning?"按课程进度学习和提交作业。":"学习入口暂未开放，已有成绩仍可查询。"):
             user.id===0?"请先登录后加入课程。":data.enrollment_mode==="manual"?"请联系教学团队添加学生。":data.enrollment_mode==="invite"?"凭课程邀请码加入。":"加入后可在开课时学习。"}</p>
         </div>
-        {staff&&<div className="course-actions">
-          {tab==="lessons"&&<button className="quiet" disabled={busy} onClick={()=>{setProblem("");setPreview(true)}}>查看学生视图</button>}
-          {!archived&&manageMembers&&<button disabled={busy} onClick={access}>{learning?"关闭学习入口":"开始授课"}</button>}
-        </div>}
         {!staff&&!archived&&data.role==="guest"&&user.id!==0&&data.enrollment_mode==="self"&&<button disabled={busy} onClick={()=>action("join")}>加入课程</button>}
-      </div>
+      </div>}
       {problem && <p role="alert">{problem} <button className="quiet" onClick={()=>{setProblem("");setRevision(n=>n+1)}}>刷新课程</button></p>}
-      {!preview&&(data.role!=="guest" || user.global_role==="admin") && <nav aria-label="课程功能" className="tabs">
-        <button aria-pressed={tab==="lessons"} onClick={()=>setTab("lessons")}>课程内容</button>
-        <button aria-pressed={tab==="history"} onClick={()=>setTab("history")}>我的提交</button>
-        <button aria-pressed={tab==="grades"} onClick={()=>setTab("grades")}>成绩簿</button>
-        {staff&&<button aria-pressed={tab==="review"} onClick={()=>setTab("review")}>提交审阅</button>}
-        {settings&&<button aria-pressed={tab==="manage"} onClick={()=>setTab("manage")}>选课与成员</button>}
-      </nav>}
       {tab==="lessons"&&data.lessons.length===0&&(staff||learning)&&<p className="course-empty">{canEdit?"还没有课时，可先编排章节或直接新增课时。":"暂无可查看的课时。"}</p>}
-      {tab==="lessons" && canEdit && <><Chapters course={data} refresh={()=>setRevision(n=>n+1)}/><LessonEditor courseRevision={data.revision} course={course} chapters={data.chapters} done={()=>setRevision(n=>n+1)}/></>}
+      {tab==="lessons" && canEdit && <div className="authoring" key={"tools-"+current?.id}>
+        <Chapters course={data} refresh={()=>saved()}/>
+        <LessonEditor courseRevision={data.revision} course={course} chapters={data.chapters} done={saved}/>
+      </div>}
       {!staff&&!archived&&data.role==="guest" && user.id!==0 && data.enrollment_mode==="invite"&&<JoinCode joined={()=>setRevision(n=>n+1)}/>}
-      {tab==="history"?<MySubmissions key={course} course={course}/>:tab==="review"&&staff?<Review course={data}/>:tab==="manage"&&settings?<ManageCourse manageMembers={manageMembers} course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:tab==="grades"?<Grades course={course} staff={staff} plan={canEdit?{detail:data,teacher:manageMembers,refresh:()=>setRevision(n=>n+1)}:undefined}/>:data.lessons.slice().sort((a,b)=>{
-        const pos=(ch?:number)=>data.chapters?.findIndex(x=>x.id===ch)??-1;
-        return pos(a.chapter_id)-pos(b.chapter_id)||(a.sort_order??0)-(b.sort_order??0)||a.id-b.id;
-      }).map(l=><div className="panel lesson" key={l.id}>
-        <small>{data.chapters?.find(c=>c.id===l.chapter_id)?.title}</small><h2>{l.title}</h2>
+      {tab==="history"?<MySubmissions key={course} course={course}/>:tab==="review"&&staff?<Review course={data}/>:tab==="manage"&&staff?<ManageCourse manageMembers={manageMembers} course={data} refresh={()=>setRevision(n=>n+1)} back={back}/>:tab==="grades"?<Grades course={course} staff={staff} plan={canEdit?{detail:data,teacher:manageMembers,refresh:()=>setRevision(n=>n+1)}:undefined}/>:l && <div className="lesson" key={l.id} data-active-lesson={l.id}>
+        <h2 className="lesson-heading" tabIndex={-1}>{l.title}</h2>
         {staff&&<p className="meta">{lessonStatus(data,l)}</p>}
-        {canEdit && <LessonEditor courseRevision={data.revision} key={l.revision} course={course} chapters={data.chapters} lesson={l} done={()=>setRevision(n=>n+1)}/>}
+        {canEdit && <LessonEditor courseRevision={data.revision} key={l.revision} course={course} chapters={data.chapters} lesson={l} done={saved}/>}
         {l.asset_id?<Suspense fallback={<p>加载阅读器…</p>}><FileReaderView lesson={l.id} key={l.asset_id} id={l.asset_id} kind={l.content_type??"docx"} name={l.filename??"课件"}/></Suspense>:l.content_type==="slide_md" && l.content_md?<Suspense fallback={<p>加载演示…</p>}><Slides text={l.content_md}/></Suspense>:l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>{l.asset_visible===false?"本课件暂未开放。":"加入课程后可阅读。"}</p>}
         <Suspense fallback={null}>{canEdit && <ChoiceEditor courseRevision={data.revision} course={course} lesson={l.id} onSave={()=>setRevision(n=>n+1)}/>}
-          {data.choices?.filter(e=>e.lesson_id===l.id).map(e=><ChoiceProblem key={e.id+"-"+e.revision} item={e} courseRevision={data.revision} course={course} edit={canEdit} preview={preview} answerable={!preview&&!archived&&(staff||(learning&&l.is_visible&&e.is_visible))} refresh={()=>setRevision(n=>n+1)}/>)}</Suspense>
-        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission preview={preview} courseRevision={data.revision} key={e.id} exercise={e} archived={archived} canEdit={canEdit} user={user.id} refresh={()=>setRevision(n=>n+1)}/>)}</div>)}</>}
+          {data.choices?.filter(e=>e.lesson_id===l.id).map(e=><ChoiceProblem
+            key={e.id+"-"+e.revision} item={e}
+            draft={preview ? [] : answers[e.id+":"+e.revision] ?? []}
+            onSelect={next=>setAnswers(old=>({...old,[e.id+":"+e.revision]:next}))} courseRevision={data.revision} course={course} edit={canEdit} preview={preview} answerable={!preview&&!archived&&(staff||(learning&&l.is_visible&&e.is_visible))} refresh={()=>setRevision(n=>n+1)}/>)}</Suspense>
+        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission
+          preview={preview} courseRevision={data.revision} key={e.id}
+          sid={preview?undefined:runs[e.id]} setSid={id=>setRuns(old=>({...old,[e.id]:id}))}
+          language={languages[e.id]} onLanguage={value=>setLanguages(old=>({...old,[e.id]:value}))} exercise={e} archived={archived} canEdit={canEdit} user={user.id} refresh={()=>setRevision(n=>n+1)}/>)}
+        <LessonSteps lessons={lessons} index={lessons.indexOf(l)} choose={choose}/>
+      </div>}
+      </div>
+    </div>}
   </main>;
 }
 
@@ -224,6 +311,8 @@ function Courses({select, user}: {select:(id:number)=>void; user?:Account}) {
 }
 
 export function Classroom(){
+  const [homeVersion,resetHome]=useState(0);
+  const [slot,setSlot]=useState<HTMLDivElement|null>(null);
   const [guest,setGuest]=useState(false),[admin,setAdmin]=useState(false), [notice,setNotice]=useState("");
   const [user,setUser]=useState<Account>(),[boot,setBoot]=useState(true),[error,setError]=useState(""),[course,setCourse]=useState<number>();
   useEffect(()=>{const c=new AbortController();api<Account>("/me","GET",undefined,c.signal).then(u=>{if(!c.signal.aborted)setUser(u);}).catch(e=>{if(!c.signal.aborted && !(e instanceof ApiError&&e.status===401))setError(explain(e));}).finally(()=>{if(!c.signal.aborted)setBoot(false);});return()=>c.abort();},[]);
@@ -244,7 +333,9 @@ export function Classroom(){
   }
   const visitor: Account = {id:0,username:"",display_name:"",global_role:"guest"};
   return <div className="classroom">
-    <SiteHeader user={user} guest={guest} admin={admin} boot={boot}
+    <SiteHeader courseSlot={setSlot} home={()=>{
+      setAdmin(false);setCourse(undefined);resetHome(n=>n+1);
+    }} user={user} guest={guest} admin={admin} boot={boot}
       toggleGuest={()=>{setCourse(undefined);setGuest(!guest);setNotice("");}}
       toggleAdmin={()=>{setCourse(undefined);setAdmin(!admin);}}
       signOut={signOut} />
@@ -255,7 +346,7 @@ export function Classroom(){
       : admin && user?.global_role==="admin" ? <AdminPanel signedOut={()=>{
           forgetSession();clearAccount();setNotice("密码已更新，请用新密码重新登录。");
         }}/>
-      : course ? <CoursePage course={course} user={user ?? visitor} back={()=>setCourse(undefined)}/>
-      : <Courses select={setCourse} user={user}/>}
+      : course ? <CoursePage slot={slot} key={course} course={course} user={user ?? visitor} back={()=>setCourse(undefined)}/>
+      : <Courses key={homeVersion} select={setCourse} user={user}/>}
   </div>;
 }

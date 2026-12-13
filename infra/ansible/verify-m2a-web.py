@@ -24,7 +24,7 @@ def sign_in(page, base, username, password):
     page.get_by_label("用户名或邮箱").fill(username)
     fill_password(page,password)
     page.get_by_role("button", name="登录", exact=True).click()
-    expect(page.get_by_role("heading", name="我的课程", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name=re.compile(r"^(我的课程|全部课程)$"))).to_be_visible()
 
 
 def verify_backends(base, addresses, sid, username, password):
@@ -82,7 +82,7 @@ def main():
             if title == "EduOJ 使用教学":
                 expect(teacher.get_by_role("button",name="新增课时")).to_be_visible()
                 heading = teacher.get_by_role("heading",name="认识判题结果",exact=True)
-                if not heading.count():
+                if not teacher.get_by_role("button",name="认识判题结果",exact=True).count():
                     teacher.get_by_role("button",name="新增课时").click()
                     teacher.get_by_label("课时标题").fill("认识判题结果")
                     teacher.get_by_label("Markdown 正文").fill("提交后先查看总判定，再查看每个测试点。\\n\\n- **AC** 表示通过。\\n- **WA** 表示答案与预期不同。\\n- 部分测试点通过时会得到部分分。\\n\\n修改代码后可以再次提交，成绩簿保留该题最高有效得分。")

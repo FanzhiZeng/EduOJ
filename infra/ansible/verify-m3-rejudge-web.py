@@ -20,7 +20,12 @@ def main():
         page.get_by_label("用户名或邮箱").fill(args.teacher)
         page.get_by_label("密码", exact=True).fill(password)
         page.get_by_role("button", name="登录", exact=True).click()
-        page.get_by_role("button", name=re.compile("Python 语言入门")).click()
+        with page.expect_response(lambda r: re.search(r"/api/v1/courses/\d+$", r.url)) as loaded:
+            page.get_by_role("button", name=re.compile("Python 语言入门")).click()
+        assert loaded.value.status == 200
+        course = loaded.value.json()["data"]
+        target = next(e for e in course["exercises"] if e["title"] == "两数之和")
+        page.locator(f'[data-lesson-id="{target["lesson_id"]}"]').click()
         problem = page.locator("article.problem").filter(has=page.get_by_role("heading", name="两数之和", exact=True))
         problem.get_by_label("提交语言").select_option("python3")
         editor = problem.get_by_label("Python 3 代码")
@@ -29,7 +34,7 @@ def main():
         page.keyboard.insert_text("import sys\nprint(sum(map(int, sys.stdin.read().split())))\n")
         with page.expect_response(lambda r: "/submissions/stream?id=" in r.url) as stream:
             with page.expect_response(lambda r: r.url.endswith("/submissions") and r.request.method == "POST") as sent:
-                problem.get_by_role("button", name="提交判题").click()
+                problem.get_by_role("button", name="试答判题").click()
         assert sent.value.status == 201
         data = sent.value.json()["data"]
         sid, original = data["submission_id"], data["run_id"]

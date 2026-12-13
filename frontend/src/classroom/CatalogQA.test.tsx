@@ -77,6 +77,7 @@ describe("Catalog and SiteHeader QA (Batch 1)", () => {
     // Admin sees all courses including unassigned private course.
     rerender(<Catalog user={adminUser} courses={courses} select={select} retry={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "返回课程" }));
+    expect(screen.getByRole("button", { name: "加入课程" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "全部课程" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /未入课私有课/ }));
     expect(select).toHaveBeenCalledWith(6);
@@ -148,7 +149,7 @@ describe("Catalog and SiteHeader QA (Batch 1)", () => {
     fireEvent.click(screen.getByRole("button", { name: "加入课程" }));
     expect(screen.getByText("暂无可浏览的公开课程。")).toBeTruthy();
 
-    fireEvent.click(screen.getByText("使用邀请码加入课程"));
+    expect(screen.getByText("使用邀请码加入课程").closest("details")?.open).toBe(true);
     const input = screen.getByLabelText("课程邀请码");
     fireEvent.change(input, { target: { value: "BADCODE1" } });
     fireEvent.click(screen.getByRole("button", { name: "加入" }));

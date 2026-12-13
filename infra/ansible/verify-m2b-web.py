@@ -40,7 +40,7 @@ def login(page,url,name,password):
     try: page.get_by_label("密码",exact=True).fill(password)
     except Exception: raise RuntimeError("Password field unavailable") from None
     page.get_by_role("button",name="登录",exact=True).click()
-    expect(page.get_by_role("heading",name="我的课程",exact=True)).to_be_visible()
+    expect(page.get_by_role("heading",name=re.compile(r"^(我的课程|全部课程)$"))).to_be_visible()
 
 
 def lesson(page,title):
@@ -71,7 +71,7 @@ def main():
                        for ch in reloaded.value.json()["data"]["chapters"])
         for kind,title in TITLES.items():
             expect(teacher.get_by_role("button",name="新增课时")).to_be_visible()
-            if lesson(teacher,title).count(): continue
+            if teacher.get_by_role("button",name=title,exact=True).count(): continue
             teacher.get_by_role("button",name="新增课时").click()
             form=teacher.get_by_role("form",name="编辑课时内容")
             form.get_by_label("课时标题").fill(title)
@@ -97,6 +97,7 @@ def main():
         if join.count(): join.click()
         guest.goto(args.url)
         for kind,title in TITLES.items():
+            student.get_by_role("button",name=title,exact=True).click()
             section=lesson(student,title)
             if kind=="slide_md":
                 section.get_by_role("button",name="下一页").click()
@@ -121,7 +122,12 @@ def main():
             section.get_by_role("button",name="关闭预览").click()
         guest.goto(args.url);guest.get_by_role("button",name="浏览公开课程").click()
         guest.get_by_role("button",name=re.compile(GUIDE)).click()
+        guest.get_by_role("button",name=TITLES["slide_pdf"],exact=True).click()
         expect(lesson(guest,TITLES["slide_pdf"]).get_by_role("button",name="预览课件")).to_be_visible()
+        locked=guest.get_by_role("button",name=TITLES["docx"],exact=True)
+        if locked.count():
+            locked.click()
+            expect(lesson(guest,TITLES["docx"])).to_be_visible()
         expect(lesson(guest,TITLES["docx"]).get_by_role("button",name="下载原文件")).to_have_count(0)
         print("PASS: Word, PDF, PPTX, Markdown slides; real downloads; anonymous preview and protected URLs")
         browser.close()

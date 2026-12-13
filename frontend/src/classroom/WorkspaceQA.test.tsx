@@ -82,11 +82,14 @@ it("lets a TA preview an archived course read-only, hides teacher-only controls,
   expect(screen.queryByRole("button", { name: "关闭学习入口" })).toBeNull();
   expect(screen.queryByRole("button", { name: "新增课时" })).toBeNull();
 
+  fireEvent.click(screen.getByRole("button", {name:"隐藏草稿"}));
+  expect(screen.getByText("隐藏草稿内容")).toBeTruthy();
   // Enter read-only student view on archived course -> hidden draft disappears.
   fireEvent.click(screen.getByRole("button", { name: "查看学生视图" }));
   expect(await screen.findByText("学生视图 · 只读")).toBeTruthy();
   expect(await screen.findByText("归档复习正文")).toBeTruthy();
   expect(screen.queryByText("隐藏草稿内容")).toBeNull();
+  expect(screen.queryByRole("button", {name:"隐藏草稿"})).toBeNull();
   expect(screen.queryByRole("button", { name: "选课与成员" })).toBeNull();
 
   // Return to archived staff workbench -> staff tabs return, still read-only.

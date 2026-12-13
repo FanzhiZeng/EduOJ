@@ -191,7 +191,9 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     fireEvent.click(await screen.findByRole("button", { name: /EduOJ 使用教学/ }));
 
     expect(await screen.findByText("Word阅读练习.docx")).toBeTruthy();
-    expect(screen.getByText("PDF翻页练习.pdf")).toBeTruthy();
+    expect(screen.queryByText("PDF翻页练习.pdf")).toBeNull();
+    fireEvent.click(screen.getByRole("button", {name:"翻阅 PDF 幻灯片"}));
+    expect(await screen.findByText("PDF翻页练习.pdf")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "新增课时" })).toBeNull();
     expect(screen.queryByRole("button", { name: "选课与成员" })).toBeNull();
     expect(screen.queryByText("编排章节")).toBeNull();
@@ -217,9 +219,14 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     fireEvent.click(await screen.findByRole("button", { name: "浏览公开课程" }));
     fireEvent.click(await screen.findByRole("button", { name: /EduOJ 使用教学/ }));
 
-    expect(await screen.findByText("PDF翻页练习.pdf")).toBeTruthy();
-    expect(screen.getByText("加入课程后可阅读。")).toBeTruthy();
+    expect(await screen.findByText("加入课程后可阅读。")).toBeTruthy();
     expect(screen.queryByText("Word阅读练习.docx")).toBeNull();
+    fireEvent.click(screen.getByRole("button", {name:"翻阅 PDF 幻灯片"}));
+    expect(await screen.findByText("PDF翻页练习.pdf")).toBeTruthy();
+    expect(screen.queryByText("Word阅读练习.docx")).toBeNull();
+    fireEvent.click(screen.getByRole("link",{name:"EduOJ"}));
+    expect(await screen.findByRole("heading",{name:"公开课程"})).toBeTruthy();
+    expect(screen.queryByRole("heading",{name:"登录 EduOJ"})).toBeNull();
   });
 
   it("recovers cleanly when FileLesson content fetch fails and renders sandboxed iframe on retry", async () => {

@@ -23,10 +23,10 @@ export function CreateCourse(){
     <label>首位教师的用户名或邮箱<input name="teacher" required/></label><Enrollment key={reset}/>
     <button disabled={busy}>创建课程</button><p role="status">{msg}</p></form></section>;
 }
-export function JoinCode({joined}:{joined:(id:number)=>void}){
+export function JoinCode({joined,expanded=false}:{joined:(id:number)=>void;expanded?:boolean}){
  const [error,setError]=useState("");
  async function join(e:FormEvent<HTMLFormElement>){e.preventDefault();try{const code=new FormData(e.currentTarget).get("code");const r=await api<{id:number}>("/courses/join-by-code","POST",{code});joined(r.id);}catch(e){setError(explain(e));}}
- return <details className="panel"><summary>使用邀请码加入课程</summary><form onSubmit={join}><label>课程邀请码<input name="code" required maxLength={8} minLength={8}/></label><button>加入</button>{error&&<p role="alert">{error}</p>}</form></details>;
+ return <details className="panel" open={expanded}><summary>使用邀请码加入课程</summary><form onSubmit={join}><label>课程邀请码<input name="code" required maxLength={8} minLength={8}/></label><button>加入</button>{error&&<p role="alert">{error}</p>}</form></details>;
 }
 type Member={id:number;username:string;display_name:string;role:string};
 const names:Record<string,string>={student:"学生",ta:"助教",teacher:"教师"};
