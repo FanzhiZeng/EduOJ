@@ -191,7 +191,7 @@ func (w Worker) evaluate(ctx context.Context, claim teaching.Claim) ([]teaching.
 	if checkerCode != "" {
 		compiled, release, err := w.acquireChecker(ctx, checkerCode)
 		if err != nil {
-			if errors.Is(err, errSandboxUnavailable) {
+			if errors.Is(err, errSandboxUnavailable) || ctx.Err() != nil {
 				return nil, err
 			}
 			return nil, &preparationFailure{"SE", "Checker 编译失败，请联系出题人"}

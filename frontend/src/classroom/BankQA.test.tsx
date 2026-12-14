@@ -114,7 +114,7 @@ describe("Question Bank & ProblemStudio QA (cff03e4)", () => {
     fireEvent.change(screen.getByLabelText("测试点1输出"), { target: { value: "7" } });
     fireEvent.click(screen.getByRole("button", { name: "保存测试集" }));
     await screen.findByText(/已保存 1 个测试点，均为隐藏且备注为空/);
-    await screen.findByText("测试点 1");
+    await screen.findByRole("heading", { name: "测试点 1" });
 
     // Dirty SavedCases form blocks step navigation until confirmed.
     fireEvent.change(screen.getByLabelText(/教学备注/), { target: { value: "未保存备注" } });

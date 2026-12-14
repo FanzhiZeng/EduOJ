@@ -14,8 +14,9 @@ import (
 // The file identifiers are capabilities local to one go-judge instance.
 // Never persist them in PostgreSQL or pass them to the browser.
 type CheckerCache struct {
-	mu      sync.Mutex
-	entries map[string]*compiled
+	mu       sync.Mutex
+	entries  map[string]*compiled
+	building map[string]chan struct{}
 }
 type compiled struct {
 	program program
@@ -30,21 +31,44 @@ func (w Worker) acquireChecker(ctx context.Context, code string) (program, func(
 		cache = &CheckerCache{}
 	}
 	key := string(checker.Digest(code))
-	cache.mu.Lock()
-	defer cache.mu.Unlock()
-	if cache.entries == nil {
-		cache.entries = make(map[string]*compiled)
-	}
-	for k, v := range cache.entries {
-		if v.refs == 0 && time.Now().After(v.expires) {
-			delete(cache.entries, k)
-			// go-judge expires these file handles after 24 hours.
+	// Only requests for the same digest wait for a build. Do not hold the
+	// cache lock during a potentially slow sandbox request or file deletion.
+	var entry *compiled
+	var evicted string
+	for {
+		if err := ctx.Err(); err != nil {
+			return program{}, nil, err
 		}
-	}
-	entry := cache.entries[key]
-	if entry == nil {
+		cache.mu.Lock()
+		if cache.entries == nil {
+			cache.entries = make(map[string]*compiled)
+		}
+		if cache.building == nil {
+			cache.building = make(map[string]chan struct{})
+		}
+		entry = cache.entries[key]
+		if entry != nil && (entry.refs > 0 || time.Now().Before(entry.expires)) {
+			break
+		}
+		if ready := cache.building[key]; ready != nil {
+			cache.mu.Unlock()
+			select {
+			case <-ready:
+				continue
+			case <-ctx.Done():
+				return program{}, nil, ctx.Err()
+			}
+		}
+		delete(cache.entries, key)
+		ready := make(chan struct{})
+		cache.building[key] = ready
+		cache.mu.Unlock()
 		p, err := w.Sandbox.prepare(ctx, "checker", code)
+		cache.mu.Lock()
+		delete(cache.building, key)
+		close(ready)
 		if err != nil {
+			cache.mu.Unlock()
 			return program{}, nil, err
 		}
 		entry = &compiled{program: p, expires: time.Now().Add(23 * time.Hour)}
@@ -52,7 +76,7 @@ func (w Worker) acquireChecker(ctx context.Context, code string) (program, func(
 			for k, v := range cache.entries {
 				if v.refs == 0 {
 					delete(cache.entries, k)
-					_ = w.Sandbox.release(v.program.fileID)
+					evicted = v.program.fileID
 					break
 				}
 			}
@@ -62,8 +86,13 @@ func (w Worker) acquireChecker(ctx context.Context, code string) (program, func(
 		} else {
 			entry.retired = true
 		}
+		break
 	}
 	entry.refs++
+	cache.mu.Unlock()
+	if evicted != "" {
+		_ = w.Sandbox.release(evicted)
+	}
 	return entry.program, func(stale bool) {
 		cache.mu.Lock()
 		if stale {
@@ -100,6 +129,17 @@ func (w Worker) BuildOne(ctx context.Context) (bool, error) {
 	}
 	status, message := "OK", ""
 	_, release, err := w.acquireChecker(ctx, code)
+	if err != nil && ctx.Err() != nil {
+		// A shutdown leaves the lease recoverable without writing a false verdict.
+		return true, ctx.Err()
+	}
+	if errors.Is(err, errSandboxUnavailable) {
+		// Preserve the source and allow an immediate peer claim. Even if this
+		// UPDATE fails the original lease can expire. Tell consume to back off.
+		_, requeueErr := w.DB.ExecContext(ctx, `UPDATE checker_builds SET status='Pending',lease_until=NULL
+   WHERE id=$1 AND attempt=$2 AND status='Compiling'`, id, attempt)
+		return true, errors.Join(err, requeueErr)
+	}
 	if err != nil {
 		var prep *preparationFailure
 		status, message = "SE", "编译服务暂不可用，请重试"
