@@ -85,7 +85,11 @@ const visibleProgram = ` FROM exercise_submissions s JOIN exercise_access_v14 e 
  WHERE s.id=$2 AND s.language IS NOT NULL AND ($3='admin' OR m.role IN ('teacher','ta') OR (s.user_id=$1 AND m.role IS NOT NULL))`
 
 func (s *Server) runs(w http.ResponseWriter, r *http.Request, u user) {
-	s.queryJSON(w, r, `SELECT jsonb_build_object('id',s.id,'exercise_id',s.exercise_id,'language',s.language,'source_code',s.source_code,'created_at',s.created_at,
+	// Record authorized cross-account review only, never the source itself.
+	s.queryJSON(w, r, `WITH logged AS (
+ INSERT INTO platform_events(actor_id,action,course_id,target_type,target_id)
+ SELECT $1,'submission.review',s.course_id,'submission',s.id`+visibleProgram+` AND s.user_id<>$1)
+ SELECT jsonb_build_object('id',s.id,'exercise_id',s.exercise_id,'language',s.language,'source_code',s.source_code,'created_at',s.created_at,
  'current_run_id',s.current_run_id,'runs',(SELECT jsonb_agg(CASE WHEN $3='admin' OR m.role IN ('teacher','ta') OR (c.learning_open AND e.effective_visible) THEN jsonb_build_object(
  'run_id',j.id,'status',j.status,'score',j.score,'judge_node',j.claimed_by,'compile_output',j.compile_output,
  'cases',COALESCE(j.case_results_json,'[]'),'testcase_version',j.testcase_version,'grading_rule_version',j.grading_rule_version,

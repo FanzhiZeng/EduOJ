@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"log"
 	"net/http"
 	"net/mail"
 	"regexp"
@@ -64,8 +65,11 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var u user
-	err = s.DB.QueryRowContext(r.Context(), `INSERT INTO users(username,email,password_hash,display_name)
-      VALUES ($1,$2,$3,$4) RETURNING id,username,display_name,global_role`, b.Username, b.Email, string(hash), b.DisplayName).
+	err = s.DB.QueryRowContext(r.Context(), `WITH registered AS (INSERT INTO users(username,email,password_hash,display_name)
+      VALUES ($1,$2,$3,$4) RETURNING id,username,display_name,global_role),
+ logged AS (INSERT INTO platform_events(actor_id,action,target_type,target_id)
+    SELECT id,'auth.register','user',id FROM registered)
+ SELECT * FROM registered`, b.Username, b.Email, string(hash), b.DisplayName).
 		Scan(&u.ID, &u.Username, &u.DisplayName, &u.GlobalRole)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" {
@@ -101,6 +105,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(b.Password)) != nil || !active {
+		// Never retain a submitted login string or claim the target was the actor.
+		if recordEvent(r.Context(), s.DB, 0, "auth.rejected", 0, "user", id) != nil {
+			log.Print("audit unavailable for rejected login")
+		}
 		fail(w, 401, "账号或密码错误")
 		return
 	}
@@ -116,6 +124,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if err = s.Cache.Set(r.Context(), "eduoj:session:"+sid, sessionValue, sessionTTL).Err(); err != nil {
 		fail(w, 503, "会话暂不可用")
+		return
+	}
+	if recordEvent(r.Context(), s.DB, id, "auth.login", 0, "user", id) != nil {
+		_ = s.Cache.Del(r.Context(), "eduoj:session:"+sid).Err()
+		fail(w, 503, "登录暂不可用")
 		return
 	}
 	http.SetCookie(w, sessionCookie(token, int(sessionTTL.Seconds())))
@@ -182,9 +195,16 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(cookieName); err == nil {
-		if err = s.Cache.Del(r.Context(), "eduoj:session:"+sessionID(c.Value)).Err(); err != nil {
+		sid := sessionID(c.Value)
+		account, lookup := s.session(r.Context(), sid)
+		removed, err := s.Cache.Del(r.Context(), "eduoj:session:"+sid).Result()
+		if err != nil {
 			fail(w, 503, "注销暂不可用")
 			return
+		}
+		// Never keep a session active because logging is unavailable.
+		if removed > 0 && (lookup != nil || recordEvent(r.Context(), s.DB, account.ID, "auth.logout", 0, "user", account.ID) != nil) {
+			log.Print("no attributable logout audit for removed session")
 		}
 	}
 	http.SetCookie(w, sessionCookie("", -1))
@@ -259,7 +279,12 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request, u user) {
 		fail(w, 400, "显示名称需为 1–80 个字符，不能包含控制字符")
 		return
 	}
-	err := s.DB.QueryRowContext(r.Context(), "UPDATE users SET display_name=$1 WHERE id=$2 AND is_active RETURNING display_name", name, u.ID).Scan(&u.DisplayName)
+	err := s.DB.QueryRowContext(r.Context(), `WITH updated AS (
+ UPDATE users SET display_name=$1 WHERE id=$2 AND is_active AND display_name<>$1 RETURNING id,display_name
+ ), logged AS (INSERT INTO platform_events(actor_id,action,target_type,target_id)
+ SELECT id,'account.profile','user',id FROM updated)
+ SELECT display_name FROM updated UNION ALL
+ SELECT display_name FROM users WHERE id=$2 AND is_active AND display_name=$1`, name, u.ID).Scan(&u.DisplayName)
 	if err != nil {
 		sessionError(w, err)
 		return
@@ -300,7 +325,10 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, u user) 
 	err = s.DB.QueryRowContext(r.Context(), `WITH changed AS (UPDATE users SET password_hash=$2,password_version=password_version+1
  WHERE id=$1 AND password_hash=$3 AND is_active AND global_role=$4 AND password_version=$5
  AND NOT EXISTS (SELECT 1 FROM account_password_resets WHERE user_id=$1 AND ended_at IS NULL AND expires_at<=now())
- RETURNING id,password_version), closed AS (
+ RETURNING id,password_version), logged AS (
+ INSERT INTO platform_events(actor_id,action,target_type,target_id)
+ SELECT id,'account.password','user',id FROM changed
+ ), closed AS (
  UPDATE account_password_resets SET ended_at=now() FROM changed WHERE user_id=changed.id AND ended_at IS NULL)
  SELECT password_version FROM changed`, u.ID, string(hash), current, u.GlobalRole, u.Version).Scan(&version)
 	if errors.Is(err, sql.ErrNoRows) {

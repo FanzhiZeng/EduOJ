@@ -180,6 +180,10 @@ func (s *Server) gradeReport(w http.ResponseWriter, r *http.Request, u user, for
 		fail(w, 503, "导出失败")
 		return
 	}
+	if recordEvent(r.Context(), s.DB, u.ID, "grades.export", id(r), "course", id(r)) != nil {
+		fail(w, 503, "导出暂不可用")
+		return
+	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="eduoj-course-%d-grades.csv"`, id(r)))
 	w.Header().Set("X-Content-Type-Options", "nosniff")

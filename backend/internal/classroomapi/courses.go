@@ -269,12 +269,19 @@ func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
           WHERE course_id=$1 AND id=$2 AND revision=$6 RETURNING id,revision`,
 			course, key, b.Title, b.Markdown, b.Visible, b.Revision, b.Kind, b.Asset, b.Preview, b.Chapter, b.Order, b.Material).Scan(&lesson, &revision)
 		if err == nil {
-			err = change.record(ctx, tx, u.ID)
+			if change == nil {
+				err = recordEvent(ctx, tx, u.ID, "lesson.edit", course, "lesson", lesson)
+			} else {
+				err = change.record(ctx, tx, u.ID)
+			}
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 409, "课时已变更，请刷新后核对再保存")
 			return
 		}
+	}
+	if err == nil && r.Method == "POST" {
+		err = recordEvent(ctx, tx, u.ID, "lesson.create", course, "lesson", lesson)
 	}
 	courseRev, err := commitContent(ctx, tx, course, err)
 	if err != nil {

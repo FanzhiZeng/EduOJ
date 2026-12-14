@@ -67,6 +67,10 @@ func (s *Server) saveTemplates(w http.ResponseWriter, r *http.Request, u user) {
 			return
 		}
 	}
+	if err = recordEvent(ctx, tx, u.ID, "exercise.templates", course, "exercise", id(r)); err != nil {
+		managementError(w, err)
+		return
+	}
 	if err = tx.Commit(); err != nil {
 		managementError(w, err)
 		return

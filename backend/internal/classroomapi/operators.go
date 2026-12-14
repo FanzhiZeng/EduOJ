@@ -61,6 +61,13 @@ func (s *Server) setUserActive(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	if active != *b.Active {
 		_, err = tx.ExecContext(ctx, "UPDATE users SET is_active=$2,password_version=password_version+1 WHERE id=$1", id(r), *b.Active)
+		if err == nil {
+			action := "account.disable"
+			if *b.Active {
+				action = "account.enable"
+			}
+			err = recordEvent(ctx, tx, u.ID, action, 0, "user", id(r))
+		}
 	}
 	if err == nil {
 		err = tx.Commit()

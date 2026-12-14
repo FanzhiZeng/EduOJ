@@ -32,6 +32,7 @@ describe("AdminPanel & P1 UserManagement QA (a22693c + 7b72aab)", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string) => {
+        if (input.startsWith("/api/v1/admin/audit?")) return errResp(503,"暂不可用");
         if (input.startsWith("/api/v1/admin/judge-queue?")) return errResp(503,"暂不可用");
         if (input.startsWith("/api/v1/admin/courses?")) return directoryPage([]);
         if (input.startsWith("/api/v1/admin/users")) {
@@ -111,6 +112,9 @@ describe("AdminPanel & P1 UserManagement QA (a22693c + 7b72aab)", () => {
     const queue = screen.getByRole("tab", { name: "判题排查" });
     expect(document.activeElement).toBe(queue);
     fireEvent.keyDown(queue, { key: "ArrowRight" });
+    const audit = screen.getByRole("tab", { name: "操作审计" });
+    expect(document.activeElement).toBe(audit);
+    fireEvent.keyDown(audit, { key: "ArrowRight" });
     expect((screen.getByLabelText("当前密码") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("新密码") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("确认新密码") as HTMLInputElement).value).toBe("");

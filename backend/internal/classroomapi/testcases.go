@@ -252,6 +252,9 @@ func (s *Server) editCase(w http.ResponseWriter, r *http.Request, u user) {
 	if err == nil && b.Public != nil && previous != *b.Public {
 		_, err = tx.ExecContext(ctx, "INSERT INTO testcase_visibility_changes(testcase_id,actor_id,is_public) VALUES($1,$2,$3)", id(r), u.ID, *b.Public)
 	}
+	if err == nil && b.Note != nil {
+		err = recordEvent(ctx, tx, u.ID, "testcase.note", course, "testcase", id(r))
+	}
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -320,6 +323,10 @@ func (s *Server) importCases(w http.ResponseWriter, r *http.Request, u user) {
    SELECT $1,$2,n,$3::text||'/'||n||'.in',$3::text||'/'||n||'.out',ins,outs FROM unnest($4::bigint[],$5::bigint[]) WITH ORDINALITY AS files(ins,outs,n)`, exercise, next, bundle.Relative, inputs, outputs)
 	}
 	if err != nil {
+		caseError(w, err)
+		return
+	}
+	if err = recordEvent(ctx, tx, u.ID, "testcase.import", course, "exercise", exercise); err != nil {
 		caseError(w, err)
 		return
 	}

@@ -815,3 +815,11 @@ EduOJ/
    - 预留 `prepend_code` / `append_code` 满足后续函数式题目扩展；需注意当启用拼接代码时，编译报错行号应做偏移修正提示，否则学生会看到不准确的行号。
 6. **PostgreSQL 与业务部署细节**
    - Go 构建方式：由于当前 Windows 开发机未安装 Go（后续可安装），或在 `vm1`/CI 环境执行 `GOOS=linux GOARCH=amd64 go build` 生成静态链接二进制，再由 Ansible `deploy.yml` 分发到 `vm2/vm3`。
+
+## 全局操作审计查询
+
+迁移 017 使用新表记录无课程归属的账号事件和新增的教学事件，用视图合并课程审计、密码重置、课件、测试点显隐及重判来源。详见[运维手册](OPS_RUNBOOK.md#全局操作审计017)。原表及旧迁移校验和保持不变。
+
+`GET /api/v1/admin/audit` 只允许已完成改密的平台管理员访问。查询参数包括 `q`、`group`（auth、account、course、teaching、assessment）、`result`（success、failure）、`from`、`to`（YYYY-MM-DD）、`page`、`page_size`（默认 20，上限 50）及 `as_of`（RFC3339）。返回 `items`、`page`、`page_size`、`total`、`started_at` 和 `as_of`。
+
+同条查询汇总页数和列表。按事件时间降序、来源、来源内 ID 降序排列。跨页复用首屏的时间上界以隔离后续新事件，不承诺跨请求的数据库事务快照。记录按来源和来源内 ID 唯一标识。各来源只选定必要字段，成员角色值和历史动作按白名单映射。

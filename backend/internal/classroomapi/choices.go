@@ -135,7 +135,11 @@ func (s *Server) saveChoice(w http.ResponseWriter, r *http.Request, u user) {
    is_published=$8,is_visible=$8,grading_rule_version=grading_rule_version+1 WHERE id=$1 AND grading_rule_version=$9
    RETURNING id,grading_rule_version`, id(r), b.Lesson, b.Title, b.Prompt, b.Max, b.Kind, config, b.Visible, b.Revision).Scan(&exercise, &version)
 		if err == nil {
-			err = change.record(ctx, tx, u.ID)
+			if change == nil {
+				err = recordEvent(ctx, tx, u.ID, "exercise.edit", course, "exercise", exercise)
+			} else {
+				err = change.record(ctx, tx, u.ID)
+			}
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 409, "题目已更新，请重新载入后编辑")
@@ -144,6 +148,9 @@ func (s *Server) saveChoice(w http.ResponseWriter, r *http.Request, u user) {
 	} else {
 		err = tx.QueryRowContext(ctx, `INSERT INTO exercises(course_id,lesson_id,title,prompt_md,max_score,type,choice_config,is_published,is_visible)
    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING id,grading_rule_version`, course, b.Lesson, b.Title, b.Prompt, b.Max, b.Kind, config, b.Visible).Scan(&exercise, &version)
+	}
+	if err == nil && r.Method == "POST" {
+		err = recordEvent(ctx, tx, u.ID, "exercise.create", course, "exercise", exercise)
 	}
 	courseRev, err := commitContent(ctx, tx, course, err)
 	if err != nil {

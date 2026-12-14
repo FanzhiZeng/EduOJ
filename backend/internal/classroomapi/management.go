@@ -327,6 +327,9 @@ func (s *Server) chapter(w http.ResponseWriter, r *http.Request, u user) {
 	var key int64
 	if r.Method == "POST" {
 		err = tx.QueryRowContext(ctx, "INSERT INTO chapters(course_id,title,sort_order,is_visible,is_free_preview) VALUES ($1,$2,$3,$4,$5) RETURNING id", course, strings.TrimSpace(b.Title), b.Order, b.Visible, b.Preview).Scan(&key)
+		if err == nil {
+			err = recordEvent(ctx, tx, u.ID, "chapter.create", course, "chapter", key)
+		}
 	} else {
 		key, err = strconv.ParseInt(r.PathValue("chapter"), 10, 64)
 		if err != nil {
