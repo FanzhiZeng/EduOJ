@@ -245,14 +245,17 @@ func (s *Server) editCase(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	defer tx.Rollback()
 	var previous bool
-	err = tx.QueryRowContext(ctx, `SELECT t.is_public FROM oj_testcases t JOIN oj_problems p ON p.exercise_id=t.exercise_id AND p.testcase_version=t.testcase_version WHERE t.id=$1 FOR UPDATE OF t`, id(r)).Scan(&previous)
-	if err == nil {
+	var previousNote string
+	err = tx.QueryRowContext(ctx, `SELECT t.is_public,t.note FROM oj_testcases t JOIN oj_problems p ON p.exercise_id=t.exercise_id AND p.testcase_version=t.testcase_version WHERE t.id=$1 FOR UPDATE OF t`, id(r)).Scan(&previous, &previousNote)
+	visibilityChanged := b.Public != nil && previous != *b.Public
+	noteChanged := b.Note != nil && previousNote != *b.Note
+	if err == nil && (visibilityChanged || noteChanged) {
 		_, err = tx.ExecContext(ctx, `UPDATE oj_testcases SET is_public=COALESCE($2,is_public),note=COALESCE($3,note) WHERE id=$1`, id(r), b.Public, b.Note)
 	}
-	if err == nil && b.Public != nil && previous != *b.Public {
+	if err == nil && visibilityChanged {
 		_, err = tx.ExecContext(ctx, "INSERT INTO testcase_visibility_changes(testcase_id,actor_id,is_public) VALUES($1,$2,$3)", id(r), u.ID, *b.Public)
 	}
-	if err == nil && b.Note != nil {
+	if err == nil && noteChanged {
 		err = recordEvent(ctx, tx, u.ID, "testcase.note", course, "testcase", id(r))
 	}
 	if err == nil {

@@ -242,6 +242,12 @@ func TestM3TestcasesAuthorizationAndConcurrency(t *testing.T) {
 	// TA enables public + note -> 1 audit record. Updating note without toggling is_public -> still 1 audit record.
 	call("PATCH", casePath, tokens["tc_ta_a"], map[string]any{"is_public": true, "note": "注意负数"}, 200)
 	call("PATCH", casePath, tokens["tc_teacher_a"], map[string]any{"is_public": true, "note": "注意边界与负数"}, 200)
+	// Replaying the same form must not create a third note event.
+	call("PATCH", casePath, tokens["tc_teacher_a"], map[string]any{"is_public": true, "note": "注意边界与负数"}, 200)
+	var notes int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM platform_events WHERE action='testcase.note' AND target_type='testcase' AND target_id=$1`, v2Cases[0].ID).Scan(&notes); err != nil || notes != 2 {
+		t.Fatalf("expected two actual note edits, got %d (%v)", notes, err)
+	}
 	var auditCount int
 	var auditActor int64
 	var auditPublic bool
