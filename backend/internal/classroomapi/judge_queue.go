@@ -58,6 +58,9 @@ func (s *Server) judgeQueue(w http.ResponseWriter, r *http.Request, u user) {
 
 // Keep active rejudges even when the submission still points to its last
 // graded run. A historical SE counts once per run, including after recovery.
+const judgeOrder = `CASE issue WHEN 'expired' THEN 0 WHEN 'delayed' THEN 1 WHEN 'se' THEN 2 ELSE 3 END,
+   CASE WHEN issue='se' THEN finished_at END DESC,requested_at,run_id DESC`
+
 const judgeQueueSQL = `WITH candidates AS (
  SELECT r.id AS run_id,s.id AS submission_id,c.title AS course,e.title AS exercise,
         r.status,r.trigger_type,r.claimed_by AS node,r.claim_attempt,
@@ -97,11 +100,10 @@ const judgeQueueSQL = `WITH candidates AS (
  SELECT count(*) AS total,least($4::bigint,greatest(1,(count(*)+$5::bigint-1)/$5)) AS page FROM matches
 ), slice AS (
  SELECT * FROM matches ORDER BY
-   CASE issue WHEN 'expired' THEN 0 WHEN 'delayed' THEN 1 WHEN 'se' THEN 2 ELSE 3 END,
-   CASE WHEN issue='se' THEN finished_at END DESC,requested_at,run_id DESC
+` + judgeOrder + `
  LIMIT $5 OFFSET (SELECT (page-1)*$5 FROM bounds)
 )
 SELECT jsonb_build_object('at',now(),'total',total,'page',page,'page_size',$5,
  'counts',(SELECT to_jsonb(t) FROM totals t),
  'nodes',coalesce((SELECT jsonb_agg(DISTINCT node ORDER BY node) FROM candidates WHERE node IS NOT NULL),'[]'::jsonb),
- 'items',coalesce((SELECT jsonb_agg(to_jsonb(v)) FROM slice v),'[]'::jsonb)) FROM bounds`
+ 'items',coalesce((SELECT jsonb_agg(to_jsonb(v) ORDER BY ` + judgeOrder + `) FROM slice v),'[]'::jsonb)) FROM bounds`

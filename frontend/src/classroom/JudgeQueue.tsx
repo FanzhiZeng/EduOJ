@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, explain } from "./api";
 import { Pages } from "./Pages";
 import "./judgeQueue.css";
@@ -39,6 +39,9 @@ function timing(row:Row,now:string){
 
 export function JudgeQueue({active}:{active:boolean}){
   const [query,setQuery]=useState<Query>(initial);
+  // Keep the actual page for polls and refreshes without refetching a
+  // corrected page the server has already returned.
+  const resolved=useRef<{query:Query;page:number}|undefined>(undefined);
   const [word,setWord]=useState("");
   const [revision,refresh]=useState(0);
   const [view,setView]=useState<{key:string;data?:Result;error?:string;loading:boolean}>({key:"",loading:false});
@@ -54,11 +57,12 @@ export function JudgeQueue({active}:{active:boolean}){
       running=true;
       setView(old=>({key,loading:true,data:old.key===key?old.data:undefined}));
       try{
-        const result=await api<Result>("/admin/judge-queue?"+key,"GET",undefined,ctl.signal);
+        const params=new URLSearchParams(key);
+        if(resolved.current?.query===query)params.set("page",String(resolved.current.page));
+        const result=await api<Result>("/admin/judge-queue?"+params,"GET",undefined,ctl.signal);
         if(ctl.signal.aborted)return;
-        if(result.snapshot.page!==query.page){
-          setQuery(prev=>prev===query?{...prev,page:result.snapshot.page}:prev);
-        }else setView({key,data:result,loading:false});
+        resolved.current={query,page:result.snapshot.page};
+        setView({key,data:result,loading:false});
       }catch(e){
         if(!ctl.signal.aborted)setView({key,error:explain(e),loading:false});
       }finally{
@@ -77,7 +81,7 @@ export function JudgeQueue({active}:{active:boolean}){
   const total=counts?counts.delayed+counts.expired+counts.se:undefined;
   const loading=view.key!==key||view.loading;
   function filter(changes:Partial<Query>){
-    setQuery({...query,page:1,...changes});
+    setQuery({...query,q:changes.page===undefined?word.trim():query.q,page:1,...changes});
   }
   function submit(e:FormEvent){
     e.preventDefault();

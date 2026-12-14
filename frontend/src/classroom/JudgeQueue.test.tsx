@@ -3,6 +3,7 @@ import {render,fireEvent,screen,cleanup,act,waitFor} from "@testing-library/reac
 import {JudgeQueue} from "./JudgeQueue";
 
 afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals()});
+const button=(name:string)=>screen.getByRole("button",{name});
 const snapshot={
   at:"2026-12-14T02:03:00Z",total:1,page:1,page_size:20,nodes:["vm3"],
   counts:{pending:1,judging:2,expired:1,delayed:0,se:0},
@@ -69,4 +70,25 @@ it("keeps a late response from overriding newer filters and stops when inactive"
   view.rerender(<JudgeQueue active={false}/>);
   fireEvent(document,new Event("visibilitychange"));
   await waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(2));
+});
+
+it("uses the draft for a filter, keeps committed terms on paging and reuses the corrected page",async()=>{
+  const calls:URLSearchParams[]=[];
+  vi.stubGlobal("fetch",vi.fn(async(path:string)=>{
+    calls.push(new URL(path,"https://test.invalid").searchParams);
+    return ok({queue_available:true,queue_length:0,snapshot:{...snapshot,total:calls.length<3?21:1}});
+  }));
+  render(<JudgeQueue active/>);
+  await screen.findByText("整数求和");
+  fireEvent.change(screen.getByLabelText("搜索判题任务"),{target:{value:" 8 "}});
+  fireEvent.change(screen.getByLabelText("判题节点"),{target:{value:"vm3"}});
+  await screen.findByText("整数求和");
+  fireEvent.change(screen.getByLabelText("搜索判题任务"),{target:{value:"9"}});
+  fireEvent.click(button("下一页"));
+  await screen.findByText("整数求和");
+  expect(calls.map(q=>q.get("q"))).toEqual(["","8","8"]);
+  fireEvent.click(button("刷新"));
+  await waitFor(()=>expect(calls.map(q=>q.get("page"))).toEqual(["1","1","2","1"]));
+  fireEvent.click(screen.getByRole("button",{name:/系统错误/}));
+  await waitFor(()=>expect(calls.at(-1)?.get("q")).toBe("9"));
 });
