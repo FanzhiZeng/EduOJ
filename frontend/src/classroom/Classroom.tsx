@@ -5,7 +5,7 @@ import { Review } from "./Review";
 import { watchSubmission } from "./watchSubmission";
 import { Testcases } from "./Testcases";
 import { StatusPage } from "../pages/StatusPage";
-import { AdminPanel, Profile } from "./AdminPanel";
+import { AdminPanel, Profile, PasswordForm } from "./AdminPanel";
 import Markdown from "react-markdown";
 import { Account, api, ApiError, Course, Detail, explain, forgetSession, login, logout, register, Verdict } from "./api";
 import { binary } from "./api";
@@ -342,7 +342,7 @@ export function Classroom(){
   const [user,setUser]=useState<Account>(),[boot,setBoot]=useState(true),[error,setError]=useState(""),[course,setCourse]=useState<number>();
   useEffect(()=>{const c=new AbortController();api<Account>("/me","GET",undefined,c.signal).then(u=>{if(!c.signal.aborted)setUser(u);}).catch(e=>{if(!c.signal.aborted && !(e instanceof ApiError&&e.status===401))setError(explain(e));}).finally(()=>{if(!c.signal.aborted)setBoot(false);});return()=>c.abort();},[]);
   const status = window.location.pathname==="/status" && user?.global_role==="admin";
-  const title = boot ? "EduOJ" : status ? "集群状态" : accountPage==="profile" ? "个人中心" : accountPage==="users" ? "用户管理" : admin ? "管理员后台" : course ? "课程内容" : user ?
+  const title = boot ? "EduOJ" : user?.must_change_password ? "设置新密码" : status ? "集群状态" : accountPage==="profile" ? "个人中心" : accountPage==="users" ? "用户管理" : admin ? "管理员后台" : course ? "课程内容" : user ?
     (user.global_role === "admin" ? "全部课程" : "我的课程") : guest ? "公开课程" : "登录";
   useEffect(() => { document.title = title === "EduOJ" ? title : title + " · EduOJ"; }, [title]);
 
@@ -361,6 +361,15 @@ export function Classroom(){
     try { await logout(); clearAccount(); }
     catch (e) { setError(explain(e)); }
   }
+  if(user?.must_change_password)return <div className="classroom">
+    <main className="account-page profile-page">
+      <h1>设置新密码</h1>
+      <p>你正在使用临时密码登录 <strong>{user.username}</strong>。请在「当前密码」中输入临时密码，设置新密码后重新登录。</p>
+      <PasswordForm signedOut={afterPasswordChange} username={user.username}/>
+      {error&&<p role="alert">{error}</p>}
+      <button className="quiet" onClick={signOut}>退出登录</button>
+    </main>
+  </div>;
   if(status) return <StatusPage/>;
   const visitor: Account = {id:0,username:"",display_name:"",global_role:"guest"};
   return <div className="classroom">

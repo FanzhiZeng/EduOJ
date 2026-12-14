@@ -56,6 +56,7 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 		return (&classroomapi.Server{DB: db, Cache: cache, CaseDirectory: caseDir, SigningKey: bytes.Repeat([]byte("t"), 32)}).Handler()
 	}
 	a, b := node(), node()
+	remote := "192.0.2.1:43210"
 	call := func(h http.Handler, method, path, token string, body any, want int, cookie *http.Cookie) (json.RawMessage, []*http.Cookie) {
 		t.Helper()
 		buf, err := json.Marshal(body)
@@ -63,6 +64,7 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 			t.Fatal(err)
 		}
 		req := httptest.NewRequest(method, "https://192.168.3.210/api/v1"+path, bytes.NewReader(buf))
+		req.RemoteAddr = remote
 		req.TLS = &tls.ConnectionState{}
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
@@ -292,4 +294,64 @@ func TestTeachingHTTPWorkflow(t *testing.T) {
 	call(b, "POST", "/auth/refresh", "", nil, 401, otherSession)
 	call(a, "POST", "/auth/login", "", map[string]string{"login": "other", "password": newPass}, 200, nil)
 
+	// Reset on one node must invalidate the other node's JWT and refresh cookie.
+	remote = "192.0.2.2:43210"
+	operator, _ := loginAdmin(newPass, 200)
+	target, targetCookie := signup("reset_target")
+	var targetID, adminID string
+	if err := db.QueryRow("select id::text from users where username='reset_target'").Scan(&targetID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow("select id::text from users where username='eduoj_admin'").Scan(&adminID); err != nil {
+		t.Fatal(err)
+	}
+	path = "/admin/users/" + targetID + "/reset-password"
+	resetBody := map[string]any{"current_password": newPass, "password_version": 1}
+	call(b, "POST", path, teacher, resetBody, 403, nil)
+	call(a, "POST", path, operator, map[string]any{"current_password": "invalid", "password_version": 1}, 403, nil)
+	call(a, "POST", "/admin/users/"+adminID+"/reset-password", operator, resetBody, 409, nil)
+	result, _ := call(b, "POST", path, operator, resetBody, 200, nil)
+	var receipt struct {
+		Secret string `json:"temporary_password"`
+	}
+	if json.Unmarshal(result, &receipt) != nil || len(receipt.Secret) != 32 {
+		t.Fatal("missing temporary password")
+	}
+	call(a, "GET", "/me", target, nil, 401, nil)
+	call(a, "POST", "/auth/refresh", "", nil, 401, targetCookie)
+	call(a, "POST", path, operator, resetBody, 409, nil)
+	call(b, "POST", path, operator, resetBody, 429, nil)
+	call(a, "POST", "/auth/login", "", map[string]string{"login": "reset_target", "password": password}, 401, nil)
+	signed, cookies := call(a, "POST", "/auth/login", "", map[string]string{"login": "reset_target", "password": receipt.Secret}, 200, nil)
+	var temporary struct {
+		Token string `json:"access_token"`
+	}
+	if json.Unmarshal(signed, &temporary) != nil {
+		t.Fatal("bad session")
+	}
+	me, _ := call(b, "GET", "/me", temporary.Token, nil, 200, nil)
+	if !bytes.Contains(me, []byte(`"must_change_password":true`)) {
+		t.Fatal("missing password gate")
+	}
+	call(a, "GET", "/courses", temporary.Token, nil, 403, nil)
+	call(b, "PATCH", "/me", temporary.Token, map[string]string{"display_name": "blocked"}, 403, nil)
+	call(b, "POST", "/me/password", temporary.Token, map[string]string{"current_password": receipt.Secret, "new_password": newPass}, 200, nil)
+	call(a, "POST", "/auth/refresh", "", nil, 401, cookies[0])
+	call(b, "POST", "/auth/login", "", map[string]string{"login": "reset_target", "password": newPass}, 200, nil)
+	var logged bool
+	if err := db.QueryRow("SELECT ended_at IS NOT NULL FROM account_password_resets WHERE actor_id=$1 AND user_id=$2", adminID, targetID).Scan(&logged); err != nil || !logged {
+		t.Fatal("reset audit")
+	}
+	secret, err := accounts.RecoverAdmin(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call(a, "GET", "/me", operator, nil, 401, nil)
+	restricted, _ := loginAdmin(secret, 200)
+	call(a, "GET", "/admin/users", restricted, nil, 403, nil)
+	if _, err = db.Exec("UPDATE account_password_resets SET expires_at=now()-interval '1 second' WHERE actor_id IS NULL"); err != nil {
+		t.Fatal(err)
+	}
+	call(b, "GET", "/me", restricted, nil, 401, nil)
+	loginAdmin(secret, 401)
 }

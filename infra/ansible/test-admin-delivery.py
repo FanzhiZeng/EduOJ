@@ -29,3 +29,18 @@ assert initial in receipt.stdout and b"eduoj_admin" in receipt.stdout and not pe
 again = detached()
 assert initial not in again.stdout + again.stderr and not pending.exists()
 print("PASS: random admin credential delivered on PTY, absent from deployment output, no rotation on retry")
+
+reset = lab / "admin-reset"
+subprocess.run(["go","build","-o",str(reset),"./cmd/admin-reset"],check=True)
+no_tty = subprocess.run([str(reset)],env=env,start_new_session=True,capture_output=True)
+assert no_tty.returncode != 0
+def recover(answer):
+    return subprocess.run(["script","-q","-e","-c",str(reset),"/dev/null"],env=env,
+                          input=answer,capture_output=True,check=True,timeout=12).stdout
+pending.write_bytes(initial)
+assert initial not in recover(b"cancel\n") and pending.exists()
+import re
+out = recover(b"eduoj_admin\n")
+assert re.search(rb"[A-Za-z0-9_-]{32}",out) and initial not in out and not pending.exists()
+assert not detached().stdout and not pending.exists()
+print("PASS: controller recovery requires TTY, confirmation, rotates only on request")

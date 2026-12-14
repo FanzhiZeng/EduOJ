@@ -20,7 +20,7 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	s.queryJSON(w, r, `SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY id),'[]') FROM (
-      SELECT id,username,display_name,is_active,global_role FROM users
+      SELECT id,username,display_name,is_active,global_role,password_version FROM users
       WHERE $1='' OR strpos(lower(username),lower($1))>0 OR strpos(lower(email),lower($1))>0
       ORDER BY id LIMIT 100) v`, q)
 }

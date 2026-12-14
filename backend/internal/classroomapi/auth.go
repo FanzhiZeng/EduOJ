@@ -90,7 +90,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var id, version int64
 	var hash string
 	var active bool
-	err := s.DB.QueryRowContext(r.Context(), "SELECT id,password_hash,is_active,password_version FROM users WHERE username=$1 OR email=$1",
+	err := s.DB.QueryRowContext(r.Context(), `SELECT u.id,u.password_hash,u.is_active,u.password_version FROM users u
+ LEFT JOIN account_password_resets p ON p.user_id=u.id AND p.ended_at IS NULL
+ WHERE (u.username=$1 OR u.email=$1) AND (p.id IS NULL OR p.expires_at>now())`,
 		strings.ToLower(strings.TrimSpace(b.Login))).Scan(&id, &hash, &active, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		hash = string(dummyHash)
@@ -151,8 +153,10 @@ func (s *Server) session(ctx context.Context, sid string) (user, error) {
 	if parseErr != nil || versionErr != nil {
 		return u, redis.Nil
 	}
-	err = s.DB.QueryRowContext(ctx, "SELECT id,username,display_name,global_role FROM users WHERE id=$1 AND password_version=$2 AND is_active", userID, v).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &u.GlobalRole)
+	err = s.DB.QueryRowContext(ctx, `SELECT u.id,u.username,u.display_name,u.global_role,u.password_version,p.id IS NOT NULL FROM users u
+ LEFT JOIN account_password_resets p ON p.user_id=u.id AND p.ended_at IS NULL
+ WHERE u.id=$1 AND u.password_version=$2 AND u.is_active AND (p.id IS NULL OR p.expires_at>now())`, userID, v).
+		Scan(&u.ID, &u.Username, &u.DisplayName, &u.GlobalRole, &u.Version, &u.MustChange)
 	return u, err
 }
 func sessionError(w http.ResponseWriter, err error) {
@@ -218,6 +222,10 @@ func (s *Server) withUser(next userHandler) http.HandlerFunc {
 		}
 		if c.Subject != strconv.FormatInt(u.ID, 10) {
 			fail(w, 401, "会话无效")
+			return
+		}
+		if u.MustChange && r.Pattern != "GET /api/v1/me" && r.Pattern != "POST /api/v1/me/password" {
+			fail(w, 403, "请先将临时密码改为个人密码")
 			return
 		}
 		if r.URL.Path == "/api/v1/submissions/stream" {
@@ -289,8 +297,12 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, u user) 
 		return
 	}
 	var version int64
-	err = s.DB.QueryRowContext(r.Context(), `UPDATE users SET password_hash=$2,password_version=password_version+1
-        WHERE id=$1 AND password_hash=$3 AND is_active AND global_role=$4 RETURNING password_version`, u.ID, string(hash), current, u.GlobalRole).Scan(&version)
+	err = s.DB.QueryRowContext(r.Context(), `WITH changed AS (UPDATE users SET password_hash=$2,password_version=password_version+1
+ WHERE id=$1 AND password_hash=$3 AND is_active AND global_role=$4 AND password_version=$5
+ AND NOT EXISTS (SELECT 1 FROM account_password_resets WHERE user_id=$1 AND ended_at IS NULL AND expires_at<=now())
+ RETURNING id,password_version), closed AS (
+ UPDATE account_password_resets SET ended_at=now() FROM changed WHERE user_id=changed.id AND ended_at IS NULL)
+ SELECT password_version FROM changed`, u.ID, string(hash), current, u.GlobalRole, u.Version).Scan(&version)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, 409, "账号状态已变化，请重新登录")
 		return

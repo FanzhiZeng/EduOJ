@@ -44,7 +44,7 @@ export function Profile({user,updated,signedOut}:{user:Account;updated:(name:str
   </main>;
 }
 
-function PasswordForm({ signedOut, admin=false,username }: { signedOut: () => void; admin?:boolean; username?:string }) {
+export function PasswordForm({ signedOut, admin=false,username }: { signedOut: () => void; admin?:boolean; username?:string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function change(event: FormEvent<HTMLFormElement>) {

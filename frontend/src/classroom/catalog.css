@@ -190,3 +190,17 @@
   .classroom .account-page .panel {padding:16px}
   .classroom .users-page .panel {padding:0;border:0}
 }
+
+.account-page .user-table th:last-child {width:38%}
+.user-actions,.reset-actions {display:flex;align-items:center;flex-wrap:wrap;gap:0 1.2rem}
+.classroom .account-page .user-actions button {margin:0;min-height:40px;white-space:nowrap}
+.classroom .user-actions button:last-child:not(:first-child) {color:#9b3432}
+.reset-dialog {width:min(28rem,calc(100vw - 2rem));max-height:90dvh;overscroll-behavior:contain;
+  border:1px solid var(--rule);border-radius:15px;padding:clamp(16px,4vw,28px);
+  color:var(--ink);box-shadow:0 16px 56px #101f3833;overflow-wrap:anywhere}
+.reset-dialog::backdrop {background:#0e1d36a1}
+.reset-dialog h2 {margin:0}
+.reset-dialog label {display:block;margin:1rem 0 .25rem}
+.reset-dialog input[readonly] {font: .95rem ui-monospace,monospace;background:#f5f8fc}
+.reset-actions {justify-content:flex-end;margin-top:1rem}
+.reset-actions button {margin:0}

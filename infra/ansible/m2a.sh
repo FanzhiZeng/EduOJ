@@ -32,7 +32,7 @@ if [[ ! -f "$sandbox" ]]; then
   mv "$transfer" "$sandbox"
 fi
 ( cd "$repo/backend"
-  for target in worker migrate demo api admin-init; do
+  for target in worker migrate demo api admin-init admin-reset; do
     go build -trimpath -o "bin/eduoj-$target" "./cmd/$target"
   done
 )

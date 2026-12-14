@@ -32,6 +32,8 @@ type Server struct {
 }
 
 type user struct {
+	Version     int64  `json:"-"`
+	MustChange  bool   `json:"must_change_password,omitempty"`
 	ID          int64  `json:"id"`
 	Username    string `json:"username"`
 	DisplayName string `json:"display_name"`
@@ -45,6 +47,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("POST /api/v1/auth/refresh", s.refresh)
 	mux.HandleFunc("GET /api/v1/admin/users", s.withUser(s.users))
+	mux.HandleFunc("POST /api/v1/admin/users/{id}/reset-password", s.withUser(s.resetUserPassword))
 	mux.HandleFunc("PATCH /api/v1/admin/users/{id}", s.withUser(s.setUserActive))
 	mux.HandleFunc("DELETE /api/v1/courses/{id}", s.withUser(s.removeCourse))
 	mux.HandleFunc("POST /api/v1/admin/password", s.withUser(s.changeAdminPassword))

@@ -75,6 +75,7 @@
 * **基础设施编排**：[`infra/ansible/playbooks/site.yml`](infra/ansible/playbooks/site.yml)（或入口脚本 [`infra/ansible/m1.sh`](infra/ansible/m1.sh)）
 * **应用与判题部署**：[`infra/ansible/playbooks/m2a.yml`](infra/ansible/playbooks/m2a.yml)、[`infra/ansible/playbooks/m2a-web.yml`](infra/ansible/playbooks/m2a-web.yml)（或入口脚本 [`infra/ansible/m2a.sh`](infra/ansible/m2a.sh)）
 * **详细分步手册**：[`docs/OPS_RUNBOOK.md`](docs/OPS_RUNBOOK.md) — 包含凭据初始化、HTTPS 证书签发、部署命令、故障演练与验证步骤
+* **密码恢复**：在 vm1 通过部署账号执行 `bash infra/ansible/reset-admin.sh` 恢复 eduoj_admin。平台管理员可从「用户管理」重置普通用户密码。[操作说明](docs/OPS_RUNBOOK.md#密码恢复与用户管理)
 * **首次管理员领密**：首次部署会自动创建全局管理员账号 `eduoj_admin` 并仅在部署控制终端显示一次性初始密码；若领取中断且尚未确认，可在控制机执行 `bash infra/ansible/show-admin.sh` 领取，登录后请立即修改密码。
 
 ---
