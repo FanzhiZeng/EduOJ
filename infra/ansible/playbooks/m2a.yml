@@ -96,7 +96,7 @@
           [Service]
           WorkingDirectory=/var/lib/eduoj-go-judge
           EnvironmentFile=/etc/eduoj/judge-token.env
-          ExecStart=/usr/local/bin/eduoj-go-judge -http-addr 127.0.0.1:5050 -parallelism 1 -no-fallback -container-cred-start 10000 -src-prefix /var/lib/eduoj-go-judge/inputs -tmp-fs-param size=32m,nr_inodes=1024 -output-limit 4m -copy-out-limit 2m -file-timeout 24h
+          ExecStart=/usr/local/bin/eduoj-go-judge -http-addr 127.0.0.1:5050 -parallelism 1 -no-fallback -container-cred-start 10000 -src-prefix /var/lib/eduoj-go-judge/inputs -tmp-fs-param size=96m,nr_inodes=1024 -output-limit 4m -copy-out-limit 2m -file-timeout 24h
           Restart=on-failure
           RestartSec=2
           [Install]

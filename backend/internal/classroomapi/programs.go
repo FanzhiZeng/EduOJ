@@ -14,6 +14,7 @@ type problemSample struct {
 }
 
 type problemDraft struct {
+	Checker         *string           `json:"checker_code"`
 	Revision        int64             `json:"revision"`
 	TemplateVersion int               `json:"template_version"`
 	Title           string            `json:"title"`
@@ -30,6 +31,10 @@ type problemDraft struct {
 func (s *Server) saveProblem(w http.ResponseWriter, r *http.Request, u user) {
 	var b problemDraft
 	if !read(w, r, &b) {
+		return
+	}
+	if b.Checker != nil && (len(*b.Checker) > 65536 || strings.ContainsRune(*b.Checker, 0) || strings.TrimSpace(*b.Checker) == "") {
+		fail(w, 400, "Checker 不能为空或超过 64 KiB")
 		return
 	}
 	b.Title = strings.TrimSpace(b.Title)
@@ -107,6 +112,13 @@ func (s *Server) saveProblem(w http.ResponseWriter, r *http.Request, u user) {
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 409, "题目、分值或模板已变更，请刷新后重新编辑")
+			return
+		}
+	}
+	if err == nil {
+		err = pinChecker(ctx, tx, u.ID, key, b.Checker)
+		if errors.Is(err, errUncompiled) {
+			fail(w, 409, err.Error())
 			return
 		}
 	}

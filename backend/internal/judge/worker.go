@@ -18,16 +18,18 @@ import (
 )
 
 type Worker struct {
-	DB      *sql.DB
-	Cache   *redis.Client
-	Cases   storage.FileStore
-	Sandbox Sandbox
-	Node    string
+	DB       *sql.DB
+	Cache    *redis.Client
+	Cases    storage.FileStore
+	Sandbox  Sandbox
+	Node     string
+	Checkers *CheckerCache
 }
 
 // Each worker grades one submission at a time. Its independent dispatcher
 // can recover outstanding jobs while grading is busy.
 func (w Worker) Serve(ctx context.Context, concurrency int) {
+	w.Checkers = &CheckerCache{}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -54,6 +56,8 @@ func (w Worker) consume(ctx context.Context) {
 		run, ok, err := teaching.NextRun(ctx, w.Cache)
 		if err == nil && ok {
 			err = w.Grade(ctx, run)
+		} else if err == nil {
+			ok, err = w.BuildOne(ctx)
 		}
 		if err != nil && ctx.Err() == nil {
 			log.Printf("grade run %d: %v", run, err)
@@ -117,11 +121,12 @@ func (w Worker) notify(ctx context.Context, run int64) {
 
 func (w Worker) evaluate(ctx context.Context, claim teaching.Claim) ([]teaching.CaseResult, error) {
 	run := claim.RunID
-	var source, language string
+	var source, language, checkerCode string
 	var exercise, version int64
-	err := w.DB.QueryRowContext(ctx, `SELECT s.source_code,s.language,s.exercise_id,r.testcase_version
-      FROM submission_judge_runs r JOIN exercise_submissions s ON s.id=r.submission_id WHERE r.id=$1`, run).
-		Scan(&source, &language, &exercise, &version)
+	err := w.DB.QueryRowContext(ctx, `SELECT s.source_code,s.language,s.exercise_id,r.testcase_version,coalesce(cs.code,'')
+      FROM submission_judge_runs r JOIN exercise_submissions s ON s.id=r.submission_id
+      LEFT JOIN checker_sources cs ON cs.id=r.checker_id WHERE r.id=$1`, run).
+		Scan(&source, &language, &exercise, &version, &checkerCode)
 	if err != nil {
 		return nil, err
 	}
@@ -182,6 +187,39 @@ func (w Worker) evaluate(ctx context.Context, claim teaching.Claim) ([]teaching.
 		}
 		return invalid, nil
 	}
+	var check checkOutput
+	if checkerCode != "" {
+		compiled, release, err := w.acquireChecker(ctx, checkerCode)
+		if err != nil {
+			if errors.Is(err, errSandboxUnavailable) {
+				return nil, err
+			}
+			return nil, &preparationFailure{"SE", "Checker 编译失败，请联系出题人"}
+		}
+		defer func() {
+			if release != nil {
+				release(false)
+			}
+		}()
+		retried := false
+		check = func(in, actual, out string) (string, error) {
+			if release == nil {
+				return "SE", nil
+			}
+			status, err := w.Sandbox.runChecker(ctx, compiled, in, actual, out)
+			if err == nil || errors.Is(err, errSandboxUnavailable) || ctx.Err() != nil || retried {
+				return status, err
+			}
+			// go-judge may have restarted since this node cached the handle.
+			retried = true
+			release(true)
+			compiled, release, err = w.acquireChecker(ctx, checkerCode)
+			if err != nil {
+				return "SE", err
+			}
+			return w.Sandbox.runChecker(ctx, compiled, in, actual, out)
+		}
+	}
 	results := make([]teaching.CaseResult, 0, len(files))
 	for _, f := range files {
 		in, inputErr := readCase(snapshot, f.input)
@@ -191,7 +229,7 @@ func (w Worker) evaluate(ctx context.Context, claim teaching.Claim) ([]teaching.
 			results = append(results, teaching.CaseResult{Number: f.number, Status: "SE"})
 			continue
 		}
-		result, err := w.Sandbox.runProgram(ctx, claim, f.number, program, in, out)
+		result, err := w.Sandbox.runChecked(ctx, claim, f.number, program, in, out, check)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()

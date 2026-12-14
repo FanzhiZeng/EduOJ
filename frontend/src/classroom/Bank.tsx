@@ -175,9 +175,9 @@ function Library({where,done}:{where?:Binding;done:()=>void}){
    </div>}
    <div className="bank-filter">
     <div className="bank-switch">{[["","全部"],["mine","我的题目"],["shared","授权给我"]].map(([key,name])=>
-      <button key={key} aria-pressed={scope===key} onClick={()=>{setScope(key);setPage(1)}}>{name}</button>)}</div>
+      <button key={key} aria-pressed={scope===key} onClick={()=>{setScope(key);search(query.trim());setPage(1)}}>{name}</button>)}</div>
     <form role="search" onSubmit={e=>{e.preventDefault();search(query.trim());setPage(1);refresh(n=>n+1)}}>
-      <select aria-label="题型筛选" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}>
+      <select aria-label="题型筛选" value={kind} onChange={e=>{setKind(e.target.value);search(query.trim());setPage(1)}}>
         <option value="">全部题型</option>{kinds.map(k=><option key={k} value={k}>{types[k]}</option>)}
       </select>
       <input type="search" aria-label="搜索题库" placeholder="题名、编号或作者" value={query} onChange={e=>setQuery(e.target.value)}/>

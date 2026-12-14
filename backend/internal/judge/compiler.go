@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"eduoj.local/backend/internal/checker"
 )
 
 type program struct {
@@ -31,6 +33,9 @@ func (s Sandbox) prepare(ctx context.Context, language, source string) (program,
 	case "c":
 		name = "main.c"
 		args = []string{"/usr/bin/gcc", "-O2", "-std=c17", "-Wall", name, "-o", "main", "-lm"}
+	case "checker":
+		name = "checker.cpp"
+		args = []string{"/usr/bin/g++", "-std=c++17", "-O1", "-pipe", name, "-o", "main"}
 	case "cpp":
 		name = "main.cpp"
 		args = []string{"/usr/bin/g++", "-O2", "-std=c++17", "-Wall", name, "-o", "main"}
@@ -44,6 +49,9 @@ func (s Sandbox) prepare(ctx context.Context, language, source string) (program,
 		"files":    []any{map[string]string{"content": ""}, map[string]any{"name": "stdout", "max": 65536, "pipe": true}, map[string]any{"name": "stderr", "max": 65536, "pipe": true}},
 		"cpuLimit": int64(10 * time.Second), "clockLimit": int64(15 * time.Second), "memoryLimit": 512 << 20, "procLimit": 48,
 		"copyIn": map[string]any{name: map[string]string{"content": source}}}
+	if language == "checker" {
+		cmd["copyIn"].(map[string]any)["testlib.h"] = map[string]string{"content": checker.Header}
+	}
 	if language != "python3" {
 		cmd["copyOutCached"] = []string{"main?"}
 		cmd["copyOutMax"] = 2 << 20

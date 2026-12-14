@@ -28,10 +28,16 @@ func (s Sandbox) Run(ctx context.Context, c teaching.Claim, number int, source, 
 }
 
 func (s Sandbox) runProgram(ctx context.Context, c teaching.Claim, number int, p program, input, expected string) (teaching.CaseResult, error) {
+	return s.runChecked(ctx, c, number, p, input, expected, nil)
+}
+
+type checkOutput func(string, string, string) (string, error)
+
+func (s Sandbox) runChecked(parent context.Context, c teaching.Claim, number int, p program, input, expected string, check checkOutput) (teaching.CaseResult, error) {
 	result := teaching.CaseResult{Number: number, Status: "SE"}
 	limit := time.Duration(c.TimeLimitMS) * time.Millisecond
 	wall := max(2*limit, limit+2*time.Second)
-	ctx, cancel := context.WithTimeout(ctx, wall+3*time.Second)
+	ctx, cancel := context.WithTimeout(parent, wall+3*time.Second)
 	defer cancel()
 	command := map[string]any{
 		"args":     p.args,
@@ -45,10 +51,21 @@ func (s Sandbox) runProgram(ctx context.Context, c teaching.Claim, number int, p
 	if err != nil {
 		return result, err
 	}
+	if check != nil && r.Status == "Accepted" {
+		stdout, ok := r.Files["stdout"]
+		if !ok {
+			return result, errors.New("missing collected stdout")
+		}
+		result.TimeMS = (r.Time + 999999) / 1000000
+		result.MemoryKB = (r.Memory + 1023) / 1024
+		result.Status, err = check(input, stdout, expected)
+		return result, err
+	}
 	return caseVerdict(result, r, expected)
 }
 
 type sandboxResult struct {
+	ExitStatus     int
 	Status         string
 	Files, FileIDs map[string]string
 	Time, Memory   int64

@@ -1,5 +1,12 @@
 # EduOJ 技术架构与工程实施方案
 
+## 019 · 可编程 Checker
+
+- 登录后可读取 `GET /api/v1/checker/template`。作者通过 `POST /api/v1/checker/builds` 提交 `code`，按返回 ID 查询 `GET /api/v1/checker/builds/{id}`。限制每人每分钟 6 次、一个编译槽、源码 64 KiB。只保留当前槽的结果，完成后清空待编译源码。Worker 在普通判题队列空闲时领取任务，租约 35 秒，超时重领使用 attempt 防止旧结果覆盖新结果。90 秒后可替换未完成请求。
+- `checker_code` 只有作者可提交或读取。保存时检查本人最近通过的源码摘要，原已保存代码与内置默认模板例外。旧客户端省略字段不覆盖现有自定义程序。`checker_sources` 用 SHA-256 去重，原题、引用版本与每轮判题绑定 checker_id。已有空引用保留原有 Go 比较逻辑，课程显式升级才接收新版。重判使用发起时的课程配置。
+- 使用 [testlib.h 0.9.52](https://github.com/MikeMirzayanov/testlib/blob/4f3df1d02ff0d5c8c29195b3c7dbec6db45118df/testlib.h) 和 C++17。编译与执行使用单独的 [go-judge 请求](https://github.com/criyle/go-judge/blob/v1.14.2/README.md)。Worker 每进程最多缓存 32 个本节点程序句柄，23 小时过期，文件失效可重新编译。编译 CPU 10 秒、墙钟 15 秒、内存 512 MiB。执行 CPU 2 秒、墙钟 4 秒、内存 256 MiB、单进程，标准输出和标准错误分别限制 16 KiB。
+- 学生程序正常退出后才运行 `./main input output answer`。正常退出码 0 判 AC，非零退出码 1 或 2 判 WA，其他退出码、超时、超内存或异常判 SE。系统错误不计零分，不向学生透传 Checker 输出。时间内存仍按学生程序统计。只有通过和未通过两种有效评分结果，暂不支持部分分 Checker 或交互题。
+
 ## 018 · 题库与固定版本引用
 
 - `/api/v1/bank` 仅面向已登录用户。原题用 `bank_owner_id` 归属个人且没有课程、课时。授权记录在 `bank_grants`，授权和撤销进入 `global_audit_v18`。授权预览不含答案、隐藏测试点、作者试答或授权名单。
@@ -516,7 +523,7 @@ sequenceDiagram
         loop Each Testcase (1..N)
             W->>GJ: Step 2: Run binary/script with stdin + time_limit + mem_limit
             GJ-->>W: cpu_time, real_time, memory, exit_status, stdout, stderr
-            Note over W: 比对 stdout 与 expected_out（忽略行尾空格与末尾空行）
+            Note over W: 用入队时固定的 Checker 判定，旧题沿用内置文本比对
         end
         W->>PG: 单事务 Fencing 回写 (WHERE id=run_id AND claim_attempt=my_attempt) -> Final + submission + job done
         Note over W: 若 affected_rows == 0（已被接管），回滚丢弃旧结果，不触碰成绩簿与 job

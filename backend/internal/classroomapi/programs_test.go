@@ -4,8 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"eduoj.local/backend/internal/judge"
-	"eduoj.local/backend/internal/storage"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -17,6 +15,8 @@ import (
 	"testing"
 
 	"eduoj.local/backend/internal/classroomapi"
+	"eduoj.local/backend/internal/judge"
+	"eduoj.local/backend/internal/storage"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -137,12 +137,10 @@ func TestProblemStudio(t *testing.T) {
 	call("GET", "bank/trials/1", teacher, nil, 404)
 	call("GET", "bank/trials/1", student, nil, 200)
 	workerCache := t.TempDir()
-	grade := func(run int64, endpoint, expected string) {
+	getWorker := func() judge.Worker {
 		t.Helper()
 		file := os.Getenv("EDUOJ_TEST_JUDGE_TOKEN_FILE")
-		if file == "" {
-			return
-		}
+
 		token, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -150,10 +148,18 @@ func TestProblemStudio(t *testing.T) {
 		transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", os.Getenv("EDUOJ_TEST_SOCKET_DIR")+"/judge.sock")
 		}}
-		defer transport.CloseIdleConnections()
+		t.Cleanup(transport.CloseIdleConnections)
 		worker := judge.Worker{DB: db, Cache: cache, Node: "bank-check", Cases: storage.FileStore{Source: os.DirFS(root), CacheDir: workerCache},
 			Sandbox: judge.Sandbox{URL: "http://localhost/run", Token: strings.TrimSpace(string(token)), Client: &http.Client{Transport: transport}}}
-		if err = worker.Grade(context.Background(), run); err != nil {
+		return worker
+	}
+	live := os.Getenv("EDUOJ_TEST_JUDGE_TOKEN_FILE") != ""
+	grade := func(run int64, endpoint, expected string) {
+		t.Helper()
+		if !live {
+			return
+		}
+		if err := getWorker().Grade(context.Background(), run); err != nil {
 			t.Fatal(err)
 		}
 		data := call("GET", endpoint, student, nil, 200)
@@ -211,6 +217,43 @@ func TestProblemStudio(t *testing.T) {
 	draft["prompt_md"] = "新题面"
 	draft["revision"] = 2
 	draft["template_version"] = 2
+	const custom = `#include "testlib.h"
+int main(int argc, char** argv) {
+    registerTestlibCmd(argc,argv);
+    long long n=inf.readLong();
+    long long x=ouf.readLong(-10000LL,10000LL);
+    if(x*x==n) quitf(_ok,"valid");
+    quitf(_wa,"invalid");
+}`
+	draft["checker_code"] = custom
+	call("PUT", source+"/program", student, draft, 409)
+	call("GET", "checker/template", student, nil, 200)
+	compile := func(code, want string) {
+		t.Helper()
+		build := problem(call("POST", "checker/builds", student, map[string]string{"code": code}, 202))
+		route := fmt.Sprintf("checker/builds/%d", build)
+		call("GET", route, teacher, nil, 404)
+		call("POST", "checker/builds", student, map[string]string{"code": code}, 409)
+		ok, err := getWorker().BuildOne(context.Background())
+		if !ok || err != nil {
+			t.Fatalf("build %v %v", ok, err)
+		}
+		data := call("GET", route, student, nil, 200)
+		var output struct{ Status string }
+		if json.Unmarshal(data, &output) != nil || output.Status != want {
+			t.Fatalf("build expected %s got %.600s", want, data)
+		}
+		t.Log("checker build", want)
+	}
+	if live {
+		compile("int main( {", "CE")
+		compile(custom, "OK")
+		draft["checker_code"] = custom + " "
+		call("PUT", source+"/program", student, draft, 409)
+		draft["checker_code"] = custom
+	} else {
+		delete(draft, "checker_code")
+	}
 	call("PUT", source+"/program", student, draft, 200)
 	if bytes.Contains(call("GET", "courses/1", student, nil, 200), []byte("新题面")) {
 		t.Fatal("implicit revision upgrade")
@@ -232,6 +275,32 @@ func TestProblemStudio(t *testing.T) {
  where (e.course_id=1 and src.testcase_version=3) or (e.course_id=2 and src.testcase_version=2)`, id).Scan(&n)
 	if err != nil || n != 2 {
 		t.Fatalf("independent pins: rows=%d err=%v", n, err)
+	}
+	if live {
+		if bytes.Contains(call("GET", source, ta, nil, 200), []byte("checker_code")) || bytes.Contains(call("GET", "courses/1", student, nil, 200), []byte("checker_code")) {
+			t.Fatal("checker source leaked")
+		}
+		if !bytes.Contains(call("GET", source, student, nil, 200), []byte("registerTestlibCmd")) {
+			t.Fatal("author lost checker")
+		}
+		cache.Del(context.Background(), "eduoj:rate:submit:3")
+		call("POST", placed+"/submissions", student, map[string]any{"source_code": "print(-1)", "language": "python3", "template_version": 2}, 201)
+		const broken = "int main(){return 3;}"
+		compile(broken, "OK")
+		draft["checker_code"] = broken
+		draft["revision"] = 3
+		call("PUT", source+"/program", student, draft, 200)
+		grade(3, "submissions/3", "AC")
+		trial["revision"] = 4
+		trial["testcase_version"] = 3
+		call("POST", source+"/trials", student, trial, 201)
+		grade(4, "bank/trials/4", "SE")
+		call("POST", "submissions/3/rejudge", teacher, map[string]string{"reason": "checker pin"}, 202)
+		grade(5, "submissions/3", "AC")
+		var pinned bool
+		if err := db.QueryRow("SELECT (SELECT checker_id FROM submission_judge_runs WHERE id=5)=(SELECT checker_id FROM submission_judge_runs WHERE id=3) AND (SELECT score IS NULL AND status='SE' FROM submission_judge_runs WHERE id=4)").Scan(&pinned); err != nil || !pinned {
+			t.Fatalf("checker pin %v", err)
+		}
 	}
 	for i, kind := range []string{"single_choice", "multiple_choice"} {
 		correct := []int{0}

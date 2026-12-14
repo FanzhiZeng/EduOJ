@@ -30,10 +30,10 @@ func (s *Server) rejudge(w http.ResponseWriter, r *http.Request, u user, single 
 	ctx := r.Context()
 	var course, sid int64
 	exercise := id(r)
-	q := "SELECT course_id,id FROM exercises WHERE id=$1 AND type='programming'"
+	q := "SELECT course_id,id FROM exercises WHERE id=$1 AND type='programming' AND course_id IS NOT NULL"
 	if single {
 		sid = id(r)
-		q = "SELECT course_id,exercise_id FROM exercise_submissions WHERE id=$1 AND language IS NOT NULL"
+		q = "SELECT course_id,exercise_id FROM exercise_submissions WHERE id=$1 AND language IS NOT NULL AND course_id IS NOT NULL"
 	}
 	if err := s.DB.QueryRowContext(ctx, q, id(r)).Scan(&course, &exercise); err != nil {
 		managementError(w, err)
@@ -49,12 +49,12 @@ func (s *Server) rejudge(w http.ResponseWriter, r *http.Request, u user, single 
 	// The partial unique index rolls back the whole batch if any target is busy.
 	var count int
 	err = tx.QueryRowContext(ctx, `WITH config AS (
- SELECT e.id,e.grading_rule_version,e.max_score,p.testcase_version,p.time_limit_ms,p.memory_limit_mb,
+ SELECT e.id,e.grading_rule_version,e.max_score,p.testcase_version,p.time_limit_ms,p.memory_limit_mb,p.checker_id,
  (SELECT count(*) FROM oj_testcases t WHERE t.exercise_id=e.id AND t.testcase_version=p.testcase_version) n
  FROM exercises e JOIN oj_problems p ON p.exercise_id=e.id WHERE e.id=$1
  ), runs AS (
- INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score,trigger_type,triggered_by,rejudge_reason,requested_at)
- SELECT s.id,c.testcase_version,c.grading_rule_version,c.time_limit_ms,c.memory_limit_mb,c.n,c.max_score,'rejudge',$3,$4,statement_timestamp()
+ INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score,checker_id,trigger_type,triggered_by,rejudge_reason,requested_at)
+ SELECT s.id,c.testcase_version,c.grading_rule_version,c.time_limit_ms,c.memory_limit_mb,c.n,c.max_score,c.checker_id,'rejudge',$3,$4,statement_timestamp()
  FROM config c JOIN exercise_submissions s ON s.exercise_id=c.id
  WHERE s.language IS NOT NULL AND ($2::bigint=0 OR s.id=$2) AND c.n>0
  ORDER BY s.id RETURNING id

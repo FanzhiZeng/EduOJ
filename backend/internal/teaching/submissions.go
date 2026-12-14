@@ -45,7 +45,7 @@ func SubmitProgram(ctx context.Context, db *sql.DB, user, exercise int64, langua
 	}
 	err = tx.QueryRowContext(ctx, `
 WITH eligible AS (
- SELECT e.id,e.course_id,(u.global_role='admin' OR m.role IN ('teacher','ta')) AS trial,p.template_version,p.testcase_version,e.grading_rule_version,p.time_limit_ms,p.memory_limit_mb,e.max_score,
+ SELECT e.id,e.course_id,(u.global_role='admin' OR m.role IN ('teacher','ta')) AS trial,p.template_version,p.testcase_version,e.grading_rule_version,p.time_limit_ms,p.memory_limit_mb,e.max_score,p.checker_id,
         (SELECT count(*) FROM oj_testcases t WHERE t.exercise_id=e.id AND t.testcase_version=p.testcase_version) AS n
  FROM exercise_access_v14 e JOIN courses c ON c.id=e.course_id
  JOIN oj_problems p ON p.exercise_id=e.id
@@ -56,8 +56,8 @@ WITH eligible AS (
  INSERT INTO exercise_submissions(course_id,exercise_id,user_id,language,source_code,template_version,is_trial)
  SELECT course_id,id,$1,$4,$3,template_version,trial FROM eligible WHERE n>0 AND ($5::integer=0 OR template_version=$5) RETURNING id
 ), created AS (
-INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score)
-SELECT s.id,e.testcase_version,e.grading_rule_version,e.time_limit_ms,e.memory_limit_mb,e.n,e.max_score
+INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score,checker_id)
+SELECT s.id,e.testcase_version,e.grading_rule_version,e.time_limit_ms,e.memory_limit_mb,e.n,e.max_score,e.checker_id
 FROM submission s CROSS JOIN eligible e RETURNING submission_id,id)
 SELECT COALESCE(r.submission_id,0),COALESCE(r.id,0) FROM eligible e LEFT JOIN created r ON true WHERE e.n>0`, user, exercise, source, language, templateVersion).Scan(&sid, &run)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -95,7 +95,8 @@ func ClaimRun(ctx context.Context, db *sql.DB, run int64, node string) (Claim, b
 	err := db.QueryRowContext(ctx, `UPDATE submission_judge_runs SET
       status='Judging', claim_attempt=claim_attempt+1, claimed_by=$2,
       lease_expires_at=statement_timestamp() + interval '25 seconds' +
-        ((greatest(2*time_limit_ms,time_limit_ms+2000)::bigint+3000) * testcase_count) * interval '1 millisecond'
+        CASE WHEN checker_id IS NULL THEN interval '0 seconds' ELSE interval '45 seconds' END +
+        ((greatest(2*time_limit_ms,time_limit_ms+2000)::bigint+3000+CASE WHEN checker_id IS NULL THEN 0 ELSE 8000 END) * testcase_count) * interval '1 millisecond'
       WHERE id=$1 AND (status='Pending' OR (status='Judging' AND lease_expires_at<=statement_timestamp()))
       RETURNING claim_attempt,testcase_count,time_limit_ms,memory_limit_mb`, run, node).
 		Scan(&c.Attempt, &c.CaseCount, &c.TimeLimitMS, &c.MemoryLimitMB)

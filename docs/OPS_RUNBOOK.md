@@ -1,5 +1,12 @@
 # EduOJ 实验操作手册
 
+## Checker 升级与复测 · 019
+
+1. 备份数据库，确认可恢复，暂停新判题写入并排空任务。先迁移到 019，升级两个节点的判题沙箱配置与 Worker，再升级 API 和前端。**旧 Worker 会忽略 checker_id，不能在新题开始提交后混跑。** 回退前先停写和排空，不能直接用旧 Worker 处理已绑定自定义题的提交。
+2. 核实 `infra/ansible/playbooks/m2a.yml` 中沙箱工作区上限为 96 MiB。单个输入、答案各可达 32 MiB，还要容纳学生输出及程序。不要只更新 API。确认两台 Worker 都能用随包提供的头文件编译，沙箱文件缓存过期为 24 小时。
+3. 在项目根目录执行 `bash infra/ansible/test-m2a.sh both`。重点检查 TestCheckerLive、TestProblemStudio、TestCheckerCacheAndVerdicts 和 TestQuestionBankSecurityConcurrencyUpgradeAndIsolationQA。示例用输入 10、标准答案 3 7，学生输出 4 6 应在求和 Checker 下通过，3 6 应被拒绝。不要在教学库中写入演练数据。
+4. Redis XLEN 包含题库试答，管理员课程判题排查只列课程内提交。独立的 Checker 编译队列在 PostgreSQL 的 checker_builds，排查时仅查看状态、时间和尝试次数。编译服务忙时先检查两个 Worker 和 go-judge，等待超过 90 秒可重试。
+
 ## 题库升级与验收 · 018
 
 先备份数据库和共享目录，在隔离副本运行两次迁移，核对课时、习题、提交与审计。先应用 018，再在队列空闲时逐台切换 Worker 和 API，最后切换两台前端。检查匿名访问 `/api/v1/bank` 返回 401，普通账号能查看自己的题库，原有课程与成绩可读。

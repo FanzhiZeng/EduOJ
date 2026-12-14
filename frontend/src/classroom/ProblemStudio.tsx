@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api,binary,explain,type Detail,type Language,type Verdict } from "./api";
+import {useChecker,CheckerPanel} from "./Checker";
 import { Statement } from "./Statement";
 import "./studio.css";
 
@@ -23,8 +24,8 @@ type Saved={id:number;revision:number;template_version:number;testcase_version:n
 type Props={existing?:Exercise;close:(refresh:boolean)=>void};
 const languages:Record<Language,string>={python3:"Python 3",c:"C17",cpp:"C++17"};
 const all=Object.keys(languages) as Language[];
-const stages=["题面与样例","判题设置","测试数据","验题"];
-const glyphs=["M5 4h14v16H5z M9 9h6 M9 13h6 M9 17h3","M4 7h5m4 0h7M4 17h10m4 0h2M9 4v6h4V4zM14 14v6h4v-6z","M5 4h14v6H5zM5 14h14v6H5zM8 7h.2M8 17h.2","M5 12l4 4L19 6"];
+const stages=["题面与样例","判题设置","Checker","测试数据","验题"];
+const glyphs=["M5 4h14v16H5z M9 9h6 M9 13h6 M9 17h3","M4 7h5m4 0h7M4 17h10m4 0h2M9 4v6h4V4zM14 14v6h4v-6z","M8 6l-6 6 6 6m8-12 6 6-6 6M14 3l-4 18","M5 4h14v6H5zM5 14h14v6H5zM8 7h.2M8 17h.2","M5 12l4 4L19 6"];
 function Glyph({n}:{n:number}){
   return <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={glyphs[n]}/></svg>
 }
@@ -73,6 +74,7 @@ export function ProblemStudio({existing,close}:Props){
   const [verdict,setVerdict]=useState<Verdict>();
   const [dirty,setDirty]=useState(false),[changed,setChanged]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+  const checker=useChecker(existing?.checker_code,edit,()=>{setError('');setNotice('')});
   const hasTests=!!file||cases.some(p=>!isEmpty(p));
 
   const training=samples.filter(p=>!isEmpty(p));
@@ -107,13 +109,13 @@ export function ProblemStudio({existing,close}:Props){
   function leave(){
     if(busy)return;
     if((dirty||hasTests||!!solution&&!trial||dialog.current?.querySelector("form[data-edited]"))&&!confirm("离开会丢失未保存的修改或未提交的验题代码，确认离开？"))return;
-    close(changed||step===2);
+    close(changed||step===3);
   }
   function resetTrial(){setTrial(undefined);setVerdict(undefined)}
   function edit(){setDirty(true);setNotice("");setError("");resetTrial()}
   function navigate(index:number){
     if(index!==step&&dialog.current?.querySelector("form[data-edited]")&&!confirm("有未保存的测试点修改，确认离开？"))return;
-    if(step===2)setChanged(true);
+    if(step===3)setChanged(true);
     go(index);showPreview(false);setNotice("");setError("");
     dialog.current?.querySelector(".studio-body")?.scrollTo?.(0,0);
   }
@@ -123,6 +125,9 @@ export function ProblemStudio({existing,close}:Props){
     try{await fn()}catch(e){setError(explain(e))}finally{setBusy(false)}
   }
   function save(){
+    if(checker.busy||!checker.valid){
+      navigate(2);setError(checker.busy?"请等待 Checker 编译完成。":"请先编译当前 Checker 或恢复默认。");return
+    }
     if(!title.trim()||!prompt.trim()){navigate(0);setError("请填写题目名称和题面。");return}
     if(!Number.isInteger(time)||time<100||time>5000||!Number.isInteger(memory)||memory<32||memory>512||
         !Number.isInteger(max)||max<1||max>100000||!enabled.length){
@@ -130,11 +135,11 @@ export function ProblemStudio({existing,close}:Props){
     }
     void action(async()=>{
       const data=await api<Saved>(saved?"/bank/"+saved.id+"/program":"/bank/programs",saved?"PUT":"POST",{
-        title:title.trim(),prompt_md:prompt,max_score:max,samples:training,
+        title:title.trim(),prompt_md:prompt,max_score:max,samples:training,checker_code:checker.code,
         time_limit_ms:time,memory_limit_mb:memory,languages:enabled,starter_codes:codes,
         revision:saved?.revision??0,template_version:saved?.template_version??0
       });
-      setSaved(data);setChanged(true);setDirty(false);resetTrial();
+      checker.markSaved();setSaved(data);setChanged(true);setDirty(false);resetTrial();
       setNotice("已保存到题库。"+(count?"":"请在「测试数据」添加测试点。"));
     });
   }
@@ -169,7 +174,7 @@ export function ProblemStudio({existing,close}:Props){
       setTrial(submission_id);
     });
   }
-  const next=step<3;
+  const next=step<stages.length-1;
   return createPortal(<dialog className="problem-studio" ref={dialog} aria-labelledby="studio-heading"
     onCancel={e=>{e.preventDefault();leave()}}>
     <div className="studio-wrap">
@@ -177,12 +182,12 @@ export function ProblemStudio({existing,close}:Props){
         <button className="go-back" onClick={leave} disabled={busy} aria-label="返回题库">←</button>
         <div className="studio-identity"><small>题库 / 编程题</small><h1 id="studio-heading">出题工作台</h1></div>
         <span className={"save-status"+(dirty||hasTests?" unsaved":"")}>{dirty||hasTests?"有未保存内容":saved?"已保存":"新建编程题"}</span>
-        <button className="save" onClick={save} disabled={busy||!!saved&&!dirty}>{busy?"处理中…":saved?"保存修改":"保存草稿"}</button>
+        <button className="save" onClick={save} disabled={busy||checker.busy||!!saved&&!dirty}>{busy?"处理中…":saved?"保存修改":"保存草稿"}</button>
       </div>
       <nav className="studio-nav" aria-label="出题步骤">{stages.map((name,i)=>
-        <button key={name} aria-pressed={step===i} onClick={()=>navigate(i)} disabled={busy}><Glyph n={i}/>{name}</button>)}</nav>
+        <button key={name} ref={el=>{if(step===i)el?.scrollIntoView?.({inline:"nearest",block:"nearest"})}} aria-pressed={step===i} onClick={()=>navigate(i)} disabled={busy}><Glyph n={i}/>{name}</button>)}</nav>
       <div className="studio-body" key={step}>
-        <div className="studio-grid">
+        {step===2?<CheckerPanel model={checker} locked={busy}/>:<div className="studio-grid">
           <div className="preview-toggle">
             <button aria-pressed={!preview} onClick={()=>showPreview(false)}>编辑</button>
             <button aria-pressed={preview} onClick={()=>showPreview(true)}>学生预览</button>
@@ -226,7 +231,7 @@ export function ProblemStudio({existing,close}:Props){
                 placeholder="可选，填写后会成为学生的初始代码" value={codes[language]??""}
                 onChange={e=>{edit();setCodes({...codes,[language]:e.target.value})}}/>
             </>}
-            {step===2&&<>
+            {step===3&&<>
               <div className="studio-line"><h2>判题数据</h2><span className="studio-caption">已保存 {count} 个测试点</span></div>
               <p>测试点默认隐藏、备注为空。公开后只在测试点列表提供预览和下载。</p>
               <div className="data-method">{(["manual","zip"] as const).map(m=>
@@ -245,10 +250,11 @@ export function ProblemStudio({existing,close}:Props){
               {(!saved||dirty)&&<p>请先保存题面与判题设置，再保存测试集。</p>}
               {saved&&count>0&&<SavedCases key={saved.testcase_version} id={saved.id}/>}
             </>}
-            {step===3&&<>
+            {step===4&&<>
               <h2>验题检查</h2>
               <ul className="checks">
                 <li><span>题面与判题设置</span><strong>{!saved||dirty?"待保存":"已保存"}</strong></li>
+                <li><span>Checker</span><strong>{checker.valid?(checker.standard?"默认文本比对":"自定义"):"待编译"}</strong></li>
                 <li><span>测试数据</span><strong>{hasTests?"待保存":count?count+" 个测试点":"尚未添加"}</strong></li>
                 <li><span>题面样例</span><strong>{training.length?training.length+" 组":"未设置（可选）"}</strong></li>
               </ul>
@@ -281,7 +287,7 @@ export function ProblemStudio({existing,close}:Props){
               </div>}
             </div>
           </aside>
-        </div>
+        </div>}
       </div>
       <div className="studio-footer">
         <div aria-live="polite">{error?<span role="alert">{error}</span>:notice|| (saved?"题目 #"+saved.id+" · "+(existing?.purpose==="graded"?"计分作业":"练习"):"仅自己可见，授权后可被引用")}</div>

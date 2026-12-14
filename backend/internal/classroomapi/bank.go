@@ -49,7 +49,7 @@ func (s *Server) bankDetail(w http.ResponseWriter, r *http.Request, u user) {
  'mine',e.bank_owner_id=$1,'owner',a.username,'options',e.choice_config->'options',
  'time_limit_ms',p.time_limit_ms,'memory_limit_mb',p.memory_limit_mb,'samples',p.samples_json,'languages',p.allowed_languages)
  ||CASE WHEN e.bank_owner_id=$1 THEN coalesce(e.choice_config,'{}'::jsonb)||jsonb_build_object(
- 'grants',coalesce((SELECT jsonb_agg(u.username ORDER BY u.username) FROM bank_grants g JOIN users u ON u.id=g.user_id WHERE g.exercise_id=e.id AND g.revoked_at IS NULL),'[]'::jsonb),
+ 'checker_code',(SELECT code FROM checker_sources WHERE id=p.checker_id),'grants',coalesce((SELECT jsonb_agg(u.username ORDER BY u.username) FROM bank_grants g JOIN users u ON u.id=g.user_id WHERE g.exercise_id=e.id AND g.revoked_at IS NULL),'[]'::jsonb),
  'template_version',p.template_version,'testcase_version',p.testcase_version,'case_count',
  (SELECT count(*) FROM oj_testcases t WHERE t.exercise_id=e.id AND t.testcase_version=p.testcase_version),
  'starter_codes',coalesce((SELECT jsonb_object_agg(language,starter_code) FROM oj_problem_templates WHERE exercise_id=e.id),'{}'::jsonb))
@@ -228,10 +228,10 @@ func (s *Server) linkProblem(w http.ResponseWriter, r *http.Request, u user) {
 		fail(w, 409, "题库版本已变更，请重新选题")
 		return
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO bank_versions(source_id,revision,title,prompt_md,type,choice_config,samples_json,starter_codes,testcase_version,time_limit_ms,memory_limit_mb,allowed_languages)
+	_, err = tx.ExecContext(ctx, `INSERT INTO bank_versions(source_id,revision,title,prompt_md,type,choice_config,samples_json,starter_codes,testcase_version,time_limit_ms,memory_limit_mb,allowed_languages,checker_id)
  SELECT e.id,e.bank_revision,e.title,e.prompt_md,e.type,e.choice_config,p.samples_json,
  coalesce((SELECT jsonb_object_agg(t.language,t.starter_code) FROM oj_problem_templates t WHERE t.exercise_id=e.id AND t.language=ANY(p.allowed_languages)),'{}'::jsonb),
- p.testcase_version,p.time_limit_ms,p.memory_limit_mb,p.allowed_languages
+ p.testcase_version,p.time_limit_ms,p.memory_limit_mb,p.allowed_languages,p.checker_id
  FROM exercises e LEFT JOIN oj_problems p ON p.exercise_id=e.id WHERE e.id=$1
  ON CONFLICT(source_id,revision) DO NOTHING`, b.Source)
 	if err != nil {
@@ -266,10 +266,10 @@ func (s *Server) linkProblem(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	if kind == "programming" {
 		var localVersion int
-		err = tx.QueryRowContext(ctx, `INSERT INTO oj_problems(exercise_id,time_limit_ms,memory_limit_mb,allowed_languages)
-    SELECT $1,time_limit_ms,memory_limit_mb,allowed_languages FROM bank_versions WHERE id=$2
+		err = tx.QueryRowContext(ctx, `INSERT INTO oj_problems(exercise_id,time_limit_ms,memory_limit_mb,allowed_languages,checker_id)
+    SELECT $1,time_limit_ms,memory_limit_mb,allowed_languages,checker_id FROM bank_versions WHERE id=$2
     ON CONFLICT (exercise_id) DO UPDATE SET time_limit_ms=excluded.time_limit_ms,memory_limit_mb=excluded.memory_limit_mb,
-    allowed_languages=excluded.allowed_languages,template_version=oj_problems.template_version+1,testcase_version=oj_problems.testcase_version+1
+    allowed_languages=excluded.allowed_languages,checker_id=excluded.checker_id,template_version=oj_problems.template_version+1,testcase_version=oj_problems.testcase_version+1
     RETURNING testcase_version`, key, version).Scan(&localVersion)
 		if err != nil {
 			managementError(w, err)
@@ -347,7 +347,7 @@ func (s *Server) bankTrial(w http.ResponseWriter, r *http.Request, u user) {
 	defer tx.Rollback()
 	var sid, run int64
 	err = tx.QueryRowContext(ctx, `WITH config AS (
-  SELECT e.id,e.max_score,e.grading_rule_version,p.template_version,p.testcase_version,p.time_limit_ms,p.memory_limit_mb,
+  SELECT e.id,e.max_score,e.grading_rule_version,p.template_version,p.testcase_version,p.time_limit_ms,p.memory_limit_mb,p.checker_id,
    (SELECT count(*) FROM oj_testcases WHERE exercise_id=e.id AND testcase_version=p.testcase_version) n
   FROM exercises e JOIN oj_problems p ON p.exercise_id=e.id
   WHERE e.id=$1 AND e.bank_owner_id=$2 AND $3=ANY(p.allowed_languages) AND p.template_version=$5
@@ -356,8 +356,8 @@ func (s *Server) bankTrial(w http.ResponseWriter, r *http.Request, u user) {
   INSERT INTO exercise_submissions(exercise_id,user_id,language,source_code,template_version,is_trial)
   SELECT id,$2,$3,$4,template_version,true FROM config WHERE n>0 RETURNING id
  )
- INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score)
- SELECT sub.id,c.testcase_version,c.grading_rule_version,c.time_limit_ms,c.memory_limit_mb,c.n,c.max_score FROM sub CROSS JOIN config c RETURNING submission_id,id`,
+ INSERT INTO submission_judge_runs(submission_id,testcase_version,grading_rule_version,time_limit_ms,memory_limit_mb,testcase_count,max_score,checker_id)
+ SELECT sub.id,c.testcase_version,c.grading_rule_version,c.time_limit_ms,c.memory_limit_mb,c.n,c.max_score,c.checker_id FROM sub CROSS JOIN config c RETURNING submission_id,id`,
 		id(r), u.ID, b.Language, b.Source, b.Template, b.Cases, b.Revision).Scan(&sid, &run)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, 409, "题目版本已变化或没有测试点，请刷新题库")
