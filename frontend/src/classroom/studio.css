@@ -1,0 +1,122 @@
+body:has(.problem-studio[open]) {overflow:hidden}
+.problem-studio,.bank-page {
+  --blue:#2457d7;--navy:#172941;--ink2:#556680;--line:#dce3ee;
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+  color:var(--navy);font-size:15px
+}
+.problem-studio {padding:0;border:none;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:#f6f8fc}
+.problem-studio::backdrop {background:#e9eef6}
+.problem-studio *,.bank-page * {box-sizing:border-box}
+.studio-wrap {height:100dvh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+.studio-head,.studio-nav,.studio-line,.studio-footer,.proof-bar,.step-actions,.language-set,.data-method,.preview-toggle,.studio-nav button,.proof-bar>span,.checks li {
+ display:flex;align-items:center;gap:12px
+}
+.studio-head,.studio-nav,.studio-footer {background:white;padding:0 max(3vw,calc((100vw - 1360px)/2))}
+.studio-head {padding-block:16px}
+.studio-identity {flex:1;min-width:0}
+.studio-identity small {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--ink2)}
+.problem-studio h1 {font-size:1.2rem;margin:.15rem 0 0}
+.problem-studio h2 {font-size:1.13rem;margin:0;letter-spacing:-.02em}
+.problem-studio button,.classroom .bank-page button {
+ margin:0;color:var(--blue);background:white;min-height:40px;font-weight:550;padding:.58rem 1rem;
+ font-size:.9rem;border-radius:9px;border:1px solid var(--line);white-space:nowrap
+}
+.problem-studio button:hover,.classroom .bank-page button:hover {background:#f1f5ff}
+.problem-studio button:disabled {cursor:not-allowed;opacity:.5}
+.problem-studio .save,.classroom .bank-page .save {background:var(--blue);color:white;border-color:var(--blue)}
+.problem-studio .save:hover,.classroom .bank-page .save:hover {background:#1944b1}
+.problem-studio .text-btn {background:none;border:none;padding-inline:.4rem}
+.problem-studio .go-back {font-size:21px;line-height:1;width:42px;padding:0;color:var(--navy)}
+.save-status {font-size:.82rem;color:#426055;background:#ebf7f0;padding:.36rem .7rem;border-radius:20px}
+.save-status.unsaved {color:#965617;background:#fff6e9}
+.studio-nav {border-block:1px solid var(--line);gap:2rem;overflow-x:auto}
+.studio-nav button {padding:12px 0;color:#556680;border:0;border-radius:0;border-bottom:3px solid transparent;gap:.5rem}
+.studio-nav button[aria-pressed=true] {border-color:var(--blue);color:var(--blue)}
+.studio-body {min-height:0;overflow:auto;padding:26px 3vw 42px;overscroll-behavior:contain}
+.studio-grid {display:grid;grid-template-columns:minmax(0,1.03fr) minmax(0,1fr);align-items:start;gap:24px;max-width:1360px;margin:auto}
+.studio-form,.student-proof {min-width:0;padding:26px;margin:0;border:1px solid var(--line);border-radius:16px;background:white;box-shadow:0 3px 12px #35466806}
+.studio-form {display:grid;gap:18px}
+.problem-studio label {font-size:.89rem;font-weight:600;display:grid;gap:8px;min-width:0}
+.problem-studio input,.problem-studio select,.problem-studio textarea {
+ font:inherit;font-weight:400;font-size:.94rem;color:var(--navy);background:white;line-height:1.55;
+ border:1px solid #c5d1e2;border-radius:8px;min-height:42px;min-width:0;padding:10px 12px;max-width:100%
+}
+.problem-studio textarea {display:block;resize:vertical;width:100%;font-family:Consolas,"Microsoft Yahei",monospace}
+.problem-studio input[type=checkbox] {width:16px;height:16px;min-height:0;accent-color:var(--blue)}
+.problem-studio :is(button,input,select,textarea,summary):focus-visible,.bank-page :focus-visible {outline:3px solid #8fb3ff;outline-offset:2px}
+.problem-studio :user-invalid {border-color:#a53742}
+.problem-studio :is(small,.studio-caption,.studio-form p) {font-size:.84rem;font-weight:400;color:var(--ink2);line-height:1.6}
+.problem-studio p {margin:0}
+.studio-line,.proof-bar,.studio-footer,.checks li {justify-content:space-between}
+.studio-line+textarea {margin-top:-15px}
+.pair-fields,.limits {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.limits {grid-template-columns:repeat(3,minmax(0,1fr))}
+.pair {background:#f6f8fc;padding:8px 16px 16px;border-radius:10px;margin-bottom:12px}
+.pair .text-btn {color:var(--ink2);font-size:.82rem}
+.pair-fields label {font-weight:450;color:var(--ink2);gap:5px;font-size:.83rem}
+.language-set {gap:12px;flex-wrap:wrap}
+.language-set label {border:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;border-radius:9px}
+.language-set label:has(:checked) {background:#f2f6ff;color:var(--blue);border-color:#acc3f6}
+.problem-studio .source-box {background:#17263e;color:#e4f1ff}
+.source-box::placeholder {color:#bdcee5}
+.studio-form>button {justify-self:start}
+.data-method,.preview-toggle {background:#eff3f9;gap:4px;width:fit-content;padding:4px;border-radius:10px}
+:is(.data-method,.preview-toggle) button {background:none;color:var(--ink2);border:0}
+:is(.data-method,.preview-toggle) button[aria-pressed=true] {background:white;color:var(--blue);box-shadow:0 1px 5px #22345016}
+.zip-field {background:#f6f9ff;padding:18px;border:1px dashed #90a9d5;border-radius:12px;overflow-wrap:anywhere}
+.checks {padding:0;margin:0;list-style:none}
+.checks li {padding:10px 0;border-bottom:1px solid var(--line);color:var(--ink2)}
+.checks strong {color:var(--navy);font-weight:550}
+.trial-result {padding:15px;background:#eef4ff;border-radius:10px}
+.saved-cases summary {font-weight:600;cursor:pointer}
+.saved-cases section {margin-top:12px;border:1px solid var(--line);padding:1rem;border-radius:10px}
+.saved-cases h4 {margin:0}
+.saved-cases button {margin:8px 6px 0 0}
+.saved-cases label {margin-top:12px;display:block}
+.saved-cases pre,.trial-result pre {white-space:pre-wrap;overflow-wrap:anywhere}
+.student-proof {position:sticky;top:0;padding:0;max-height:calc(100dvh - 260px);overflow:auto}
+.proof-bar {position:sticky;top:0;padding:17px 24px;border-bottom:1px solid var(--line);background:white;font-size:.84rem;z-index:1;color:var(--ink2)}
+.proof-bar span:first-child {gap:7px;font-weight:650;color:var(--navy)}
+.proof-body {padding:26px;min-height:385px;overflow-wrap:anywhere}
+.proof-body>h2 {font-size:1.4rem}
+.proof-meta {padding:12px 0 20px;margin-bottom:16px;color:var(--ink2);font-size:.87rem;border-bottom:1px solid var(--line)}
+.empty-proof {text-align:center;padding:60px 12px;color:var(--ink2)}
+.empty-proof svg {color:#94a9ce}
+.empty-proof strong {display:block;margin:12px 0 5px;font-size:1rem;color:#314869}
+.empty-proof p {font-size:.85rem}
+.problem-text {overflow-wrap:anywhere;line-height:1.75;min-width:0}
+.problem-text :is(h1,h2,h3) {margin:1em 0 .4em;font-size:1.1rem}
+.problem-text p {margin:.7rem 0}
+.problem-text pre,.problem-text .katex-display {overflow:auto;max-width:100%}
+.problem-text .samples {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:1rem 0}
+.example-part {min-width:0;border:1px solid #dfe5ee;border-radius:9px;overflow:hidden}
+.example-part>div {display:flex;justify-content:space-between;align-items:center;padding:4px 12px;font-size:.83rem;background:#f5f8fc}
+.problem-text .example-part pre {margin:0;padding:12px;background:white;color:#1c2e49}
+.problem-text .example-part .quiet {margin:0;min-height:28px;color:var(--blue,#2457d7);font-size:.8rem;padding:3px;border:0;background:none}
+.studio-footer {border-top:1px solid var(--line);padding-block:12px;color:var(--ink2);font-size:.85rem;box-shadow:0 -4px 15px #25365404}
+.studio-footer [aria-live] {overflow-wrap:anywhere}
+.problem-studio [role=alert] {color:#ae3040}
+.preview-toggle {display:none}
+@media(max-width:840px){
+ .studio-grid {grid-template-columns:minmax(0,1fr);gap:14px}
+ .studio-form,.proof-body {padding:18px}
+ .student-proof {position:static;max-height:none}
+ .preview-toggle {display:flex}
+ .studio-grid>.mobile-hide {display:none}
+ .studio-head {padding-block:10px}
+ .save-status {display:none}
+ .studio-nav {gap:1rem}
+ .studio-nav svg {display:none}
+ .studio-nav button {font-size:.85rem}
+ .studio-body {padding-block:14px}
+ .studio-footer {flex-wrap:wrap;gap:6px}
+ .step-actions {margin-left:auto}
+}
+@media(max-width:520px){
+ .pair-fields,.limits,.problem-text .samples {grid-template-columns:minmax(0,1fr)}
+ .studio-nav {gap:6px;justify-content:space-between}
+ .studio-nav button {font-size:.8rem}
+ .studio-line {flex-wrap:wrap;gap:5px}
+ .pair {padding-inline:10px}
+ .language-set label {padding:9px}
+}

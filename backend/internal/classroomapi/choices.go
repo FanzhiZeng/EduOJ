@@ -77,7 +77,7 @@ func (s *Server) saveChoice(w http.ResponseWriter, r *http.Request, u user) {
 	course := id(r)
 	editing := r.Method == http.MethodPut
 	if editing {
-		err := s.DB.QueryRowContext(ctx, "SELECT course_id FROM exercises WHERE id=$1 AND type<>'programming'", id(r)).Scan(&course)
+		err := s.DB.QueryRowContext(ctx, "SELECT course_id FROM exercises WHERE id=$1 AND type<>'programming' AND bank_version_id IS NULL AND course_id IS NOT NULL", id(r)).Scan(&course)
 		if err != nil {
 			managementError(w, err)
 			return
@@ -206,7 +206,7 @@ func (s *Server) answerChoice(w http.ResponseWriter, r *http.Request, u user, se
 	var trial bool
 	err = tx.QueryRowContext(ctx, `SELECT e.type,e.title,e.prompt_md,e.max_score,e.grading_rule_version,e.choice_config,
  ($3='admin' OR EXISTS (SELECT 1 FROM course_members WHERE course_id=c.id AND user_id=$2 AND role IN ('ta','teacher')))
- FROM exercise_access_v14 e JOIN courses c ON c.id=e.course_id
+ FROM course_exercises_v18 e JOIN courses c ON c.id=e.course_id
  LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$2
  WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND c.archived_at IS NULL
  AND ($3='admin' OR m.role IN ('teacher','ta') OR (m.role='student' AND c.learning_open AND e.effective_visible))`, id(r), u.ID, u.GlobalRole).Scan(&kind, &title, &prompt, &max, &version, &raw, &trial)
@@ -269,7 +269,7 @@ func (s *Server) choiceHistory(w http.ResponseWriter, r *http.Request, u user) {
  ||jsonb_build_object('id',s.id,'exercise_id',e.id,'created_at',s.created_at) AS data
  FROM exercise_submissions s WHERE s.exercise_id=e.id AND s.user_id=$2 AND s.choice_result IS NOT NULL
  AND ($3::bigint=0 OR s.id<$3) ORDER BY s.id DESC LIMIT 20) v),'[]')
- FROM exercise_access_v14 e JOIN courses c ON c.id=e.course_id
+ FROM course_exercises_v18 e JOIN courses c ON c.id=e.course_id
  LEFT JOIN course_members m ON m.course_id=e.course_id AND m.user_id=$2
  WHERE e.id=$1 AND e.type<>'programming' AND c.deleted_at IS NULL AND ($4='admin' OR m.role IS NOT NULL)`, id(r), u.ID, before, u.GlobalRole)
 }

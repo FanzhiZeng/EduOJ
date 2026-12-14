@@ -16,13 +16,13 @@ import (
 )
 
 // The same visibility rule guards listing, preview and both download modes.
-const exerciseAccess = ` FROM exercise_access_v14 e
- JOIN courses c ON c.id=e.course_id
+const exerciseAccess = ` FROM exercises b LEFT JOIN exercise_access_v14 e ON e.id=b.id
+ LEFT JOIN courses c ON c.id=e.course_id
  LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
- WHERE c.deleted_at IS NULL AND ($2='admin' OR m.role IN ('teacher','ta')
- OR (m.role='student' AND c.learning_open AND e.effective_visible)) `
+ WHERE (b.bank_owner_id=$1 OR (c.id IS NOT NULL AND c.deleted_at IS NULL AND ($2='admin' OR m.role IN ('teacher','ta')
+ OR (m.role='student' AND c.learning_open AND e.effective_visible)))) `
 
-const visibleExercises = "WITH visible AS (SELECT e.id, ($2='admin' OR m.role IN ('teacher','ta')) AS staff" + exerciseAccess + ") "
+const visibleExercises = "WITH visible AS (SELECT b.id, (b.bank_owner_id=$1 OR $2='admin' OR m.role IN ('teacher','ta')) AS staff" + exerciseAccess + ") "
 const caseAccess = ` FROM oj_testcases t
  JOIN oj_problems p ON p.exercise_id=t.exercise_id AND p.testcase_version=t.testcase_version
  JOIN visible ON visible.id=t.exercise_id
@@ -82,7 +82,7 @@ func (s *Server) listCases(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	if len(cases) == 0 {
 		var allowed bool
-		err = s.DB.QueryRowContext(r.Context(), "SELECT EXISTS (SELECT 1"+exerciseAccess+" AND e.id=$3)", u.ID, u.GlobalRole, id(r)).Scan(&allowed)
+		err = s.DB.QueryRowContext(r.Context(), "SELECT EXISTS (SELECT 1"+exerciseAccess+" AND b.id=$3)", u.ID, u.GlobalRole, id(r)).Scan(&allowed)
 		if err != nil {
 			caseError(w, err)
 			return
@@ -232,13 +232,13 @@ func (s *Server) editCase(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	ctx := r.Context()
-	var course int64
-	err := s.DB.QueryRowContext(ctx, `SELECT e.course_id FROM oj_testcases t JOIN exercises e ON e.id=t.exercise_id WHERE t.id=$1`, id(r)).Scan(&course)
+	var course, exercise int64
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(e.course_id,0),e.id FROM oj_testcases t JOIN exercises e ON e.id=t.exercise_id WHERE t.id=$1`, id(r)).Scan(&course, &exercise)
 	if err != nil {
 		caseError(w, err)
 		return
 	}
-	tx, err := staffTransaction(ctx, s.DB, u, course, true)
+	tx, err := problemTx(ctx, s.DB, u, course, exercise)
 	if err != nil {
 		caseError(w, err)
 		return
@@ -258,6 +258,9 @@ func (s *Server) editCase(w http.ResponseWriter, r *http.Request, u user) {
 	if err == nil && noteChanged {
 		err = recordEvent(ctx, tx, u.ID, "testcase.note", course, "testcase", id(r))
 	}
+	if err == nil && course == 0 && (visibilityChanged || noteChanged) {
+		err = touchBank(ctx, tx, exercise)
+	}
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -273,17 +276,24 @@ func (s *Server) importCases(w http.ResponseWriter, r *http.Request, u user) {
 	exercise := id(r)
 	var course int64
 	var version int
-	err := s.DB.QueryRowContext(ctx, `SELECT e.course_id,p.testcase_version FROM exercises e JOIN oj_problems p ON p.exercise_id=e.id WHERE e.id=$1`, exercise).Scan(&course, &version)
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(e.course_id,0),p.testcase_version FROM exercises e JOIN oj_problems p ON p.exercise_id=e.id WHERE e.id=$1 AND e.bank_version_id IS NULL`, exercise).Scan(&course, &version)
 	if err != nil {
 		caseError(w, err)
 		return
 	}
-	tx, err := staffTransaction(ctx, s.DB, u, course, true)
+	tx, err := problemTx(ctx, s.DB, u, course, exercise)
 	if err != nil {
 		caseError(w, err)
 		return
 	}
 	tx.Rollback()
+	if r.URL.Query().Has("version") {
+		expected, valid := pageNumber(r.URL.Query(), "version", 0, 2147483647)
+		if !valid || expected != version {
+			fail(w, 409, "测试集已更新，请先刷新查看新版本")
+			return
+		}
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, storage.MaxCaseArchive)
 	bundle, err := storage.ReadCaseBundle(s.CaseDirectory, r.Body)
 	if err != nil {
@@ -304,7 +314,7 @@ func (s *Server) importCases(w http.ResponseWriter, r *http.Request, u user) {
 			bundle.Discard()
 		}
 	}()
-	tx, err = staffTransaction(ctx, s.DB, u, course, true)
+	tx, err = problemTx(ctx, s.DB, u, course, exercise)
 	if err != nil {
 		caseError(w, err)
 		return
@@ -328,6 +338,12 @@ func (s *Server) importCases(w http.ResponseWriter, r *http.Request, u user) {
 	if err != nil {
 		caseError(w, err)
 		return
+	}
+	if course == 0 {
+		if err = touchBank(ctx, tx, exercise); err != nil {
+			caseError(w, err)
+			return
+		}
 	}
 	if err = recordEvent(ctx, tx, u.ID, "testcase.import", course, "exercise", exercise); err != nil {
 		caseError(w, err)

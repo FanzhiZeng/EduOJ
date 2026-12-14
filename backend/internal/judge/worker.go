@@ -136,18 +136,28 @@ func (w Worker) evaluate(ctx context.Context, claim teaching.Claim) ([]teaching.
 			}
 		}()
 	}
-	rows, err := w.DB.QueryContext(ctx, `SELECT case_no,input_rel_path,output_rel_path FROM oj_testcases
-      WHERE exercise_id=$1 AND testcase_version=$2 ORDER BY case_no`, exercise, version)
+	// Key the local cache by the original immutable dataset, including for
+	// earlier submissions whose course placement now points at another revision.
+	rows, err := w.DB.QueryContext(ctx, `SELECT t.case_no,t.input_rel_path,t.output_rel_path,
+      coalesce(src.exercise_id,t.exercise_id),coalesce(src.testcase_version,t.testcase_version)
+      FROM oj_testcases t LEFT JOIN oj_testcases src ON src.id=t.source_testcase_id
+      WHERE t.exercise_id=$1 AND t.testcase_version=$2 ORDER BY t.case_no`, exercise, version)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var files []testFile
+	var dataset, datasetVersion int64
 	for rows.Next() {
 		var f testFile
-		if err := rows.Scan(&f.number, &f.input, &f.output); err != nil {
+		var key, v int64
+		if err := rows.Scan(&f.number, &f.input, &f.output, &key, &v); err != nil {
 			return nil, err
 		}
+		if len(files) > 0 && (key != dataset || v != datasetVersion) {
+			return nil, errors.New("mixed testcase sources")
+		}
+		dataset, datasetVersion = key, v
 		files = append(files, f)
 	}
 	if err = rows.Err(); err != nil {
@@ -160,7 +170,7 @@ func (w Worker) evaluate(ctx context.Context, claim teaching.Claim) ([]teaching.
 	for _, f := range files {
 		paths = append(paths, f.input, f.output)
 	}
-	snapshot, err := w.Cases.Version(ctx, exercise, version, paths)
+	snapshot, err := w.Cases.Version(ctx, dataset, datasetVersion, paths)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

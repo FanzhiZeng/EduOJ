@@ -13,7 +13,10 @@ import { binary } from "./api";
 import { ManageCourse, JoinCode, Chapters } from "./Management";
 import type { Format } from "./Courseware";
 const Programming=lazy(()=>import("./Programming").then(m=>({default:m.Programming})));
-const ChoiceEditor=lazy(()=>import("./Choices").then(m=>({default:m.ChoiceEditor})));
+const Bank=lazy(()=>import("./Bank").then(m=>({default:m.Bank})));
+const BankPicker=lazy(()=>import("./Bank").then(m=>({default:m.BankPicker})));
+const ReferenceActions=lazy(()=>import("./Bank").then(m=>({default:m.ReferenceActions})));
+const Statement=lazy(()=>import("./Statement").then(m=>({default:m.Statement})));
 const ChoiceProblem=lazy(()=>import("./Choices").then(m=>({default:m.ChoiceProblem})));
 const FileReaderView=lazy(()=>import("./Courseware").then(m=>({default:m.FileLesson})));
 const Slides=lazy(()=>import("./Slides"));
@@ -52,8 +55,8 @@ function Login({ success }: {success:(u:Account)=>void}) {
     </form><button className="quiet" disabled={busy} onClick={()=>{setSignup(!signup);setError("");}}>{signup?"返回登录":"创建账号"}</button></main>;
 }
 
-function Submission({ exercise, archived, canEdit, user, refresh,courseRevision,preview, sid, setSid, language, onLanguage }: {
-  sid?:number; setSid:(id:number)=>void; language?:Language; onLanguage:(value:Language)=>void;
+function Submission({ course,exercise, archived, canEdit, user, refresh,courseRevision,preview, sid, setSid, language, onLanguage }: {
+  course:number;sid?:number; setSid:(id:number)=>void; language?:Language; onLanguage:(value:Language)=>void;
   preview:boolean;courseRevision?:number;exercise:Detail["exercises"][number];archived:boolean;canEdit:boolean;user:number;refresh:()=>void}) {
   const [result,setResult]=useState<Verdict>();
   const [error,setError]=useState(""), [retry,setRetry]=useState(0);
@@ -74,11 +77,11 @@ function Submission({ exercise, archived, canEdit, user, refresh,courseRevision,
       {exercise.is_visible?"隐藏编程题":"显示编程题"}</button>
       <small>{!exercise.is_visible?"本题已隐藏":!exercise.effective_visible?"上级已隐藏":"本题可见"} · 教职试答不计入成绩</small>
     </div>}
-    <Markdown skipHtml>{exercise.prompt_md}</Markdown>
+    {canEdit&&exercise.source_id&&<Suspense fallback={null}><ReferenceActions item={exercise} where={{course,lesson:exercise.lesson_id,courseRevision:courseRevision!}} refresh={refresh}/></Suspense>}
     <p className="meta">{exercise.purpose==="graded"?"计分作业":"练习"}{exercise.max_score!=null && " · "+exercise.max_score+" 分"} · {exercise.time_limit_ms} ms · {exercise.memory_limit_mb} MiB</p>
-    {exercise.samples.map((s,i)=><div className="samples" key={i}><div><strong>样例输入</strong><pre>{s.input}</pre></div><div><strong>样例输出</strong><pre>{s.output}</pre></div></div>)}
+    <Suspense fallback={<p>读取题面…</p>}><Statement text={exercise.prompt_md} samples={exercise.samples}/></Suspense>
     {!preview&&<>
-    <Testcases exercise={exercise.id} edit={canEdit}/>
+    <Testcases exercise={exercise.id} edit={canEdit} linked={!!exercise.source_id}/>
     <Suspense fallback={<p>正在加载代码编辑器…</p>}><Programming language={language} onLanguage={onLanguage} exercise={exercise} archived={archived} canEdit={canEdit} user={user} refresh={refresh} onSent={id=>{setResult(undefined);setError("");setSid(id)}}/></Suspense>
     </>}
     {error && <p role="alert">{error} {sid && <button className="quiet" onClick={()=>{setError("");setRetry(n=>n+1);}}>刷新结果</button>}</p>}
@@ -305,12 +308,12 @@ function CoursePage({ course, user, back, slot, fromAdmin=false }: {
         {staff&&<p className="meta">{lessonStatus(data,l)}</p>}
         {canEdit && <LessonEditor courseRevision={data.revision} key={l.revision} course={course} chapters={data.chapters} lesson={l} done={saved}/>}
         {l.asset_id?<Suspense fallback={<p>加载阅读器…</p>}><FileReaderView lesson={l.id} key={l.asset_id} id={l.asset_id} kind={l.content_type??"docx"} name={l.filename??"课件"}/></Suspense>:l.content_type==="slide_md" && l.content_md?<Suspense fallback={<p>加载演示…</p>}><Slides text={l.content_md}/></Suspense>:l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>{l.asset_visible===false?"本课件暂未开放。":"加入课程后可阅读。"}</p>}
-        <Suspense fallback={null}>{canEdit && <ChoiceEditor courseRevision={data.revision} course={course} lesson={l.id} onSave={()=>setRevision(n=>n+1)}/>}
+        <Suspense fallback={null}>{canEdit && <BankPicker title={l.title} where={{course,lesson:l.id,courseRevision:data.revision!}} done={()=>setRevision(n=>n+1)}/>}
           {data.choices?.filter(e=>e.lesson_id===l.id).map(e=><ChoiceProblem
             key={e.id+"-"+e.revision} item={e}
             draft={preview ? [] : answers[e.id+":"+e.revision] ?? []}
             onSelect={next=>setAnswers(old=>({...old,[e.id+":"+e.revision]:next}))} courseRevision={data.revision} course={course} edit={canEdit} preview={preview} answerable={!preview&&!archived&&(staff||(learning&&l.is_visible&&e.is_visible))} refresh={()=>setRevision(n=>n+1)}/>)}</Suspense>
-        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission
+        {data.exercises.filter(e=>e.lesson_id===l.id).map(e=><Submission course={course}
           preview={preview} courseRevision={data.revision} key={e.id}
           sid={preview?undefined:runs[e.id]} setSid={id=>setRuns(old=>({...old,[e.id]:id}))}
           language={languages[e.id]} onLanguage={value=>setLanguages(old=>({...old,[e.id]:value}))} exercise={e} archived={archived} canEdit={canEdit} user={user.id} refresh={()=>setRevision(n=>n+1)}/>)}
@@ -328,6 +331,7 @@ function Courses({select, user}: {select:(id:number)=>void; user?:Account}) {
 }
 
 export function Classroom(){
+  const [bank,setBank]=useState(false);
   const [profile,setProfile]=useState(false);
   const [homeVersion,resetHome]=useState(0);
   const [slot,setSlot]=useState<HTMLDivElement|null>(null);
@@ -335,7 +339,7 @@ export function Classroom(){
   const [user,setUser]=useState<Account>(),[boot,setBoot]=useState(true),[error,setError]=useState(""),[course,setCourse]=useState<number>();
   useEffect(()=>{const c=new AbortController();api<Account>("/me","GET",undefined,c.signal).then(u=>{if(!c.signal.aborted)setUser(u);}).catch(e=>{if(!c.signal.aborted && !(e instanceof ApiError&&e.status===401))setError(explain(e));}).finally(()=>{if(!c.signal.aborted)setBoot(false);});return()=>c.abort();},[]);
   const status = window.location.pathname==="/status" && user?.global_role==="admin";
-  const title = boot ? "EduOJ" : user?.must_change_password ? "设置新密码" : status ? "集群状态" : profile ? "个人中心" : course ? "课程内容" : admin ? "管理员后台" : user ?
+  const title = boot ? "EduOJ" : user?.must_change_password ? "设置新密码" : status ? "集群状态" : bank ? "题库" : profile ? "个人中心" : course ? "课程内容" : admin ? "管理员后台" : user ?
     (user.global_role === "admin" ? "全部课程" : "我的课程") : guest ? "公开课程" : "登录";
   useLayoutEffect(() => { document.title = title === "EduOJ" ? title : title + " · EduOJ"; }, [title]);
 
@@ -343,6 +347,7 @@ export function Classroom(){
     forgetSession();clearAccount();setNotice("密码已更新，请用新密码重新登录。");
   }
   function clearAccount() {
+    setBank(false);
     setProfile(false);
     setAdmin(false);
     setCourse(undefined);
@@ -367,16 +372,18 @@ export function Classroom(){
   const visitor: Account = {id:0,username:"",display_name:"",global_role:"guest"};
   return <div className="classroom">
     <SiteHeader courseSlot={setSlot} home={()=>{
-      setProfile(false);setAdmin(false);setCourse(undefined);resetHome(n=>n+1);
+      setBank(false);setProfile(false);setAdmin(false);setCourse(undefined);resetHome(n=>n+1);
     }} user={user} guest={guest} admin={admin} boot={boot}
       toggleGuest={()=>{setCourse(undefined);setGuest(!guest);setNotice("");}}
-      openProfile={()=>{setCourse(undefined);setAdmin(false);setProfile(true);}}
-      toggleAdmin={()=>{setProfile(false);setCourse(undefined);setAdmin(!admin);}}
+      openBank={bank?undefined:()=>{setProfile(false);setAdmin(false);setCourse(undefined);setBank(true)}}
+      openProfile={()=>{setBank(false);setCourse(undefined);setAdmin(false);setProfile(true);}}
+      toggleAdmin={()=>{setBank(false);setProfile(false);setCourse(undefined);setAdmin(!admin);}}
       signOut={signOut} />
     {notice && <p className="account-notice" role="status">{notice}</p>}
     {error && <p className="account-notice" role="alert">{error}</p>}
     {boot ? <main role="status">正在读取会话…</main>
       : !user && !guest ? <Login success={u=>{setError("");setNotice("");setUser(u);}}/>
+      : user && bank ? <Suspense fallback={<main>打开题库…</main>}><Bank back={()=>setBank(false)}/></Suspense>
       : user && profile ? <Profile user={user} signedOut={afterPasswordChange}
           updated={name=>setUser(old=>old?.id===user.id?{...old,display_name:name}:old)}/>
       : admin && user?.global_role==="admin" ? <>

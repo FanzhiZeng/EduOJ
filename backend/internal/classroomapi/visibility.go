@@ -86,7 +86,7 @@ func (s *Server) exerciseVisibility(w http.ResponseWriter, r *http.Request, u us
 	}
 	ctx := r.Context()
 	var course int64
-	if err := s.DB.QueryRowContext(ctx, "SELECT course_id FROM exercises WHERE id=$1", id(r)).Scan(&course); err != nil {
+	if err := s.DB.QueryRowContext(ctx, "SELECT course_id FROM exercises WHERE id=$1 AND course_id IS NOT NULL", id(r)).Scan(&course); err != nil {
 		managementError(w, err)
 		return
 	}
@@ -99,6 +99,19 @@ func (s *Server) exerciseVisibility(w http.ResponseWriter, r *http.Request, u us
 	change, ok := beginChange(w, r, tx, course, b.CourseRevision, "exercise", id(r))
 	if !ok {
 		return
+	}
+	if *b.Visible {
+		var unready bool
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM oj_problems p WHERE p.exercise_id=$1
+    AND NOT EXISTS(SELECT 1 FROM oj_testcases t WHERE t.exercise_id=p.exercise_id AND t.testcase_version=p.testcase_version))`, id(r)).Scan(&unready)
+		if err != nil {
+			managementError(w, err)
+			return
+		}
+		if unready {
+			fail(w, 409, "请先保存测试数据，再显示编程题")
+			return
+		}
 	}
 	var version int64
 	err = tx.QueryRowContext(ctx, `UPDATE exercises SET is_visible=$2,is_published=$2,grading_rule_version=grading_rule_version+1

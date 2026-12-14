@@ -55,16 +55,18 @@ func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
         'filename',CASE WHEN c.staff OR (l.asset_visible AND (c.role='student' OR l.preview_enabled)) THEN (SELECT a.original_filename FROM courseware_assets a WHERE a.id=l.primary_asset_id) END,
         'content_md',CASE WHEN c.staff OR (l.asset_visible AND (c.role='student' OR l.preview_enabled)) THEN l.content_md END) ORDER BY l.sort_order,l.id)
         FROM lesson_access_v14 l WHERE l.course_id=c.id AND ((c.learning_open AND l.effective_visible) OR c.staff)),'[]'),
-      'choices',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
+      'choices',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,'source_id',CASE WHEN c.staff THEN e.source_id END,'source_revision',CASE WHEN c.staff THEN e.source_revision END,
         'type',e.type,'prompt_md',e.prompt_md,'max_score',e.max_score,'revision',e.grading_rule_version,
         'is_visible',e.is_visible,'effective_visible',e.effective_visible,'purpose',e.purpose,'options',e.choice_config->'options','partial_credit',e.choice_config->'partial_credit')
         || CASE WHEN c.staff THEN e.choice_config ELSE '{}'::jsonb END ORDER BY e.id)
-        FROM exercise_access_v14 e WHERE e.course_id=c.id AND e.type<>'programming'
+        FROM course_exercises_v18 e WHERE e.course_id=c.id AND e.type<>'programming'
         AND (c.staff OR (c.role='student' AND c.learning_open AND e.effective_visible))), '[]'),
-      'exercises',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,
-        'prompt_md',e.prompt_md,'is_visible',e.is_visible,'effective_visible',e.effective_visible,'purpose',e.purpose,'max_score',e.max_score,'revision',e.grading_rule_version,'samples',p.samples_json,'languages',p.allowed_languages,'template_version',p.template_version,
-        'starter_codes',COALESCE((SELECT jsonb_object_agg(t.language,t.starter_code) FROM oj_problem_templates t WHERE t.exercise_id=e.id AND (c.staff OR t.language=ANY(p.allowed_languages))),'{}'::jsonb),'time_limit_ms',p.time_limit_ms,'memory_limit_mb',p.memory_limit_mb) ORDER BY e.id)
-        FROM exercise_access_v14 e JOIN oj_problems p ON p.exercise_id=e.id
+      'exercises',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'lesson_id',e.lesson_id,'title',e.title,'source_id',CASE WHEN c.staff THEN e.source_id END,'source_revision',CASE WHEN c.staff THEN e.source_revision END,
+        'prompt_md',e.prompt_md,'is_visible',e.is_visible,'effective_visible',e.effective_visible,'purpose',e.purpose,'max_score',e.max_score,'revision',e.grading_rule_version,'samples',coalesce(e.source_samples,p.samples_json),'languages',p.allowed_languages,'template_version',p.template_version,
+        'testcase_version',CASE WHEN c.staff THEN p.testcase_version END,
+        'case_count',CASE WHEN c.staff THEN (SELECT count(*) FROM oj_testcases t WHERE t.exercise_id=e.id AND t.testcase_version=p.testcase_version) END,
+        'starter_codes',COALESCE(e.source_templates,(SELECT jsonb_object_agg(t.language,t.starter_code) FROM oj_problem_templates t WHERE t.exercise_id=e.id AND (c.staff OR t.language=ANY(p.allowed_languages))),'{}'::jsonb),'time_limit_ms',p.time_limit_ms,'memory_limit_mb',p.memory_limit_mb) ORDER BY e.id)
+        FROM course_exercises_v18 e JOIN oj_problems p ON p.exercise_id=e.id
         WHERE e.course_id=c.id AND (c.role<>'guest' OR c.staff) AND ((c.learning_open AND e.effective_visible) OR c.staff)),'[]'))
       FROM visible c`, u.ID, id(r), u.GlobalRole, preview)
 }

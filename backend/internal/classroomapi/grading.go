@@ -88,7 +88,7 @@ func (s *Server) grading(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	ctx, key := r.Context(), id(r)
 	var course int64
-	if err := s.DB.QueryRowContext(ctx, "SELECT course_id FROM exercises WHERE id=$1", key).Scan(&course); err != nil {
+	if err := s.DB.QueryRowContext(ctx, "SELECT course_id FROM exercises WHERE id=$1 AND course_id IS NOT NULL", key).Scan(&course); err != nil {
 		managementError(w, err)
 		return
 	}

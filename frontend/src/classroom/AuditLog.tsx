@@ -7,6 +7,7 @@ const groups:Record<string,string>={
   auth:"登录与注册",account:"账号管理",course:"课程与成员",teaching:"教学内容",assessment:"判题与成绩"
 };
 const actions:Record<string,string>={
+  "bank.grant":"授权引用题目","bank.revoke":"撤销题目授权",
   "auth.login":"登录","auth.rejected":"登录","auth.logout":"退出登录","auth.register":"注册账号",
   "account.enable":"启用账号","account.disable":"停用账号","account.password":"修改本人密码",
   "account.profile":"修改显示名称","account.reset":"重置用户密码","account.recover":"恢复管理员密码",
@@ -23,7 +24,7 @@ const actions:Record<string,string>={
 };
 const objects:Record<string,string>={user:"账号",course:"课程",asset:"课件",submission:"提交",
   chapter:"章节",lesson:"课时",exercise:"习题",testcase:"测试点"};
-const sources:Record<string,string>={platform:"平台事件",course:"课程审计",reset:"密码重置",asset:"课件上传",
+const sources:Record<string,string>={share:"引用授权",revoke:"撤销授权",platform:"平台事件",course:"课程审计",reset:"密码重置",asset:"课件上传",
   run:"重判任务",testcase:"测试点显隐"};
 const roles:Record<string,string>={teacher:"教师",student:"学生",ta:"助教"};
 

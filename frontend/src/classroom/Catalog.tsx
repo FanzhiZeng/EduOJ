@@ -11,12 +11,12 @@ type HeaderProps = {
   admin: boolean;
   boot: boolean;
   toggleGuest: () => void;
-  openProfile?: ()=>void;
+  openProfile?: ()=>void; openBank?:()=>void;
   toggleAdmin: () => void;
   signOut: () => Promise<void>;
 };
 
-export function SiteHeader({ user, guest, admin, boot, toggleGuest, toggleAdmin, signOut, courseSlot, home, openProfile }: HeaderProps) {
+export function SiteHeader({ user, guest, admin, boot, toggleGuest, toggleAdmin, signOut, courseSlot, home, openProfile, openBank }: HeaderProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const profile = useRef<HTMLDivElement>(null);
@@ -51,6 +51,7 @@ export function SiteHeader({ user, guest, admin, boot, toggleGuest, toggleAdmin,
       {!boot && !user && <button className="quiet" onClick={toggleGuest}>
         {guest ? "返回登录" : "浏览公开课程"}
       </button>}
+      {user&&openBank&&<button className="quiet bank-nav" onClick={()=>{if(canLeaveEditor())openBank()}}>题库</button>}
       {user && <div className="profile" ref={profile} onKeyDown={event=>{
         if (open && event.key === "Escape") { event.preventDefault(); close(); }
       }}>

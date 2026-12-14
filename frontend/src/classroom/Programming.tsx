@@ -86,7 +86,7 @@ export function Programming({exercise,user,canEdit,archived,refresh,onSent,langu
   const languages=exercise.languages??["python3"];
   const [preferred,setPreferred]=useState<Language>(language??"python3");
   const lang=languages.includes(preferred)?preferred:languages[0];
-  return <>{canEdit && <TemplateSettings key={exercise.template_version} exercise={exercise} refresh={refresh}/>}
+  return <>{canEdit && !exercise.source_id && <TemplateSettings key={exercise.template_version} exercise={exercise} refresh={refresh}/>}
     {!archived && <><label>提交语言<select value={lang} onChange={e=>{const value=e.target.value as Language;setPreferred(value);onLanguage?.(value)}}>{languages.map(k=><option value={k} key={k}>{labels[k]}</option>)}</select></label>
     <Draft trial={canEdit} key={user+":"+exercise.id+":"+lang+":"+exercise.template_version} refresh={refresh} exercise={exercise} lang={lang} user={user} onSent={onSent}/></>}
   </>;

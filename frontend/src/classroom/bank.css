@@ -1,0 +1,87 @@
+.classroom .bank-page {max-width:1100px;margin:40px auto;padding:0 24px 48px}
+.classroom:has(.bank-page) {background:#f7f9fd}
+.classroom .bank-page h1 {margin:0;font-size:1.9rem}
+.bank-modal {max-width:min(490px,calc(100vw - 28px));width:100%;max-height:88dvh;
+  border-radius:18px;border:1px solid #dce3ee;padding:24px;box-shadow:0 20px 80px #16274026;
+  color:#192b44;font:15px Inter,"Microsoft Yahei",system-ui,sans-serif;overscroll-behavior:contain;box-sizing:border-box;overflow-wrap:anywhere;
+  --blue:#2457d7;--line:#dce3ee;--navy:#192b44;--ink2:#586b83}
+.bank-modal * {box-sizing:border-box}
+.bank-modal.bank-wide {max-width:min(840px,calc(100vw - 28px))}
+.bank-modal::backdrop {background:#10233f61;backdrop-filter:blur(3px)}
+.bank-line,.bank-filter,.library-list article,.bank-actions,.bank-switch,.option-line,.share-form,.ref-tools {
+ display:flex;align-items:center;gap:12px
+}
+.bank-line,.bank-filter {justify-content:space-between}
+.library-heading {margin:12px 0 24px}
+.bank-filter {margin:18px 0;flex-wrap:wrap}
+.bank-modal h2 {font-size:1.25rem;margin:0;letter-spacing:-.02em}
+.bank-modal button {color:var(--blue);background:white;min-height:40px;padding:9px 14px;margin:0;border:1px solid var(--line);border-radius:8px;font-weight:550;white-space:nowrap;font-size:.9rem}
+.bank-modal .save {background:var(--blue);color:white;border-color:var(--blue)}
+.bank-modal :is(input:not([type=radio],[type=checkbox]),textarea,select),.classroom .bank-filter :is(select,input) {
+ border:1px solid #c1cede;border-radius:9px;background:white;padding:10px 12px;
+ min-height:42px;font:inherit;font-weight:400;min-width:0;color:var(--navy)
+}
+.bank-modal .dismiss {border:none;background:#f2f5fa;padding:0;min-width:34px;min-height:34px;font-size:1.2rem;color:#486076}
+.bank-modal .as-link,.classroom .bank-page .as-link {padding:0;color:var(--blue);background:transparent;border:0}
+.bank-filter form,.classroom .bank-filter form {display:flex;gap:8px;flex:1;justify-content:flex-end;align-items:stretch}
+.bank-filter form input {max-width:240px;min-width:0;width:100%}
+.bank-switch {padding:4px;background:#eaf0f8;border-radius:10px;gap:2px}
+.bank-switch button,.classroom .bank-switch button {background:transparent;color:#526780;min-height:36px;border:none;padding:7px 15px}
+.bank-switch button[aria-pressed=true],.classroom .bank-switch button[aria-pressed=true] {background:white;box-shadow:0 2px 5px #172a4212;color:var(--blue)}
+.kind-list {display:grid;gap:12px;margin-top:20px}
+.kind-list button {display:flex;align-items:center;text-align:left;gap:14px;padding:16px;white-space:normal;color:var(--navy)}
+.kind-list button:hover,.bank-modal .dismiss:hover {background:#f3f7ff;border-color:#769df7}
+.kind-list button>span:last-child {margin-left:auto;color:#58708e}
+.kind-icon {width:42px;height:42px;border-radius:12px;color:#2858cd;background:#eaf0ff;display:grid;place-items:center;flex:none}
+.kind-icon svg {width:22px;height:22px}
+.kind-icon.single_choice {color:#10765a;background:#e3f7ee}
+.kind-icon.multiple_choice {color:#7351be;background:#f1ecff}
+.library-list {background:white;border-radius:14px;border:1px solid var(--line)}
+.library-list article {padding:18px 20px;gap:16px}
+.library-list article+article {border-top:1px solid var(--line)}
+.item-name {flex:1;min-width:0}
+.item-name button,.classroom .item-name button {white-space:normal;overflow-wrap:anywhere;text-align:left;border:none;padding:0;min-height:0;font-weight:650;color:var(--navy);font-size:1rem}
+.item-name button:hover,.classroom .item-name button:hover {background:none;color:var(--blue)}
+.item-name small,.bank-modal small,.library-footer small {display:block;color:var(--ink2);font-weight:400;margin-top:5px;line-height:1.5}
+.library-footer {margin-top:14px}
+.bank-actions span {font-size:.82rem;color:#986114}
+.bank-actions {gap:8px}
+.bank-actions button,.classroom .bank-actions button {min-height:36px}
+.bank-empty {text-align:center;background:white;border:1px solid var(--line);border-radius:16px;padding:58px 18px}
+.bank-empty .kind-icon {margin:0 auto 18px;width:58px;height:58px}
+.bank-empty h2 {margin-bottom:10px}
+.bank-empty p,.bank-modal p {color:var(--ink2)}
+.bank-modal fieldset {border:0;display:grid;gap:15px;min-width:0;padding:0;margin:20px 0 0}
+.choice-basics {display:grid;grid-template-columns:minmax(0,1fr) 105px;gap:12px}
+.bank-modal label {display:grid;gap:8px;font-weight:600;min-width:0}
+.bank-modal textarea {width:100%;resize:vertical}
+.bank-modal input:is([type=radio],[type=checkbox]) {width:18px;height:18px;accent-color:var(--blue)}
+.option-line {background:#f6f8fc;border:1px solid transparent;padding:8px;border-radius:10px}
+.option-line.right {border-color:#9bdac0;background:#effcf6;color:#197258}
+.option-line input:not([type=radio],[type=checkbox]),.share-form input {flex:1}
+.bank-modal fieldset>.as-link {justify-self:start}
+.bank-modal .partial {display:flex;align-items:center;font-weight:400}
+.share-form,.bank-modal .grant {margin-top:16px}
+.bank-modal .grant {border-top:1px solid var(--line);padding-top:8px}
+.bank-modal [role=alert] {color:#ac3030}
+.bank-modal summary {cursor:pointer}
+.bank-modal :focus-visible {outline:2px solid #5484fc;outline-offset:2px}
+.bank-picker {margin-right:16px}
+.classroom .site-header .bank-nav {margin:0;white-space:nowrap;min-width:44px;font-size:.94rem}
+.ref-tools {color:#66778b;font-size:.92rem;flex-wrap:wrap}
+@media(max-width:760px){
+ .bank-filter {align-items:stretch;flex-direction:column}
+ .bank-switch {width:fit-content}
+ .bank-filter form input {max-width:none;flex:1}
+ .bank-filter form select,.classroom .bank-filter form select {font-size:.85rem;padding:5px}
+ .classroom .bank-page {padding:0 15px 24px;margin-top:18px}
+ .library-list article {flex-wrap:wrap;gap:12px;padding:16px}
+ .bank-actions {width:100%;justify-content:flex-end}
+ .bank-modal {padding:16px}
+ .bank-modal .bank-switch button,.classroom .bank-switch button {font-size:.86rem;padding:6px 9px}
+ .option-line {gap:6px}
+ .bank-modal .bank-line {flex-wrap:wrap}
+ .bank-modal h2 {flex:1;min-width:0}
+ .choice-basics {grid-template-columns:minmax(0,1fr) 80px}
+ .bank-modal .bank-filter form input {font-size:.85rem}
+}

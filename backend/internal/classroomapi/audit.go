@@ -86,7 +86,7 @@ const auditSQL = `WITH cutoff AS (
        WHEN v.action IN ('judge.rejudge','grades.export','exercise.grading','submission.review') THEN 'assessment'
        ELSE 'teaching' END AS category,
   CASE WHEN v.action='auth.rejected' THEN 'failure' ELSE 'success' END AS outcome
- FROM global_audit_v17 v LEFT JOIN users a ON a.id=v.actor_id
+ FROM global_audit_v18 v LEFT JOIN users a ON a.id=v.actor_id
  LEFT JOIN users t ON v.target_type='user' AND t.id=v.target_id
  LEFT JOIN courses c ON c.id=v.course_id
  WHERE v.occurred_at<=(SELECT at FROM cutoff)

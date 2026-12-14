@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { ReferenceActions } from "./Bank";
 import Markdown from "react-markdown";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -106,7 +107,14 @@ export function ChoiceProblem({item,course,courseRevision,edit,answerable,refres
   }
   return <article className="problem"><h3>{item.title}</h3><p className="meta">{item.purpose==="graded"?"计分作业":"练习"} · {multiple?"多选题":"单选题"} · {item.max_score} 分{multiple && (item.partial_credit?" · 漏选得半分，错选零分":" · 全对得分")}</p>
     {edit&&<small>{!item.is_visible?"本题已隐藏":!item.effective_visible?"上级已隐藏":"本题可见"} · 教职试答不计入成绩</small>}
-    <Prose text={item.prompt_md}/>{edit && <ChoiceEditor courseRevision={courseRevision} course={course} lesson={item.lesson_id} initial={item} onSave={refresh}/>}
+    <Prose text={item.prompt_md}/>{edit&&item.source_id&&<>
+      <ReferenceActions item={item} where={{course,lesson:item.lesson_id,courseRevision:courseRevision!}} refresh={refresh}/>
+      <button className="quiet" disabled={busy} onClick={async()=>{
+        setBusy(true);setError("");
+        try{await api("/exercises/"+item.id+"/visibility","PATCH",{is_visible:!item.is_visible,course_revision:courseRevision});refresh()}
+        catch(e){setError(explain(e))}finally{setBusy(false)}
+      }}>{item.is_visible?"隐藏选择题":"显示选择题"}</button>
+    </>}{edit && !item.source_id && <ChoiceEditor courseRevision={courseRevision} course={course} lesson={item.lesson_id} initial={item} onSave={refresh}/>}
     <form className="choice-answer" onSubmit={submit}><fieldset disabled={busy||!answerable}><legend>选择答案</legend>
       {item.options.map((opt,i)=><label key={i}><input name={"answer-"+item.id} type={multiple?"checkbox":"radio"} checked={selected.includes(i)} onChange={()=>setSelected(updateKeys(selected,i,multiple))}/><span>{letter(i)} · {opt}</span></label>)}
       {answerable && <button disabled={!selected.length}>{edit?"试答":"提交答案"}</button>}</fieldset></form>

@@ -1,11 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, binary, explain } from "./api";
 
-type Case = {id:number; case_no:number; is_public:boolean; note?:string; input_bytes:number; output_bytes:number};
+export type Case = {id:number; case_no:number; is_public:boolean; note?:string; input_bytes:number; output_bytes:number};
 type Part = {text:string; bytes:number; truncated:boolean};
 type Preview = {input:Part; output:Part};
 
-function CaseRow({item,edit}:{item:Case;edit:boolean}) {
+export function CaseRow({item,edit}:{item:Case;edit:boolean}) {
   const [isPublic,setPublic]=useState(item.is_public);
   const [note,setNote]=useState(item.note ?? "");
   const [preview,setPreview]=useState<Preview>();
@@ -38,7 +38,7 @@ function CaseRow({item,edit}:{item:Case;edit:boolean}) {
   return <section className="panel">
     <h4>测试点 {item.case_no}</h4>
     <p>输入 {item.input_bytes.toLocaleString()} 字节 · 预期输出 {item.output_bytes.toLocaleString()} 字节</p>
-    {edit && <form onSubmit={save}>
+    {edit && <form onChange={e=>{e.currentTarget.dataset.edited="true";setMessage("")}} onSubmit={save}>
       <label><input type="checkbox" disabled={busy} checked={isPublic} onChange={e=>setPublic(e.target.checked)}/> 对选课学生公开数据</label>
       <label>教学备注（学生提交后可见）<textarea disabled={busy} maxLength={2000} value={note} onChange={e=>setNote(e.target.value)}/></label>
       <button disabled={busy}>保存测试点</button>
@@ -55,7 +55,7 @@ function CaseRow({item,edit}:{item:Case;edit:boolean}) {
     {message && <p role="status">{message}</p>}
   </section>;
 }
-export function Testcases({exercise,edit}:{exercise:number;edit:boolean}){
+export function Testcases({exercise,edit,linked=false}:{exercise:number;edit:boolean;linked?:boolean}){
   const [open,setOpen]=useState(false);
   const [list,setList]=useState<Case[]>();
   const [error,setError]=useState("");
@@ -86,7 +86,7 @@ export function Testcases({exercise,edit}:{exercise:number;edit:boolean}){
   return <details onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>测试点</summary>
     {open && <>
-      {edit && <form onSubmit={upload}>
+      {edit && !linked && <form onSubmit={upload}>
         <label>导入新版测试集（ZIP）<input type="file" accept=".zip" required onChange={e=>setFile(e.target.files?.[0])}/></label>
         <small>将 1.in、1.out 等配对文件放在压缩包根目录。新版从隐藏、空备注开始，既有提交保留原版本。</small>
         <button disabled={busy || !file}>{busy?"正在导入…":"导入新版"}</button>
