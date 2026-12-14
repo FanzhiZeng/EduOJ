@@ -156,7 +156,8 @@ function lessonStatus(data:Detail,lesson:Detail["lessons"][number]){
   return "课时可见 · "+material+(preview?" · 游客可试看":"");
 }
 
-function CoursePage({ course, user, back, slot }: {
+function CoursePage({ course, user, back, slot, fromAdmin=false }: {
+  fromAdmin?:boolean;
   course:number; user:Account; back:()=>void; slot:HTMLDivElement|null;
 }) {
   const [preview,setPreview]=useState(false);
@@ -250,7 +251,7 @@ function CoursePage({ course, user, back, slot }: {
   }
   async function action(name:string){setBusy(true);setProblem("");try{await api("/courses/"+course+"/"+name,"POST");setRevision(n=>n+1);}catch(e){setProblem(explain(e));}finally{setBusy(false);}}
   const heading = <>
-    <button className="quiet course-back" aria-label="← 全部课程" title="返回课程首页"
+    <button className="quiet course-back" aria-label={fromAdmin?"← 课程管理":"← 全部课程"} title={fromAdmin?"返回课程管理":"返回课程首页"}
       onClick={()=>{if(canLeaveEditor()) back()}}>←</button>
     <h1 title={data?.title}>{data?.title ?? "课程"}</h1>
   </>;
@@ -334,9 +335,9 @@ export function Classroom(){
   const [user,setUser]=useState<Account>(),[boot,setBoot]=useState(true),[error,setError]=useState(""),[course,setCourse]=useState<number>();
   useEffect(()=>{const c=new AbortController();api<Account>("/me","GET",undefined,c.signal).then(u=>{if(!c.signal.aborted)setUser(u);}).catch(e=>{if(!c.signal.aborted && !(e instanceof ApiError&&e.status===401))setError(explain(e));}).finally(()=>{if(!c.signal.aborted)setBoot(false);});return()=>c.abort();},[]);
   const status = window.location.pathname==="/status" && user?.global_role==="admin";
-  const title = boot ? "EduOJ" : user?.must_change_password ? "设置新密码" : status ? "集群状态" : profile ? "个人中心" : admin ? "管理员后台" : course ? "课程内容" : user ?
+  const title = boot ? "EduOJ" : user?.must_change_password ? "设置新密码" : status ? "集群状态" : profile ? "个人中心" : course ? "课程内容" : admin ? "管理员后台" : user ?
     (user.global_role === "admin" ? "全部课程" : "我的课程") : guest ? "公开课程" : "登录";
-  useEffect(() => { document.title = title === "EduOJ" ? title : title + " · EduOJ"; }, [title]);
+  useLayoutEffect(() => { document.title = title === "EduOJ" ? title : title + " · EduOJ"; }, [title]);
 
   function afterPasswordChange(){
     forgetSession();clearAccount();setNotice("密码已更新，请用新密码重新登录。");
@@ -362,7 +363,7 @@ export function Classroom(){
       <button className="quiet" onClick={signOut}>退出登录</button>
     </main>
   </div>;
-  if(status) return <StatusPage/>;
+  if(status) return <StatusPage cluster/>;
   const visitor: Account = {id:0,username:"",display_name:"",global_role:"guest"};
   return <div className="classroom">
     <SiteHeader courseSlot={setSlot} home={()=>{
@@ -378,7 +379,14 @@ export function Classroom(){
       : !user && !guest ? <Login success={u=>{setError("");setNotice("");setUser(u);}}/>
       : user && profile ? <Profile user={user} signedOut={afterPasswordChange}
           updated={name=>setUser(old=>old?.id===user.id?{...old,display_name:name}:old)}/>
-      : admin && user?.global_role==="admin" ? <AdminPanel signedOut={afterPasswordChange} back={()=>setAdmin(false)}/>
+      : admin && user?.global_role==="admin" ? <>
+          <div hidden={course!==undefined}>
+            <AdminPanel signedOut={afterPasswordChange} active={course===undefined}
+              back={()=>setAdmin(false)} openCourse={setCourse}/>
+          </div>
+          {course!==undefined&&<CoursePage slot={slot} key={course} course={course} user={user}
+            fromAdmin back={()=>setCourse(undefined)}/>}
+        </>
       : course ? <CoursePage slot={slot} key={course} course={course} user={user ?? visitor} back={()=>setCourse(undefined)}/>
       : <Courses key={homeVersion} select={setCourse} user={user}/>}
   </div>;

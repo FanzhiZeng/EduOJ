@@ -12,7 +12,7 @@ function account(global_role:string){
   vi.stubGlobal("fetch",vi.fn(async(url:string,init:RequestInit)=>{
     if(init.method==="GET"&&url.endsWith("/me"))return ok(me);
     if (url.endsWith("/courses")) return ok([]);
-    if (url.includes("/admin/users?")) return ok({page:1,page_size:20,total:0,items:[]});
+    if (url.includes("/admin/users?")||url.includes("/admin/courses?")) return ok({page:1,page_size:20,total:0,items:[]});
     const body=JSON.parse(String(init.body));
     writes.push([init.method,url,body]);
     if(url.endsWith("/me"))return ok({...me,display_name:body.display_name});
@@ -56,8 +56,8 @@ it("keeps user management in the admin panel and supports keyboard navigation",a
   expect(screen.getByRole("tabpanel",{name:"用户管理"})).toBeTruthy();
   expect(screen.queryByRole("heading",{name:"创建课程"})).toBeNull();
   fireEvent.keyDown(users,{key:"ArrowRight"});
-  expect(document.activeElement).toBe(screen.getByRole("tab",{name:"创建课程",selected:true}));
-  expect(screen.getByRole("heading",{name:"创建课程"})).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("tab",{name:"课程管理",selected:true}));
+  expect(screen.getByRole("heading",{name:"课程管理"})).toBeTruthy();
   fireEvent.click(btn("返回课程"));
   await screen.findByRole("heading",{name:"全部课程"});
 });

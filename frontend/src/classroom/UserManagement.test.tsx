@@ -12,15 +12,17 @@ const choose=(label:string,value:string)=>fireEvent.change(screen.getByLabelText
 it("keeps the server's corrected page after disabling the only match on the last page",async()=>{
   vi.spyOn(window,"confirm").mockReturnValue(true);
   let disabled=false;
+  const pages:number[]=[];
   vi.stubGlobal("fetch",vi.fn(async(path:string,init:RequestInit)=>{
     if(init.method==="PATCH"){
-      expect(path).toBe("/api/v1/admin/users/101");
+      expect(path).toBe(disabled?"/api/v1/admin/users/3":"/api/v1/admin/users/101");
       expect(JSON.parse(String(init.body))).toEqual({is_active:false});
       disabled=true;
       return ok(null);
     }
     const params=new URL(path,"https://example.test").searchParams;
     const page=Number(params.get("page"));
+    pages.push(page);
     const end=page===2&&!disabled;
     return ok({total:disabled?20:21,page_size:20,page:end?2:1,
       items:[end?person:{...person,id:3,username:"first",display_name:"第一人"}]});
@@ -35,6 +37,9 @@ it("keeps the server's corrected page after disabling the only match on the last
   expect(screen.getByText("第一人")).toBeTruthy();
   expect(screen.queryByText("陈小雨")).toBeNull();
   expect(screen.queryByText("没有符合条件的用户。")).toBeNull();
+  fireEvent.click(button("停用"));
+  await screen.findByText("共 20 人");
+  await waitFor(()=>expect(pages.at(-1)).toBe(1));
 });
 
 it("combines filters, ignores obsolete responses, clears an empty search and loads history only on demand",async()=>{

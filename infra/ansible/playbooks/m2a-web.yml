@@ -48,6 +48,7 @@
         content: |
           EDUOJ_STORAGE_DIR=/mnt/eduoj
           EDUOJ_FILE_SERVE_MODE=x-accel
+          EDUOJ_STATUS_NODES={{ groups['app_nodes'] | join(',') }}
           EDUOJ_JWT_KEY={{ lookup('ansible.builtin.file',lookup('env','HOME')+'/.config/eduoj/m2a/jwt.token') }}
       no_log: true
       notify: Apply classroom API

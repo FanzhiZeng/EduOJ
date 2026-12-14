@@ -8,6 +8,15 @@ import (
 	"unicode/utf8"
 )
 
+func singleValues(query url.Values, names ...string) bool {
+	for _, name := range names {
+		if len(query[name]) > 1 {
+			return false
+		}
+	}
+	return true
+}
+
 func pageNumber(query url.Values, name string, fallback, maximum int) (int, bool) {
 	if !query.Has(name) {
 		return fallback, true
@@ -30,7 +39,7 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request, u user) {
 	page, ok := pageNumber(query, "page", 1, 2147483647)
 	size, valid := pageNumber(query, "page_size", 20, 50)
 	status, reset := query.Get("status"), query.Get("reset")
-	if !ok || !valid || (status != "" && status != "active" && status != "disabled") ||
+	if !ok || !valid || !singleValues(query, "q", "status", "reset") || (status != "" && status != "active" && status != "disabled") ||
 		(reset != "" && reset != "pending" && reset != "expired" && reset != "none") {
 		fail(w, 400, "无效的页码、每页数量或筛选条件")
 		return
@@ -74,11 +83,15 @@ func (s *Server) passwordResets(w http.ResponseWriter, r *http.Request, u user) 
 	}
 	// A previous reset can have ended either by password change or replacement.
 	// Don't infer a successful change from ended_at alone.
-	s.queryJSON(w, r, `SELECT jsonb_build_object('total',(SELECT count(*) FROM account_password_resets WHERE user_id=u.id),
+	s.queryJSON(w, r, `WITH bounds AS (
+ SELECT count(*) AS total,least($2::bigint,greatest(1,(count(*)+9)/10)) AS page
+ FROM account_password_resets WHERE user_id=$1
+ )
+ SELECT jsonb_build_object('total',bounds.total,'page',bounds.page,
     'items',coalesce((SELECT jsonb_agg(to_jsonb(h) ORDER BY h.id DESC) FROM (
       SELECT p.id,p.created_at,p.expires_at,p.ended_at,a.username AS actor,
         CASE WHEN p.ended_at IS NOT NULL THEN 'ended' WHEN p.expires_at<=now() THEN 'expired' ELSE 'pending' END AS status
       FROM account_password_resets p LEFT JOIN users a ON a.id=p.actor_id
-      WHERE p.user_id=u.id ORDER BY p.id DESC LIMIT 10 OFFSET ($2::bigint-1)*10
-    ) h),'[]'::jsonb)) FROM users u WHERE u.id=$1`, id(r), page)
+      WHERE p.user_id=u.id ORDER BY p.id DESC LIMIT 10 OFFSET (SELECT (page-1)*10 FROM bounds)
+    ) h),'[]'::jsonb)) FROM users u CROSS JOIN bounds WHERE u.id=$1`, id(r), page)
 }

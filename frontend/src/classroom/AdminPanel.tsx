@@ -1,10 +1,14 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { CreateCourse, UserManagement } from "./Management";
+import { UserManagement } from "./Management";
+import { CourseDirectory, type SoleTeacher } from "./CourseDirectory";
 import { api, explain, type Account } from "./api";
 
-const sections = ["用户管理", "创建课程", "修改密码"] as const;
+const sections = ["用户管理", "课程管理", "修改密码"] as const;
 
-export function AdminPanel({signedOut,back}:{signedOut:()=>void;back:()=>void}) {
+export function AdminPanel({signedOut,back,openCourse,active=true}:{
+  signedOut:()=>void;back:()=>void;openCourse:(id:number)=>void;active?:boolean
+}) {
+  const [teacher,setTeacher]=useState<SoleTeacher>();
   const [selected,setSelected]=useState(0);
   function navigate(event:KeyboardEvent<HTMLButtonElement>,index:number) {
     const n=sections.length;
@@ -21,14 +25,18 @@ export function AdminPanel({signedOut,back}:{signedOut:()=>void;back:()=>void}) 
     </div>
     <div role="tablist" aria-label="后台功能" className="admin-tabs">
       {sections.map((name,i)=><button type="button" role="tab" key={name} className="quiet"
-        id={"admin-tab-"+i} aria-selected={i===selected} tabIndex={i===selected?0:-1}
+        id={"admin-tab-"+i} aria-controls={"admin-panel-"+i} aria-selected={i===selected} tabIndex={i===selected?0:-1}
         onKeyDown={e=>navigate(e,i)} onFocus={()=>setSelected(i)} onClick={()=>setSelected(i)}>
         {name}
       </button>)}
     </div>
-    <div role="tabpanel" aria-labelledby="admin-tab-0" hidden={selected!==0}><UserManagement/></div>
-    <div role="tabpanel" aria-labelledby="admin-tab-1" hidden={selected!==1}><CreateCourse/></div>
-    <div role="tabpanel" aria-labelledby="admin-tab-2" hidden={selected!==2}>
+    <div role="tabpanel" id="admin-panel-0" aria-labelledby="admin-tab-0" hidden={selected!==0}>
+      <UserManagement findCourses={u=>{setTeacher({id:u.id,username:u.username});setSelected(1)}}/>
+    </div>
+    <div role="tabpanel" id="admin-panel-1" aria-labelledby="admin-tab-1" hidden={selected!==1}>
+      <CourseDirectory active={active&&selected===1} open={openCourse} teacher={teacher} clearTeacher={()=>setTeacher(undefined)}/>
+    </div>
+    <div role="tabpanel" id="admin-panel-2" aria-labelledby="admin-tab-2" hidden={selected!==2}>
       {selected===2&&<PasswordForm signedOut={signedOut} admin/>}
     </div>
   </main>;

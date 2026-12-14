@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"eduoj.local/backend/internal/monitor"
 	"eduoj.local/backend/internal/storage"
 	"encoding/hex"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 )
 
 type Server struct {
+	Monitor       *monitor.Monitor
 	DB            *sql.DB
 	Cache         *redis.Client
 	SigningKey    []byte
@@ -46,6 +48,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/register", s.register)
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("POST /api/v1/auth/refresh", s.refresh)
+	mux.HandleFunc("GET /api/v1/admin/status", s.withUser(s.clusterStatus))
+	mux.HandleFunc("GET /api/v1/admin/courses", s.withUser(s.adminCourses))
 	mux.HandleFunc("GET /api/v1/admin/users", s.withUser(s.users))
 	mux.HandleFunc("GET /api/v1/admin/users/{id}/password-resets", s.withUser(s.passwordResets))
 	mux.HandleFunc("POST /api/v1/admin/users/{id}/reset-password", s.withUser(s.resetUserPassword))

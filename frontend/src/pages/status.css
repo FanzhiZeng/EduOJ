@@ -1,0 +1,91 @@
+.system-status {
+  --line:#e2e6e9;--muted:#606c78;--green:#12835b;--red:#c34041;
+  background:white;min-height:100vh;color:#1b242b;
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft Yahei",sans-serif;
+}
+.system-status * {box-sizing:border-box}
+.system-status header {padding:0;background:white;border-bottom:1px solid var(--line)}
+.system-status header>div,.system-status main {max-width:882px;padding:0 32px;margin:0 auto}
+.system-status header>div,.status-title,.status-key,.service-title,.node-detail {
+  display:flex;justify-content:space-between;align-items:center;gap:12px
+}
+.system-status header>div {min-height:72px}
+.system-status header a {font-size:.88rem;color:#485660;text-decoration:none;font-weight:500}
+.system-status header a:hover {text-decoration:underline}
+.system-status header .status-logo {font-size:1.42rem;font-weight:750;letter-spacing:-.04em;color:#174fd1;display:flex;align-items:center;gap:9px}
+.status-logo:before {content:"";display:block;width:27px;height:27px;background:url(/mark.svg) center/contain no-repeat}
+.system-status main {padding-top:42px;padding-bottom:64px}
+.system-status :is(h1,h2,h3,p,button) {margin:0}
+.system-status button,.service-meta summary {font-size:.86rem;font-weight:500}
+.system-status button {display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:7px 12px;border-radius:8px;color:#303b45;background:white;min-height:36px}
+.system-status :is(button,a,summary):focus-visible,.strip-wrap:has(input:focus-visible) {outline:3px solid #3782ce;outline-offset:3px}
+.system-status .healthy {--accent:var(--green);--bar:#27ae80;--tint:#edf9f3;--edge:#caebda}
+.system-status .missing {--accent:#667684;--bar:#e1e6e9;--tint:#f5f7f8;--edge:var(--line)}
+.system-status .failed {--accent:var(--red);--bar:#db5050;--tint:#fff3f1;--edge:#f6cfca}
+.system-status .partial {--accent:#9c670a;--bar:#e7ad45;--tint:#fff8e7;--edge:#f4e3b8}
+.status-summary {display:flex;align-items:center;gap:16px;background:var(--tint);border:1px solid var(--edge);
+  border-radius:15px;padding:24px;color:var(--accent)}
+.status-summary>svg {flex:none}
+.status-summary strong {font-size:1.22rem;letter-spacing:-.02em;color:#182d29}
+.status-summary p {font-size:.87rem;color:#50605e;margin-top:4px}
+.status-summary button {margin-left:auto;border:1px solid var(--edge)}
+.status-summary button:hover {border-color:var(--accent)}
+.status-title {margin:40px 0 16px}
+.system-status h1 {font-size:1.5rem;letter-spacing:-.03em}
+.range-selector {display:flex;padding:3px;background:#f1f3f5;border-radius:10px}
+.range-selector button {background:transparent;color:#57616b;min-height:32px}
+.range-selector button[aria-pressed=true] {background:white;color:#172329;box-shadow:0 1px 4px #23334520}
+.status-key,.status-note,.status-events p,.service-meta,.node-detail {font-size:.8rem;color:var(--muted)}
+.status-key {flex-wrap:wrap;margin-bottom:14px}
+.status-key span {display:flex;align-items:center}
+.status-key i,.service-mark i {width:8px;height:8px;border-radius:50%;background:var(--bar);margin:0 6px 0 15px}
+.status-key i:first-child {margin-left:0}
+.service-list {border:1px solid var(--line);border-radius:14px}
+.service-row {padding:20px 24px 16px}
+.service-row+.service-row {border-top:1px solid var(--line)}
+.service-title h3 {font-size:1rem;font-weight:630}
+.service-mark {display:inline-flex;align-items:center;color:var(--accent);font-size:.84rem;font-weight:550}
+.strip-wrap {position:relative;margin:10px 0 3px}
+.strip {display:grid;grid-template-columns:repeat(60,minmax(0,1fr));gap:clamp(2px,.28vw,4px);align-items:center;height:34px}
+.strip i {background:var(--bar);border-radius:2px;height:26px}
+.strip .picked {height:32px;outline:1px solid #284450}
+.strip-wrap input {cursor:crosshair;opacity:0;position:absolute;width:100%;margin:0;height:100%;inset:0}
+.sample-hint {position:absolute;bottom:calc(100% + 5px);z-index:1;pointer-events:none;color:white;background:#202931;
+  padding:7px 10px;line-height:1.5;border-radius:7px;font-size:.8rem;width:max-content;max-width:100%}
+.service-meta {position:relative}
+.sample-count {position:absolute;top:6px;right:0;font-variant-numeric:tabular-nums}
+.sample-count strong {color:#33404a}
+.service-meta summary {width:fit-content;cursor:pointer;padding:5px 0;font-size:.8rem}
+.service-meta summary:hover {color:#1c303f}
+.service-meta details[open] p {margin:7px 0 10px}
+.node-detail {padding:10px 0;border-top:1px dashed var(--line)}
+.node-detail strong {color:#273944}
+.node-detail .service-mark {margin-left:auto}
+.system-status .status-note {margin-top:13px}
+.system-status .status-events {border:0;padding:0;margin-top:36px}
+.status-events h2 {font-size:1.2rem}
+.status-events ul {list-style:none;padding:0}
+.status-events li {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 0;border-top:1px solid var(--line);font-size:.87rem}
+.status-events time {font-size:.8rem;color:var(--muted)}
+.status-events li span {margin-left:auto}
+.status-events button {border:1px solid var(--line)}
+.status-events p {margin-top:12px;font-size:.9rem}
+@media(max-width:38rem){
+  .system-status header>div,.system-status main {padding-inline:16px}
+  .system-status main {padding-top:24px}
+  .system-status header>div {min-height:60px}
+  .status-summary {display:grid;grid-template-columns:auto 1fr;padding:16px;gap:10px}
+  .status-summary strong {font-size:1.05rem}
+  .status-summary button {grid-column:2;justify-self:start;margin:0}
+  .status-title {margin-top:27px;gap:4px}
+  .system-status h1 {font-size:1.23rem}
+  .range-selector button {font-size:.8rem;padding:6px 9px}
+  .service-row {padding:16px 14px 12px}
+  .strip {gap:2px}
+  .strip i {height:23px;border-radius:1px}
+  .service-title h3 {font-size:.95rem}
+  .sample-count,.node-detail,.node-detail .service-mark {font-size:.75rem}
+  .node-detail {gap:4px;flex-wrap:wrap}
+  .status-events time {flex-basis:100%}
+}

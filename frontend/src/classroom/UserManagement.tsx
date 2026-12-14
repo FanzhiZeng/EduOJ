@@ -1,3 +1,4 @@
+import { Pages } from "./Pages";
 import { useLoad } from "./useLoad";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, explain } from "./api";
@@ -67,20 +68,10 @@ type ResetEntry = {
   created_at:string; expires_at:string; ended_at:string|null;
 };
 type Directory = {items:ManagedUser[]; total:number; page:number; page_size:number};
-type History = {items:ResetEntry[]; total:number};
+type History = {items:ResetEntry[]; total:number; page:number};
 const initial={q:"",status:"",reset:"",page:1,pageSize:20};
 const labels={ended:"已结束",pending:"待改密",expired:"已过期"};
 const dateFormat=new Intl.DateTimeFormat("zh-CN",{dateStyle:"short",timeStyle:"short"});
-
-function Pages({page,total,size,go}:{page:number;total:number;size:number;go:(p:number)=>void}) {
-  const pages=Math.ceil(total/size);
-  if(pages<2)return null;
-  return <nav aria-label="分页" className="dir-paging">
-    <button type="button" className="quiet" disabled={page<=1} onClick={()=>go(page-1)}>上一页</button>
-    <span aria-live="polite">第 {page} / {pages} 页</span>
-    <button type="button" className="quiet" disabled={page>=pages} onClick={()=>go(page+1)}>下一页</button>
-  </nav>;
-}
 
 function ResetHistory({user,close}:{user:ManagedUser;close:()=>void}) {
   const ref=useRef<HTMLDialogElement>(null);
@@ -110,12 +101,13 @@ function ResetHistory({user,close}:{user:ManagedUser;close:()=>void}) {
             {" · "}{item.ended_at?"结束于":"到期于"} {dateFormat.format(new Date(item.ended_at??item.expires_at))}</small>
         </li>)}</ol>
         <small>用户修改密码或再次重置后，上一条记录会显示为「已结束」。</small>
-        <Pages page={page} total={data.total} size={10} go={setPage}/>
+        <Pages page={data.page??page} total={data.total} size={10} go={setPage}/>
       </>}
   </dialog>;
 }
 
-export function UserManagement(){
+export function UserManagement({findCourses}:{findCourses?:(u:ManagedUser)=>void}={}){
+  const [blocked,setBlocked]=useState<ManagedUser>();
   const [filter,setFilter]=useState(initial);
   const [query,setQuery]=useState("");
   const [tick,setTick]=useState(0);
@@ -128,18 +120,26 @@ export function UserManagement(){
   const result=useLoad<Directory>("/admin/users?"+params,tick);
   const data=result.data;
   const loading=!data&&!result.error;
+  function reload(){
+    setFilter(previous=>previous===filter&&data?{...previous,page:data.page}:previous);
+    setTick(n=>n+1);
+  }
   function apply(changes:Partial<typeof initial>){
     setError("");
+    setBlocked(undefined);
     setFilter({...filter,q:query.trim(),page:1,...changes});
     setTick(n=>n+1);
   }
   async function toggle(u:ManagedUser){
     if(busy || (u.is_active&&!window.confirm("停用 "+u.username+" 并撤销已有会话？")))return;
-    setBusy(true);setError("");
+    setBusy(true);setError("");setBlocked(undefined);
     try {
       await api("/admin/users/"+u.id,"PATCH",{is_active:!u.is_active});
-      setTick(n=>n+1);
-    } catch(e){setError(explain(e))}
+      reload();
+    } catch(e){
+      if(u.is_active && e instanceof ApiError && e.status===409)setBlocked(u);
+      setError(explain(e));
+    }
     finally{setBusy(false)}
   }
   return <section className="panel directory">
@@ -164,7 +164,8 @@ export function UserManagement(){
       </select>
       <button type="submit">查询</button>
     </form>
-    {error&&<p role="alert">{error}</p>}
+    {error&&<p role="alert">{error} {blocked&&findCourses&&<button className="quiet"
+      onClick={()=>findCourses(blocked)}>查看独自负责的课程</button>}</p>}
     {result.error ? <p role="alert">{result.error} <button className="quiet" onClick={()=>setTick(n=>n+1)}>重试</button></p>
       : loading ? <p role="status">正在查询用户…</p>
       : data && (!data.items.length ? <div className="dir-empty">
@@ -201,7 +202,7 @@ export function UserManagement(){
             go={page=>apply({page,q:filter.q})}/>
         </div>
       </>)}
-    {target&&<PasswordReset target={target} close={refresh=>{setTarget(undefined);if(refresh){setError("");setTick(n=>n+1)}}}/>}
+    {target&&<PasswordReset target={target} close={refresh=>{setTarget(undefined);if(refresh){setError("");reload()}}}/>}
     {history&&<ResetHistory user={history} close={()=>setHistory(undefined)}/>}
   </section>;
 }

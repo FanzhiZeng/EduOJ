@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"eduoj.local/backend/internal/monitor"
 	"eduoj.local/backend/internal/storage"
 )
 
@@ -66,6 +67,11 @@ func main() {
 		classroom.FileServeMode = os.Getenv("EDUOJ_FILE_SERVE_MODE")
 		if classroom.FileServeMode != "" && classroom.FileServeMode != "direct" && classroom.FileServeMode != "x-accel" {
 			log.Fatal("invalid EDUOJ_FILE_SERVE_MODE")
+		}
+		if nodes := os.Getenv("EDUOJ_STATUS_NODES"); nodes != "" {
+			classroom.Monitor = monitor.New(classroom.DB, classroom.Cache, node, nodes)
+			// Allow the listener to come up before the first loopback probe.
+			time.AfterFunc(3*time.Second, func() { classroom.Monitor.Run(context.Background()) })
 		}
 		mux.Handle("/api/v1/", classroom.Handler())
 	}

@@ -67,7 +67,7 @@ if (( ${#nodes[@]} )); then
 fi
 if [[ "${1:-}" == both ]]; then export EDUOJ_TEST_BOTH_JUDGES=1; fi
 cd "$repo/backend"
-EDUOJ_TEST_SOCKET_DIR="$lab" go test -count=1 -v ./internal/teaching ./internal/classroomapi ./internal/judge
+EDUOJ_TEST_SOCKET_DIR="$lab" go test -count=1 -v ./internal/teaching ./internal/classroomapi ./internal/judge ./internal/monitor
 # Run both CLI modes on isolated databases. The upgrade fixture deliberately
 # has unresolved records, while the freshly installed classroom has none.
 go build -o "$lab/migrate" ./cmd/migrate

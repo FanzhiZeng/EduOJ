@@ -160,6 +160,7 @@ describe("Account profile, password rotation, role menus and /status QA (afe7a08
       vi.fn(async (url: string) => {
         if (url.endsWith("/me")) return me ? ok(me) : fail(401, "未登录");
         if (url.endsWith("/auth/refresh")) return fail(401, "未登录");
+        if (url.endsWith("/admin/status")) return fail(503,"暂无采样");
         if (url.endsWith("/healthz")) return ok({ service: "eduoj-api", node: "vm2", time: "2026-12-14T00:00:00Z" });
         throw new Error("unexpected " + url);
       })

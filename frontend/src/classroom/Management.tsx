@@ -2,18 +2,18 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, explain, type Detail } from "./api";
 export { UserManagement } from "./UserManagement";
 
-export function CreateCourse(){
+export function CreateCourse({onCreated}:{onCreated?:(title:string)=>void}={}){
   const [reset,setReset]=useState(0);
   const [msg,setMsg]=useState(""),[busy,setBusy]=useState(false);
   async function create(e:FormEvent<HTMLFormElement>){
     e.preventDefault();const form=e.currentTarget, data=new FormData(form);setBusy(true);setMsg("");
-    try{await api("/courses","POST",Object.fromEntries(data));form.reset();setReset(n=>n+1);setMsg("课程已创建，学习入口默认关闭。");}
+    try{await api("/courses","POST",Object.fromEntries(data));form.reset();setReset(n=>n+1);setMsg(onCreated?"":"课程已创建，学习入口默认关闭。");onCreated?.(String(data.get("title")));}
     catch(e){setMsg(explain(e));}finally{setBusy(false);}
   }
   return <section className="panel"><h2>创建课程</h2><form onSubmit={create} method="post">
     <label>课程名称<input name="title" required maxLength={160}/></label><label>课程标识<input name="slug" required pattern="[a-z0-9][a-z0-9\-]{1,62}" aria-describedby="slug-help"/></label><small id="slug-help">2–63 位小写字母、数字或连字符</small>
     <label>首位教师的用户名或邮箱<input name="teacher" required/></label><Enrollment key={reset}/>
-    <button disabled={busy}>创建课程</button><p role="status">{msg}</p></form></section>;
+    <button disabled={busy}>{onCreated?"确认创建":"创建课程"}</button><p role="status">{msg}</p></form></section>;
 }
 export function JoinCode({joined,expanded=false}:{joined:(id:number)=>void;expanded?:boolean}){
  const [error,setError]=useState("");

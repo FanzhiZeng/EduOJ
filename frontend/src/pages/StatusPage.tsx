@@ -1,14 +1,9 @@
+import { Dashboard, type Health as Status } from "./Dashboard";
 import { useEffect, useState } from "react";
 
 const HEALTH_TIMEOUT_MS = 5_000;
 
-type Status =
-  | { kind: "loading" }
-  | { kind: "ready"; node: string }
-  | { kind: "timeout" }
-  | { kind: "error" };
-
-export function StatusPage() {
+export function StatusPage({cluster=false}:{cluster?:boolean}) {
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -45,23 +40,16 @@ export function StatusPage() {
     };
   }, [attempt]);
 
-  return (
-    <>
-      <header>EduOJ　<a href="/" style={{color:"inherit"}}>返回课程</a></header>
-      <main>
-        <h1>服务状态</h1>
-        <section aria-label="API 状态" aria-live="polite">
-          <h2>教学平台 API</h2>
-          {status.kind === "loading" && <p>正在连接…</p>}
-          {status.kind === "ready" && <p>已连接 · 响应节点 <strong>{status.node}</strong></p>}
-          {status.kind === "timeout" && <p>连接超时，请重新检查。</p>}
-          {status.kind === "error" && <p>连接失败，请确认 API 已启动。</p>}
-        </section>
-        <button disabled={status.kind === "loading"} onClick={() => {
-          setStatus({ kind: "loading" });
-          setAttempt((current) => current + 1);
-        }}>重新检查</button>
-      </main>
-    </>
-  );
+  function retry(){
+    setStatus({kind:"loading"});
+    setAttempt(n=>n+1);
+  }
+  useEffect(()=>{
+    if(!cluster)return;
+    const timer=window.setInterval(()=>{if(!document.hidden)retry()},60000);
+    const visible=()=>{if(!document.hidden)retry()};
+    document.addEventListener("visibilitychange",visible);
+    return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",visible)};
+  },[cluster]);
+  return <Dashboard status={status} attempt={attempt} retry={retry} cluster={cluster}/>;
 }
