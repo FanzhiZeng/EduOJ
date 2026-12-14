@@ -251,3 +251,11 @@ python infra/ansible/verify-m2a-web.py --url https://192.168.3.210 --student edu
 接口保留 `GET /api/v1/courses/{id}/gradebook` 原有明细格式。新页面读取 `GET /api/v1/courses/{id}/gradebook/matrix`，教职人员可附加 `?scope=mine`。全班文件使用 `GET /api/v1/courses/{id}/gradebook.csv`，每次校验当前权限。
 
 vm1 运行 `bash infra/ansible/test-m2a.sh both`。Windows 运行 `python infra/ansible/verify-m4-grades-web.py --url https://192.168.3.210`，使用「EduOJ 使用教学」现有演示教师和已选课学生核验两种视图与导出。该脚本不提交答案，下载的临时 CSV 在读取后删除。
+
+## 2026-12-14 个人中心与示范课第三版
+
+应用版本 `afe7a08` 已滚动发布。vm2 和 vm3 先备份 API 和静态资源，再逐台把 80、443 权重临时调为 0，更新 API 并校验，恢复权重后切换页面。旧版哈希资源保留。入口 HTML 的 SHA-256 为 `4d5d99520643c0f0698f44d24ffe7d6ed3069f0d5c733e3c5ee83c2443f402b8`。Windows 对 VIP 的 12 次独立 HTTPS 请求各命中两个节点 6 次。
+
+个人中心提供显示名称和密码修改。平台管理员另有用户管理、管理员后台和集群状态页。普通学生直达 `/status` 返回课程列表。负载均衡用的 `/healthz` 保持可用。应用回退文件位于各节点 `/var/backups/eduoj/account-afe7a08-20261214/`。仅当当前 API 和入口文件仍与本次发布一致，且已检查脚本和备份校验和时，在 vm1 执行 `bash ~/project/EduOJ/.artifacts/account-afe7a08-20261214/launch.sh rollback`。这是教学集群的本地副本，应用回退不恢复数据库。
+
+[示范课第三版](../infra/curriculum/README.md) 已独立导入。导入前的数据库备份在 vm1 的 `~/project/EduOJ/.artifacts/course-v3.o1NBJtEg/pre.dump`，仅限该机操作员访问。演练使用隔离副本。教学库原有 19 条提交保留，演示学生成绩仍为 15/20 和 100/100。两台应用节点已核对三份课件、所有新增测试点文件和学生可见范围。浏览器已验证两门课的学生目录、教师预览、成绩簿与 CSV。两台 go-judge 各独立检验了 5 道题共 35 组样例与测试输入，未写入判题记录。
