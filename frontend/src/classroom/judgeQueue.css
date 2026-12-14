@@ -1,0 +1,59 @@
+.queue-info,.queue-caption,.queue-types,.queue-signals {
+  display:flex;align-items:center;gap:1rem;justify-content:space-between
+}
+.queue-info {font-size:.86rem;color:var(--subtle);flex-wrap:wrap;gap:6px;margin-top:.35rem}
+.queue-info strong {color:var(--ink);margin-left:.3rem}
+.classroom .queue-search {display:grid;grid-template-columns:1fr 10rem auto;gap:.75rem;margin:1.25rem 0}
+.queue-search button {height:44px;padding-inline:1.5rem}
+.queue-types {justify-content:flex-start;gap:1.6rem;border-bottom:1px solid var(--rule)}
+.classroom .queue-types .quiet {color:var(--subtle);border-radius:0;border-bottom:2px solid transparent;margin-bottom:-1px}
+.classroom .queue-types .quiet[aria-pressed=true] {color:var(--primary);border-bottom-color:currentColor}
+.queue-types strong {margin-left:4px;font-variant-numeric:tabular-nums}
+.queue-signals {margin:1.3rem 0 .8rem;align-items:stretch}
+.classroom .queue-signals .quiet {
+  flex:1;min-width:0;text-align:left;display:flex;flex-direction:column;gap:.5rem;
+  border:1px solid var(--rule);color:var(--ink);border-radius:10px;padding:14px 18px
+}
+.queue-signals span {font-size:.875rem;color:var(--subtle)}
+.queue-signals strong {font-size:1.55rem;font-variant-numeric:tabular-nums}
+.classroom .queue-signals .quiet:is(:hover,[aria-pressed=true]) {border-color:var(--primary);background:#f3f7ff}
+.classroom .queue-signals .quiet[aria-pressed=true] strong {color:var(--primary)}
+.queue-caption {min-height:44px}
+.classroom .directory .jobs {margin:.25rem 0 .8rem}
+.jobs thead th {background:#f5f7fb;font-size:.86rem;color:var(--subtle)}
+.jobs thead th:nth-child(2) {width:25%}
+.jobs thead th:nth-child(4) {width:22%}
+.jobs thead th:last-child {width:11%}
+.jobs small {display:block;font-weight:400;margin-top:.24rem}
+.jobs td:last-child span {display:none}
+.jobs .expired,.jobs .se {color:#a12431}
+.jobs .delayed {color:#8a4d00}
+.judge-queue .dir-paging {justify-content:flex-end}
+.queue-explain {padding-top:1rem;border-top:1px solid var(--rule);font-size:.88rem;color:var(--subtle)}
+.queue-explain summary {cursor:pointer}
+.classroom .judge-queue .queue-empty {margin:0 0 1.25rem;text-align:center;padding:2rem .75rem;background:#f8fafc;border-radius:8px}
+@media (max-width:48rem) {
+  .classroom .queue-search {grid-template-columns:1fr auto;gap:.55rem}
+  .queue-search input {grid-column:1/-1}
+  .queue-types {gap:1rem;flex-wrap:wrap}
+  .queue-signals {gap:.45rem}
+  .classroom .queue-signals .quiet {padding:.65rem;justify-content:space-between}
+  .queue-signals span {font-size:.8rem}
+  .queue-signals strong {font-size:1.3rem}
+  .directory .jobs thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .directory .jobs,.directory .jobs tbody {display:block}
+  .directory .jobs tr {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:.6rem;padding:.85rem 0;border-top:1px solid var(--rule);align-items:start}
+  .directory .jobs :is(th,td) {padding:0;border:0}
+  .directory .jobs td:nth-child(4) {grid-area:1/2;text-align:right}
+  .directory .jobs td:nth-child(2) {grid-column:1/-1}
+  .directory .jobs td:nth-child(3),.directory .jobs td:last-child {font-size:.88rem;color:var(--subtle)}
+  .jobs td:last-child {text-align:right}
+  .jobs td:last-child span {display:inline}
+}
+@media(max-width:26rem) {
+  .admin-tabs {justify-content:space-between;gap:.25rem}
+  .classroom .admin-tabs button.quiet {font-size:.875rem}
+  .queue-types {justify-content:space-between;gap:.35rem}
+  .classroom .queue-types .quiet {font-size:.9rem}
+}

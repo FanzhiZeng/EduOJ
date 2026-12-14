@@ -32,6 +32,7 @@ describe("AdminPanel & P1 UserManagement QA (a22693c + 7b72aab)", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string) => {
+        if (input.startsWith("/api/v1/admin/judge-queue?")) return errResp(503,"暂不可用");
         if (input.startsWith("/api/v1/admin/courses?")) return directoryPage([]);
         if (input.startsWith("/api/v1/admin/users")) {
           return directoryPage([
@@ -105,8 +106,11 @@ describe("AdminPanel & P1 UserManagement QA (a22693c + 7b72aab)", () => {
     expect(slugInput.value).toBe("os-lab");
     expect(teacherInput.value).toBe("teacher_li");
 
-    // Returning to 修改密码 shows all sensitive inputs cleared on unmount.
+    // Queue inspection is read-only and precedes password settings.
     fireEvent.keyDown(createTab, { key: "ArrowRight" });
+    const queue = screen.getByRole("tab", { name: "判题排查" });
+    expect(document.activeElement).toBe(queue);
+    fireEvent.keyDown(queue, { key: "ArrowRight" });
     expect((screen.getByLabelText("当前密码") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("新密码") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("确认新密码") as HTMLInputElement).value).toBe("");

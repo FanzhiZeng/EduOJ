@@ -15,6 +15,11 @@ import (
 const streamKey = "eduoj:{judge}:runs"
 const indexKey = "eduoj:{judge}:queued"
 
+// QueueDepth is the number of outstanding delivery messages, not the number of runs.
+func QueueDepth(ctx context.Context, cache *redis.Client) (int64, error) {
+	return cache.XLen(ctx, streamKey).Result()
+}
+
 func RunChannel(id int64) string { return "eduoj:run:" + strconv.FormatInt(id, 10) }
 
 var enqueue = redis.NewScript(`

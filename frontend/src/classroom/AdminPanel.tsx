@@ -1,9 +1,10 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { JudgeQueue } from "./JudgeQueue";
 import { UserManagement } from "./Management";
 import { CourseDirectory, type SoleTeacher } from "./CourseDirectory";
 import { api, explain, type Account } from "./api";
 
-const sections = ["用户管理", "课程管理", "修改密码"] as const;
+const sections = ["用户管理", "课程管理", "判题排查", "修改密码"] as const;
 
 export function AdminPanel({signedOut,back,openCourse,active=true}:{
   signedOut:()=>void;back:()=>void;openCourse:(id:number)=>void;active?:boolean
@@ -37,7 +38,10 @@ export function AdminPanel({signedOut,back,openCourse,active=true}:{
       <CourseDirectory active={active&&selected===1} open={openCourse} teacher={teacher} clearTeacher={()=>setTeacher(undefined)}/>
     </div>
     <div role="tabpanel" id="admin-panel-2" aria-labelledby="admin-tab-2" hidden={selected!==2}>
-      {selected===2&&<PasswordForm signedOut={signedOut} admin/>}
+      <JudgeQueue active={active&&selected===2}/>
+    </div>
+    <div role="tabpanel" id="admin-panel-3" aria-labelledby="admin-tab-3" hidden={selected!==3}>
+      {selected===3&&<PasswordForm signedOut={signedOut} admin/>}
     </div>
   </main>;
 }

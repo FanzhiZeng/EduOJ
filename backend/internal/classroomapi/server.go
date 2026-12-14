@@ -48,6 +48,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/register", s.register)
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("POST /api/v1/auth/refresh", s.refresh)
+	mux.HandleFunc("GET /api/v1/admin/judge-queue", s.withUser(s.judgeQueue))
 	mux.HandleFunc("GET /api/v1/admin/status", s.withUser(s.clusterStatus))
 	mux.HandleFunc("GET /api/v1/admin/courses", s.withUser(s.adminCourses))
 	mux.HandleFunc("GET /api/v1/admin/users", s.withUser(s.users))
