@@ -41,7 +41,9 @@ function Strip({snapshot,service,minutes}:{snapshot?:Snapshot;service:typeof ser
         onKeyDown={e=>{if(e.key==="Escape")e.currentTarget.blur()}}
         onPointerMove={e=>{
           const rect=e.currentTarget.getBoundingClientRect();
-          setCursor(Math.max(0,Math.min(59,Math.floor((e.clientX-rect.left)/rect.width*60))));
+          if(!(rect.width>0))return;
+          const position=(e.clientX-rect.left)/rect.width;
+          if(Number.isFinite(position))setCursor(Math.max(0,Math.min(59,Math.floor(position*60))));
         }} onChange={e=>setCursor(Number(e.target.value))}/>
       {(active||cursor!==undefined)&&<span className="sample-hint" aria-hidden="true"
         style={{left:Math.max(0,Math.min(100,point/59*100))+"%",transform:"translateX(-"+point/59*100+"%)"}}>{describe(point)}</span>}

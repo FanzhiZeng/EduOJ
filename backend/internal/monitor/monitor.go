@@ -146,8 +146,11 @@ func timeline(node string, values []string, now int64) Node {
 		if json.Unmarshal([]byte(v), &s) != nil || s.At <= 0 || s.At > now+5 {
 			continue
 		}
-		index := minutes - 1 - (now/60 - s.At/60)
-		if index < 0 || index >= minutes {
+		// A clock up to five seconds ahead may have crossed into the next
+		// minute. Merge it into the latest slot, keeping the newer sample
+		// regardless of the order of Redis HVALS.
+		index := minutes - 1 - (now/60 - min(s.At, now)/60)
+		if index < 0 || (index == minutes-1 && s.At < n.Last) {
 			continue
 		}
 		if s.At > n.Last {

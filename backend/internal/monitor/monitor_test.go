@@ -47,3 +47,23 @@ func TestMinuteStorage(t *testing.T) {
 		t.Fatal("unbounded history")
 	}
 }
+
+func TestTimelineToleratesMinuteBoundarySkew(t *testing.T) {
+	const now int64 = 1700000039
+	encode := func(at int64, ok bool) string {
+		raw, _ := json.Marshal(Sample{At: at, OK: [4]bool{ok, ok, ok, ok}})
+		return string(raw)
+	}
+	for _, offset := range []int64{1, 5} {
+		newer, older := encode(now+offset, false), encode(now-40, true)
+		for _, values := range [][]string{{newer, older}, {older, newer}} {
+			n := timeline("vm2", values, now)
+			if n.Last != now+offset || n.API[minutes-1] != '0' || strings.Count(n.API, "-") != minutes-1 {
+				t.Fatal("latest tolerated observation lost")
+			}
+		}
+	}
+	if timeline("vm2", []string{encode(now+6, true)}, now).Last != 0 {
+		t.Fatal("excessive skew accepted")
+	}
+}

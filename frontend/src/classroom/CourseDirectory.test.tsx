@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from "vitest";
-import {cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {AdminPanel} from "./AdminPanel";
 
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks()});
@@ -35,4 +35,29 @@ it("links the last teacher conflict to the affected courses and preserves worksp
   await screen.findByText("程序设计");
   expect(queries.at(-1)?.get("visibility")).toBe("private");
   expect(queries.at(-1)?.get("q")).toBe("李老师");
+});
+
+it("keeps the corrected course page when the last row was deleted during a visit",async()=>{
+  let deleted=false;
+  const pages:number[]=[];
+  vi.stubGlobal("fetch",vi.fn(async(path:string)=>{
+    if(path.includes("admin/users"))return ok({items:[],total:0,page:1,page_size:20});
+    const page=Number(new URL(path,"https://example.test").searchParams.get("page"));
+    pages.push(page);
+    return ok({items:[course],total:deleted?20:21,page:deleted?1:page,page_size:20});
+  }));
+  const props={openCourse:vi.fn(),signedOut:vi.fn(),back:vi.fn()};
+  const {rerender}=render(<AdminPanel {...props}/>);
+  fireEvent.click(tab("课程管理"));
+  fireEvent.click(await screen.findByRole("button",{name:"下一页"}));
+  await screen.findByText("第 2 / 2 页");
+  rerender(<AdminPanel {...props} active={false}/>);
+  deleted=true;
+  rerender(<AdminPanel {...props}/>);
+  await screen.findByText("共 20 门");
+  await waitFor(()=>expect(pages.at(-1)).toBe(1));
+  rerender(<AdminPanel {...props} active={false}/>);
+  deleted=false;
+  rerender(<AdminPanel {...props}/>);
+  await screen.findByText("第 1 / 2 页");
 });

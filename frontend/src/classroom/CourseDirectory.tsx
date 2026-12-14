@@ -39,6 +39,12 @@ export function CourseDirectory({active,open,teacher,clearTeacher}:Props){
     }
   },[teacher]);
 
+  useEffect(()=>{
+    if(active&&data&&data.page!==filter.page){
+      setFilter(prev=>prev===filter?{...prev,page:data.page}:prev);
+    }
+  },[active,data,filter]);
+
   function apply(change:Partial<typeof initial>){
     setNotice("");
     setFilter({...filter,q:query.trim(),page:1,...change});

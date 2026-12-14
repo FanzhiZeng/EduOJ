@@ -45,3 +45,11 @@ it("exposes only measured history and allows changing periods",async()=>{
   expect(screen.getByText("已恢复")).toBeTruthy();
   expect(screen.getAllByRole("slider")).toHaveLength(4);
 });
+
+it("ignores pointer movement before a strip has a layout width",()=>{
+  render(<Dashboard status={{kind:"ready",node:"vm2"}} cluster={false} attempt={0} retry={()=>{}}/>);
+  const slider=screen.getAllByRole("slider")[0];
+  fireEvent.pointerMove(slider,{clientX:0});
+  expect((slider as HTMLInputElement).value).toBe("59");
+  expect(document.querySelector(".sample-hint")).toBeNull();
+});
