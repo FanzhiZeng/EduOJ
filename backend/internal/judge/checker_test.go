@@ -142,6 +142,17 @@ func TestCheckerLive(t *testing.T) {
 		}
 	}
 	check(checker.Default, []pair{{"1 2  \t\r\n3\n\n", "1 2\n3", "AC"}, {" 42", "42", "WA"}, {"1  2", "1 2", "WA"}, {"1\n\n2", "1\n2", "WA"}, {"", "\n", "AC"}, {"42\r", "42", "WA"}})
+	for _, tpl := range checker.Templates()[1:] {
+		t.Run(tpl.File, func(t *testing.T) {
+			if tpl.File == "wcmp.cpp" {
+				check(tpl.Code, []pair{{" 1\n2\t3", "1  2 3", "AC"}, {"a B", "a b", "WA"}, {"01", "1", "WA"}, {"1", "1 2", "WA"}, {"1 2 3", "1 2", "WA"}})
+				return
+			}
+			eps := map[string]string{"rcmp4.cpp": "4", "rcmp6.cpp": "6", "rcmp9.cpp": "9"}[tpl.File]
+			check(tpl.Code, []pair{{"1e-" + eps, "0", "AC"}, {"-2e-" + eps, "0", "WA"}, {"10 -2.5e0\n+3", "1e1 -2.500 3", "AC"},
+				{"1000000000", "1000000000.5", "AC"}, {"1 2", "1", "WA"}, {"1", "1 2", "WA"}, {"nan", "1", "WA"}, {"inf", "1", "WA"}, {"1e99999", "1", "WA"}, {"12x", "12", "WA"}, {"1", "oops", "SE"}})
+		})
+	}
 	check(`#include "testlib.h"
  int main(int argc,char** argv){
  registerTestlibCmd(argc,argv);

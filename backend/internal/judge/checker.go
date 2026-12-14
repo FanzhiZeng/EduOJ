@@ -115,7 +115,16 @@ func (w Worker) acquireChecker(ctx context.Context, code string) (program, func(
 func (w Worker) BuildOne(ctx context.Context) (bool, error) {
 	var id, attempt int64
 	var code string
-	err := w.DB.QueryRowContext(ctx, `WITH next AS (
+	// Reclaim abandoned source text even if the author closed the page.
+	// A build that started near the queue deadline keeps its full lease.
+	err := w.DB.QueryRowContext(ctx, `WITH expired AS (
+ SELECT id FROM checker_builds WHERE status IN ('Pending','Compiling')
+ AND created_at<=now()-interval '90 seconds' AND (status='Pending' OR lease_until<=now())
+ ORDER BY created_at LIMIT 32 FOR UPDATE SKIP LOCKED
+ ), cleaned AS (
+ UPDATE checker_builds b SET status='SE',message='编译服务未及时响应，请重新编译。',code=NULL,lease_until=NULL
+ FROM expired WHERE b.id=expired.id
+ ), next AS (
  SELECT id FROM checker_builds WHERE (status='Pending' OR (status='Compiling' AND lease_until<now()))
  AND created_at>now()-interval '90 seconds'
  ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
@@ -149,7 +158,7 @@ func (w Worker) BuildOne(ctx context.Context) (bool, error) {
 	} else {
 		release(false)
 	}
-	_, err = w.DB.ExecContext(ctx, `UPDATE checker_builds SET status=$1,message=$2,code=NULL,lease_until=NULL WHERE id=$3 AND attempt=$4`, status, message, id, attempt)
+	_, err = w.DB.ExecContext(ctx, `UPDATE checker_builds SET status=$1,message=$2,code=NULL,lease_until=NULL WHERE id=$3 AND attempt=$4 AND status='Compiling'`, status, message, id, attempt)
 	return true, err
 }
 

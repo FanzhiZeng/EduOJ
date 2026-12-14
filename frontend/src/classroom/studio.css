@@ -159,3 +159,10 @@ body:has(.problem-studio[open]) {overflow:hidden}
  .studio-nav button {font-size:.75rem}
  .studio-nav {gap:4px}
 }
+.problem-studio .checker-preset {display:flex;align-items:center;gap:14px;color:var(--ink2);font-weight:500}
+.problem-studio .checker-preset select {flex:1;max-width:260px;padding:7px 10px;min-height:38px}
+.checker-main p[role=status] {margin:0;color:var(--ink2);font-size:.88rem;line-height:1.6}
+@media(max-width:390px){
+ .problem-studio .checker-preset {gap:6px;font-size:.8rem}
+ .problem-studio .checker-preset select {font-size:.84rem;padding-inline:6px}
+}

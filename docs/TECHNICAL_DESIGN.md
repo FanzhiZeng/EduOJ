@@ -2,7 +2,8 @@
 
 ## 019 · 可编程 Checker
 
-- 登录后可读取 `GET /api/v1/checker/template`。作者通过 `POST /api/v1/checker/builds` 提交 `code`，按返回 ID 查询 `GET /api/v1/checker/builds/{id}`。限制每人每分钟 6 次、一个编译槽、源码 64 KiB。只保留当前槽的结果，完成后清空待编译源码。Worker 在普通判题队列空闲时领取任务，租约 35 秒，超时重领使用 attempt 防止旧结果覆盖新结果。90 秒后可替换未完成请求。
+- 登录后可读取 `GET /api/v1/checker/template`。作者通过 `POST /api/v1/checker/builds` 提交 `code`，按返回 ID 查询 `GET /api/v1/checker/builds/{id}`。限制每人每分钟 6 次、一个编译槽、源码 64 KiB。只保留当前槽的结果，完成后清空待编译源码。Worker 在普通判题队列空闲时领取任务，租约 35 秒，超时重领使用 attempt 防止旧结果覆盖新结果。排队 15 秒提示等待。创建满 90 秒且没有有效租约时，查询立即返回 SE，作者可发起新编译。Worker 每次领取前最多清理 32 条超时记录，清空临时源码并保留错误状态。已开工且租约有效的编译可继续执行。
+- 模板接口保留默认源码字段 `code`，新增 `templates` 列表（文件名、名称与源码）。逐词比较要求各项文本完全相同。浮点模板逐项检查 `|实际值 − 标准值| ≤ ε × max(1, |标准值|)`，只接收有限十进制数，可用科学计数法。非法标答判 SE，非法学生输出、少项或多项判 WA。模板选择不增加数据库字段。
 - `checker_code` 只有作者可提交或读取。保存时检查本人最近通过的源码摘要，原已保存代码与内置默认模板例外。旧客户端省略字段不覆盖现有自定义程序。`checker_sources` 用 SHA-256 去重，原题、引用版本与每轮判题绑定 checker_id。已有空引用保留原有 Go 比较逻辑，课程显式升级才接收新版。重判使用发起时的课程配置。
 - 使用 [testlib.h 0.9.52](https://github.com/MikeMirzayanov/testlib/blob/4f3df1d02ff0d5c8c29195b3c7dbec6db45118df/testlib.h) 和 C++17。编译与执行使用单独的 [go-judge 请求](https://github.com/criyle/go-judge/blob/v1.14.2/README.md)。Worker 每进程最多缓存 32 个本节点程序句柄，23 小时过期，文件失效可重新编译。编译 CPU 10 秒、墙钟 15 秒、内存 512 MiB。执行 CPU 2 秒、墙钟 4 秒、内存 256 MiB、单进程，标准输出和标准错误分别限制 16 KiB。
 - 学生程序正常退出后才运行 `./main input output answer`。正常退出码 0 判 AC，非零退出码 1 或 2 判 WA，其他退出码、超时、超内存或异常判 SE。系统错误不计零分，不向学生透传 Checker 输出。时间内存仍按学生程序统计。只有通过和未通过两种有效评分结果，暂不支持部分分 Checker 或交互题。

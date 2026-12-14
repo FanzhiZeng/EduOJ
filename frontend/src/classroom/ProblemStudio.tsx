@@ -254,7 +254,7 @@ export function ProblemStudio({existing,close}:Props){
               <h2>验题检查</h2>
               <ul className="checks">
                 <li><span>题面与判题设置</span><strong>{!saved||dirty?"待保存":"已保存"}</strong></li>
-                <li><span>Checker</span><strong>{checker.valid?(checker.standard?"默认文本比对":"自定义"):"待编译"}</strong></li>
+                <li><span>Checker</span><strong>{checker.valid?checker.name:"待编译"}</strong></li>
                 <li><span>测试数据</span><strong>{hasTests?"待保存":count?count+" 个测试点":"尚未添加"}</strong></li>
                 <li><span>题面样例</span><strong>{training.length?training.length+" 组":"未设置（可选）"}</strong></li>
               </ul>

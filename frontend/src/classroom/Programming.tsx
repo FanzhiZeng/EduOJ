@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { basicSetup } from "codemirror";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -39,7 +39,7 @@ function Draft({exercise,lang,user,onSent,refresh,trial}:{trial:boolean;refresh:
   const host=useRef<HTMLDivElement>(null),editor=useRef<EditorView|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const [conflict,setConflict]=useState(false);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(!host.current)return;
     let doc=template;
     try{doc=localStorage.getItem(storageKey)??template}catch{ /* Storage can be unavailable in private browsing. */ }

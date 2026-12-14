@@ -5,7 +5,19 @@
 1. 备份数据库，确认可恢复，暂停新判题写入并排空任务。先迁移到 019，升级两个节点的判题沙箱配置与 Worker，再升级 API 和前端。**旧 Worker 会忽略 checker_id，不能在新题开始提交后混跑。** 回退前先停写和排空，不能直接用旧 Worker 处理已绑定自定义题的提交。
 2. 核实 `infra/ansible/playbooks/m2a.yml` 中沙箱工作区上限为 96 MiB。单个输入、答案各可达 32 MiB，还要容纳学生输出及程序。不要只更新 API。确认两台 Worker 都能用随包提供的头文件编译，沙箱文件缓存过期为 24 小时。
 3. 在项目根目录执行 `bash infra/ansible/test-m2a.sh both`。重点检查 TestCheckerLive、TestProblemStudio、TestCheckerCacheAndVerdicts 和 TestQuestionBankSecurityConcurrencyUpgradeAndIsolationQA。示例用输入 10、标准答案 3 7，学生输出 4 6 应在求和 Checker 下通过，3 6 应被拒绝。不要在教学库中写入演练数据。
-4. Redis XLEN 包含题库试答，管理员课程判题排查只列课程内提交。独立的 Checker 编译队列在 PostgreSQL 的 checker_builds，排查时仅查看状态、时间和尝试次数。编译服务忙时先检查两个 Worker 和 go-judge，等待超过 90 秒可重试。
+4. Redis XLEN 包含题库试答，管理员课程判题排查只列课程内提交。独立的 Checker 编译队列在 PostgreSQL 的 checker_builds，排查时仅查看状态、时间和尝试次数。编译服务忙时先检查两个 Worker 和 go-judge。模板更新版中，排队 15 秒会显示等待提示。创建 90 秒后没有有效租约的编译可重试，源码在 Worker 恢复领取任务时清理。仍有有效租约的任务可完成本次编译。
+5. 核对登录后的 `GET /api/v1/checker/template`。019 初版只有默认代码，更新版同时提供 5 个模板。仅查状态可用下列只读查询。两台 Worker 都离线时，数据库里可能仍显示未完成的行，恢复后再核对超时计数。
+
+```sql
+SELECT status, count(*) AS total,
+       count(*) FILTER (WHERE created_at <= now() - interval '90 seconds'
+         AND (status = 'Pending' OR lease_until <= now())) AS expired
+FROM checker_builds
+WHERE status IN ('Pending', 'Compiling')
+GROUP BY status;
+```
+
+竞态检测另需启用 CGO 并安装适配当前平台的 C 编译器。在 backend 目录运行 `go test -race ./internal/judge`，普通隔离集成测试无需开启竞态检测。
 
 ## 题库升级与验收 · 018
 

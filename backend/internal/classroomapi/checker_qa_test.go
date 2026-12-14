@@ -142,6 +142,13 @@ func TestCheckerBuildSlotAuthConcurrencyVersionPinAndUnavailableQA(t *testing.T)
 	const customC2 = "// SECRET_CHECKER_C2\nint main(){return 0;}"
 	const uncompiledC3 = "// SECRET_CHECKER_C3\nint main(){return 0;}"
 
+	var tpl struct {
+		Code      string
+		Templates []checker.Template
+	}
+	if err := json.Unmarshal(call("GET", "checker/template", authorTok, nil, 200), &tpl); err != nil || tpl.Code != checker.Default || len(tpl.Templates) != 5 || tpl.Templates[0].Code != tpl.Code {
+		t.Fatalf("missing template catalog %v", err)
+	}
 	var b1 struct{ ID int64 }
 	if err := json.Unmarshal(call("POST", "checker/builds", authorTok, map[string]string{"code": customC1}, 202), &b1); err != nil {
 		t.Fatal(err)
@@ -210,6 +217,30 @@ func TestCheckerBuildSlotAuthConcurrencyVersionPinAndUnavailableQA(t *testing.T)
 	}
 	if err := db.QueryRow("SELECT status,attempt,code IS NULL FROM checker_builds WHERE id=$1", b1.ID).Scan(&st, &attempt, &codeCleared); err != nil || st != "OK" || attempt != 2 || !codeCleared {
 		t.Fatalf("lease recovery: %s %d %v %v", st, attempt, codeCleared, err)
+	}
+	// Late queued builds show a wait message. Never expire a live lease.
+	route := fmt.Sprintf("checker/builds/%d", b1.ID)
+	must("UPDATE checker_builds SET status='Pending',code=$2,created_at=now()-interval '20 seconds' WHERE id=$1", b1.ID, customC1)
+	var delayed struct{ Delayed bool }
+	if err := json.Unmarshal(call("GET", route, authorTok, nil, 200), &delayed); err != nil || !delayed.Delayed {
+		t.Fatal("missing queue delay warning", err)
+	}
+	must("UPDATE checker_builds SET status='Compiling',created_at=now()-interval '95 seconds',lease_until=now()+interval '30 seconds' WHERE id=$1", b1.ID)
+	if ok, err := okWorker.BuildOne(context.Background()); ok || err != nil {
+		t.Fatalf("live build stolen: %v %v", ok, err)
+	}
+	if !bytes.Contains(call("GET", route, authorTok, nil, 200), []byte("Compiling")) {
+		t.Fatal("live compiler reported as expired")
+	}
+	must("UPDATE checker_builds SET lease_until=now()-interval '1 second' WHERE id=$1", b1.ID)
+	if !bytes.Contains(call("GET", route, authorTok, nil, 200), []byte("未及时响应")) {
+		t.Fatal("expired task still shown as running")
+	}
+	if ok, err := okWorker.BuildOne(context.Background()); ok || err != nil {
+		t.Fatalf("expired task retried: %v %v", ok, err)
+	}
+	if err := db.QueryRow("SELECT status,code IS NULL FROM checker_builds WHERE id=$1", b1.ID).Scan(&st, &codeCleared); err != nil || st != "SE" || !codeCleared {
+		t.Fatal("abandoned source not cleared", err)
 	}
 	// Simulate abandoned >90s Pending build -> replacement gets a brand new ID and old ID returns 404.
 	must("UPDATE checker_builds SET status='Pending',code=$2,created_at=now()-interval '95 seconds' WHERE id=$1", b1.ID, customC1)

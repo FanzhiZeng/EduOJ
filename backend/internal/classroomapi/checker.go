@@ -14,7 +14,7 @@ import (
 )
 
 func (s *Server) checkerDefault(w http.ResponseWriter, r *http.Request, u user) {
-	reply(w, 200, map[string]string{"code": checker.Default})
+	reply(w, 200, map[string]any{"code": checker.Default, "templates": checker.Templates()})
 }
 func (s *Server) compileChecker(w http.ResponseWriter, r *http.Request, u user) {
 	var b struct {
@@ -34,7 +34,8 @@ func (s *Server) compileChecker(w http.ResponseWriter, r *http.Request, u user) 
 	err := s.DB.QueryRowContext(r.Context(), `INSERT INTO checker_builds(owner_id,digest,code) VALUES($1,$2,$3)
  ON CONFLICT(owner_id) DO UPDATE SET id=DEFAULT,code=excluded.code,digest=excluded.digest,status='Pending',
  created_at=now(),message='',lease_until=NULL,attempt=0
- WHERE checker_builds.status NOT IN ('Pending','Compiling') OR checker_builds.created_at<now()-interval '90 seconds'
+ WHERE checker_builds.status NOT IN ('Pending','Compiling') OR (checker_builds.created_at<=now()-interval '90 seconds'
+ AND (checker_builds.status='Pending' OR checker_builds.lease_until<=now()))
  RETURNING id`, u.ID, checker.Digest(b.Code), b.Code).Scan(&build)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, 409, "已有 Checker 正在编译，请稍后再试")
@@ -47,7 +48,12 @@ func (s *Server) compileChecker(w http.ResponseWriter, r *http.Request, u user) 
 	reply(w, 202, map[string]int64{"id": build})
 }
 func (s *Server) checkerResult(w http.ResponseWriter, r *http.Request, u user) {
-	s.queryJSON(w, r, `SELECT jsonb_build_object('status',status,'message',message)
+	s.queryJSON(w, r, `SELECT CASE
+ WHEN status IN ('Pending','Compiling') AND created_at<=now()-interval '90 seconds'
+      AND (status='Pending' OR lease_until<=now())
+ THEN jsonb_build_object('status','SE','message','编译服务未及时响应，请重新编译。')
+ ELSE jsonb_build_object('status',status,'message',message,
+ 'delayed',status='Pending' AND created_at<=now()-interval '15 seconds') END
  FROM checker_builds WHERE id=$1 AND owner_id=$2`, id(r), u.ID)
 }
 
