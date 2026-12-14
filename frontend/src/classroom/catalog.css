@@ -188,7 +188,6 @@
 .classroom .account-page small {color:var(--subtle);line-height:1.55}
 @media(max-width:38rem) {
   .classroom .account-page .panel {padding:16px}
-  .classroom .users-page .panel {padding:0;border:0}
 }
 
 .account-page .user-table th:last-child {width:38%}
@@ -204,3 +203,20 @@
 .reset-dialog input[readonly] {font: .95rem ui-monospace,monospace;background:#f5f8fc}
 .reset-actions {justify-content:flex-end;margin-top:1rem}
 .reset-actions button {margin:0}
+
+.admin-title,.admin-tabs {display:flex;align-items:center}
+.admin-title {justify-content:space-between;gap:.75rem}
+.classroom .admin-title h1 {margin:0}
+.admin-tabs {gap:clamp(1rem,4vw,2rem);margin:1.25rem 0 1.5rem;border-bottom:1px solid var(--rule)}
+.classroom .admin-tabs button.quiet {
+  min-height:46px;margin:0 0 -1px;padding:.6rem 0;
+  color:var(--subtle);font-weight:550;border-radius:0;border-bottom:3px solid transparent
+}
+.classroom .admin-tabs button.quiet[aria-selected=true] {color:var(--primary);border-bottom-color:currentColor}
+.classroom .admin-tabs button.quiet:hover {color:var(--primary)}
+.admin-tabs button:focus-visible {outline:2px solid var(--primary);outline-offset:3px}
+@media(max-width:38rem) {
+  .classroom .admin-page .panel {padding:0;border:0}
+  .classroom .admin-title h1 {font-size:1.5rem}
+  .classroom .admin-tabs button.quiet {font-size:.94rem}
+}

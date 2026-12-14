@@ -9,7 +9,7 @@ import { AdminPanel, Profile, PasswordForm } from "./AdminPanel";
 import Markdown from "react-markdown";
 import { Account, api, ApiError, Course, Detail, explain, forgetSession, login, logout, register, Verdict } from "./api";
 import { binary } from "./api";
-import { UserManagement, ManageCourse, JoinCode, Chapters } from "./Management";
+import { ManageCourse, JoinCode, Chapters } from "./Management";
 import type { Format } from "./Courseware";
 const Programming=lazy(()=>import("./Programming").then(m=>({default:m.Programming})));
 const ChoiceEditor=lazy(()=>import("./Choices").then(m=>({default:m.ChoiceEditor})));
@@ -215,13 +215,17 @@ function CoursePage({ course, user, back, slot }: {
 
   useEffect(()=>{
     if (!data) return;
-    if (preview) { setPreviewLesson(current?.id); return; }
-    setSelected(current?.id);
+    // A click can select a new lesson before this render's effect runs.
+    if (preview) {
+      setPreviewLesson(prev=>prev===previewLesson ? current?.id : prev);
+      return;
+    }
+    setSelected(prev=>prev===selected ? current?.id : prev);
     try {
       if (current) sessionStorage.setItem(positionKey,String(current.id));
       else sessionStorage.removeItem(positionKey);
     } catch { /* navigation still works when storage is blocked */ }
-  },[data,current?.id,positionKey,preview]);
+  },[data,current?.id,positionKey,preview,selected,previewLesson]);
 
   // Keep only drafts for exercises in the current authorized projection.
   useEffect(()=>{
@@ -335,14 +339,14 @@ function Courses({select, user}: {select:(id:number)=>void; user?:Account}) {
 }
 
 export function Classroom(){
-  const [accountPage,setAccountPage]=useState<"profile"|"users">();
+  const [profile,setProfile]=useState(false);
   const [homeVersion,resetHome]=useState(0);
   const [slot,setSlot]=useState<HTMLDivElement|null>(null);
   const [guest,setGuest]=useState(false),[admin,setAdmin]=useState(false), [notice,setNotice]=useState("");
   const [user,setUser]=useState<Account>(),[boot,setBoot]=useState(true),[error,setError]=useState(""),[course,setCourse]=useState<number>();
   useEffect(()=>{const c=new AbortController();api<Account>("/me","GET",undefined,c.signal).then(u=>{if(!c.signal.aborted)setUser(u);}).catch(e=>{if(!c.signal.aborted && !(e instanceof ApiError&&e.status===401))setError(explain(e));}).finally(()=>{if(!c.signal.aborted)setBoot(false);});return()=>c.abort();},[]);
   const status = window.location.pathname==="/status" && user?.global_role==="admin";
-  const title = boot ? "EduOJ" : user?.must_change_password ? "设置新密码" : status ? "集群状态" : accountPage==="profile" ? "个人中心" : accountPage==="users" ? "用户管理" : admin ? "管理员后台" : course ? "课程内容" : user ?
+  const title = boot ? "EduOJ" : user?.must_change_password ? "设置新密码" : status ? "集群状态" : profile ? "个人中心" : admin ? "管理员后台" : course ? "课程内容" : user ?
     (user.global_role === "admin" ? "全部课程" : "我的课程") : guest ? "公开课程" : "登录";
   useEffect(() => { document.title = title === "EduOJ" ? title : title + " · EduOJ"; }, [title]);
 
@@ -350,7 +354,7 @@ export function Classroom(){
     forgetSession();clearAccount();setNotice("密码已更新，请用新密码重新登录。");
   }
   function clearAccount() {
-    setAccountPage(undefined);
+    setProfile(false);
     setAdmin(false);
     setCourse(undefined);
     setGuest(false);
@@ -374,20 +378,19 @@ export function Classroom(){
   const visitor: Account = {id:0,username:"",display_name:"",global_role:"guest"};
   return <div className="classroom">
     <SiteHeader courseSlot={setSlot} home={()=>{
-      setAccountPage(undefined);setAdmin(false);setCourse(undefined);resetHome(n=>n+1);
+      setProfile(false);setAdmin(false);setCourse(undefined);resetHome(n=>n+1);
     }} user={user} guest={guest} admin={admin} boot={boot}
       toggleGuest={()=>{setCourse(undefined);setGuest(!guest);setNotice("");}}
-      openAccount={view=>{setCourse(undefined);setAdmin(false);setAccountPage(view);}}
-      toggleAdmin={()=>{setAccountPage(undefined);setCourse(undefined);setAdmin(!admin);}}
+      openProfile={()=>{setCourse(undefined);setAdmin(false);setProfile(true);}}
+      toggleAdmin={()=>{setProfile(false);setCourse(undefined);setAdmin(!admin);}}
       signOut={signOut} />
     {notice && <p className="account-notice" role="status">{notice}</p>}
     {error && <p className="account-notice" role="alert">{error}</p>}
     {boot ? <main role="status">正在读取会话…</main>
       : !user && !guest ? <Login success={u=>{setError("");setNotice("");setUser(u);}}/>
-      : user && accountPage==="profile" ? <Profile user={user} signedOut={afterPasswordChange}
+      : user && profile ? <Profile user={user} signedOut={afterPasswordChange}
           updated={name=>setUser(old=>old?.id===user.id?{...old,display_name:name}:old)}/>
-      : user?.global_role==="admin" && accountPage==="users" ? <main className="account-page users-page"><UserManagement standalone/></main>
-      : admin && user?.global_role==="admin" ? <AdminPanel signedOut={afterPasswordChange}/>
+      : admin && user?.global_role==="admin" ? <AdminPanel signedOut={afterPasswordChange} back={()=>setAdmin(false)}/>
       : course ? <CoursePage slot={slot} key={course} course={course} user={user ?? visitor} back={()=>setCourse(undefined)}/>
       : <Courses key={homeVersion} select={setCourse} user={user}/>}
   </div>;

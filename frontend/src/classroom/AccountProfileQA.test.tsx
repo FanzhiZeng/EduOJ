@@ -199,14 +199,11 @@ describe("Account profile, password rotation, role menus and /status QA (afe7a08
     render(<Classroom />);
     await screen.findByRole("heading", { name: "全部课程" });
 
-    // Switch across 用户管理 -> 管理员后台 -> submit password rotation via /admin/password.
     fireEvent.click(screen.getByRole("button", { name: "账号菜单" }));
-    fireEvent.click(screen.getByRole("button", { name: "用户管理" }));
-    expect(await screen.findByRole("heading", { name: "用户管理" })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "账号菜单" }));
+    expect(screen.queryByRole("button", { name: "用户管理" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "管理员后台" }));
     expect(await screen.findByRole("heading", { name: "管理员后台" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "修改密码" }));
 
     fireEvent.change(screen.getByLabelText("当前密码"), { target: { value: "admin-current-123" } });
     fireEvent.change(screen.getByLabelText("新密码"), { target: { value: "admin-rotated-456" } });

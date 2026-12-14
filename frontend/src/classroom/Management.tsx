@@ -58,7 +58,7 @@ function PasswordReset({target,close}:{target:ManagedUser;close:()=>void}) {
   </dialog>;
 }
 
-export function UserManagement({standalone=false}:{standalone?:boolean}={}){
+export function UserManagement(){
   const [query,setQuery]=useState(""),[search,setSearch]=useState("");
   const [tick,setTick]=useState(0),[error,setError]=useState("");
   const [users,setUsers]=useState<ManagedUser[]>([]);
@@ -76,7 +76,7 @@ export function UserManagement({standalone=false}:{standalone?:boolean}={}){
     catch(e){setError(explain(e))}
   }
   return <section className="panel">
-    {standalone?<h1>用户管理</h1>:<h2>用户管理</h2>}
+    <h2>用户管理</h2>
     <form onSubmit={e=>{e.preventDefault();setSearch(query.trim());setTick(n=>n+1)}}>
       <label>查询用户名或邮箱<input value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <button>查询用户</button>

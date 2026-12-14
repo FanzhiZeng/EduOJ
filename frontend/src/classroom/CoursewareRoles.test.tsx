@@ -295,6 +295,7 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     fireEvent.click(await screen.findByRole("button", { name: "账号菜单" }));
     fireEvent.click(await screen.findByRole("button", { name: "管理员后台" }));
     expect(await screen.findByRole("heading", { name: "管理员后台" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "修改密码" }));
 
     fireEvent.change(screen.getByLabelText("当前密码"), { target: { value: "old-admin-pass-123" } });
     fireEvent.change(screen.getByLabelText("新密码"), { target: { value: "new-admin-pass-456" } });

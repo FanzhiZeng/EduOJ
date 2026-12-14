@@ -24,7 +24,7 @@ it("confirms only an active user, clears operator input on rejection and discard
     if(writes.length===1)return new Response(JSON.stringify({message:"验证失败"}),{status:403});
     return ok({temporary_password:"ephemeral-fixture-only"});
   }));
-  render(<UserManagement standalone/>);
+  render(<UserManagement/>);
   fireEvent.click(await screen.findByRole("button",{name:"重置密码"}));
   fireEvent.click(btn("取消"));
   expect(writes).toHaveLength(0);

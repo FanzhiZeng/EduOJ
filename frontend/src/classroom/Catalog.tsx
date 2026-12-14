@@ -11,12 +11,12 @@ type HeaderProps = {
   admin: boolean;
   boot: boolean;
   toggleGuest: () => void;
-  openAccount?: (view:"profile"|"users")=>void;
+  openProfile?: ()=>void;
   toggleAdmin: () => void;
   signOut: () => Promise<void>;
 };
 
-export function SiteHeader({ user, guest, admin, boot, toggleGuest, toggleAdmin, signOut, courseSlot, home, openAccount }: HeaderProps) {
+export function SiteHeader({ user, guest, admin, boot, toggleGuest, toggleAdmin, signOut, courseSlot, home, openProfile }: HeaderProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const profile = useRef<HTMLDivElement>(null);
@@ -60,8 +60,7 @@ export function SiteHeader({ user, guest, admin, boot, toggleGuest, toggleAdmin,
         </button>
         <div id="profile-links" hidden={!open}>
           <span>{name}</span>
-          <button onClick={()=>{if(canLeaveEditor()){close();openAccount?.("profile")}}}>个人中心</button>
-          {user.global_role==="admin" && <button onClick={()=>{if(canLeaveEditor()){close();openAccount?.("users")}}}>用户管理</button>}
+          <button onClick={()=>{if(canLeaveEditor()){close();openProfile?.()}}}>个人中心</button>
           {user.global_role === "admin" && <button onClick={()=>{if(canLeaveEditor()){close(); toggleAdmin();}}}>
             {admin ? "课程首页" : "管理员后台"}
           </button>}

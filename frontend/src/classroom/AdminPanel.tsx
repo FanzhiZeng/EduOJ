@@ -1,10 +1,36 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { CreateCourse, UserManagement } from "./Management";
 import { api, explain, type Account } from "./api";
 
-export function AdminPanel({ signedOut }: { signedOut: () => void }) {
-  return <main className="account-page"><h1>管理员后台</h1><CreateCourse/><UserManagement/>
-    <PasswordForm signedOut={signedOut} admin/>
+const sections = ["用户管理", "创建课程", "修改密码"] as const;
+
+export function AdminPanel({signedOut,back}:{signedOut:()=>void;back:()=>void}) {
+  const [selected,setSelected]=useState(0);
+  function navigate(event:KeyboardEvent<HTMLButtonElement>,index:number) {
+    const n=sections.length;
+    const next=event.key==="Home"?0:event.key==="End"?n-1:
+      event.key==="ArrowRight"?(index+1)%n:event.key==="ArrowLeft"?(index+n-1)%n:undefined;
+    if(next===undefined)return;
+    event.preventDefault();
+    document.getElementById("admin-tab-"+next)?.focus();
+  }
+  return <main className="account-page admin-page">
+    <div className="admin-title">
+      <h1>管理员后台</h1>
+      <button className="quiet" onClick={back}>返回课程</button>
+    </div>
+    <div role="tablist" aria-label="后台功能" className="admin-tabs">
+      {sections.map((name,i)=><button type="button" role="tab" key={name} className="quiet"
+        id={"admin-tab-"+i} aria-selected={i===selected} tabIndex={i===selected?0:-1}
+        onKeyDown={e=>navigate(e,i)} onFocus={()=>setSelected(i)} onClick={()=>setSelected(i)}>
+        {name}
+      </button>)}
+    </div>
+    <div role="tabpanel" aria-labelledby="admin-tab-0" hidden={selected!==0}><UserManagement/></div>
+    <div role="tabpanel" aria-labelledby="admin-tab-1" hidden={selected!==1}><CreateCourse/></div>
+    <div role="tabpanel" aria-labelledby="admin-tab-2" hidden={selected!==2}>
+      {selected===2&&<PasswordForm signedOut={signedOut} admin/>}
+    </div>
   </main>;
 }
 

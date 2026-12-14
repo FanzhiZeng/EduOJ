@@ -45,13 +45,20 @@ it("updates just the signed-in display name, checks confirmation, and leaves on 
   await screen.findByText("登录 EduOJ");
   expect(writes[1]).toEqual(["POST","/api/v1/me/password",{current_password:"current-test-only",new_password:"new-test-only-2026"}]);
 });
-it("offers an administrator a direct user list and status link",async()=>{
+it("keeps user management in the admin panel and supports keyboard navigation",async()=>{
   account("admin");
   fireEvent.click(await screen.findByRole("button",{name:"账号菜单"}));
   expect(screen.getByRole("link",{name:"集群状态"}).getAttribute("href")).toBe("/status");
-  fireEvent.click(btn("用户管理"));
-  await screen.findByRole("heading",{name:"用户管理"});
-  expect(screen.queryByText("创建课程")).toBeNull();
+  expect(screen.queryByRole("button",{name:"用户管理"})).toBeNull();
+  fireEvent.click(btn("管理员后台"));
+  const users=await screen.findByRole("tab",{name:"用户管理",selected:true});
+  expect(screen.getByRole("tabpanel",{name:"用户管理"})).toBeTruthy();
+  expect(screen.queryByRole("heading",{name:"创建课程"})).toBeNull();
+  fireEvent.keyDown(users,{key:"ArrowRight"});
+  expect(document.activeElement).toBe(screen.getByRole("tab",{name:"创建课程",selected:true}));
+  expect(screen.getByRole("heading",{name:"创建课程"})).toBeTruthy();
+  fireEvent.click(btn("返回课程"));
+  await screen.findByRole("heading",{name:"全部课程"});
 });
 it("does not render cluster status via a direct URL for ordinary users",async()=>{
   window.history.replaceState(null,"","/status");
