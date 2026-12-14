@@ -3,42 +3,20 @@ package classroomapi_test
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
-
-	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/redis/go-redis/v9"
 
 	"eduoj.local/backend/internal/accounts"
 	"eduoj.local/backend/internal/classroomapi"
 	"eduoj.local/backend/internal/storage"
-	"eduoj.local/backend/internal/teaching"
 )
 
 func TestAccountProfileAndPasswordSecurityQA(t *testing.T) {
-	dsn, redisAddr := os.Getenv("EDUOJ_TEST_DSN"), os.Getenv("EDUOJ_TEST_REDIS")
-	if dsn == "" || redisAddr == "" {
-		t.Skip("set EDUOJ_TEST_DSN and EDUOJ_TEST_REDIS to run isolated account security QA")
-	}
 	ctx := context.Background()
-	db, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := teaching.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
-	rdb := redis.NewClient(&redis.Options{Network: "unix", Addr: redisAddr})
-	defer rdb.Close()
-	if err := rdb.Ping(ctx).Err(); err != nil {
-		t.Fatal(err)
-	}
+	db, rdb := openIsolatedResetLab(t)
 	if _, err := accounts.EnsureAdmin(ctx, db, func() (string, error) { return "admin-init-pass-1234", nil }); err != nil {
 		t.Fatal(err)
 	}

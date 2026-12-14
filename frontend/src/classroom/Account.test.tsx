@@ -11,7 +11,8 @@ function account(global_role:string){
   const ok=(data:unknown)=>new Response(JSON.stringify({code:0,data}));
   vi.stubGlobal("fetch",vi.fn(async(url:string,init:RequestInit)=>{
     if(init.method==="GET"&&url.endsWith("/me"))return ok(me);
-    if(url.endsWith("/courses")||url.includes("/admin/users?"))return ok([]);
+    if (url.endsWith("/courses")) return ok([]);
+    if (url.includes("/admin/users?")) return ok({page:1,page_size:20,total:0,items:[]});
     const body=JSON.parse(String(init.body));
     writes.push([init.method,url,body]);
     if(url.endsWith("/me"))return ok({...me,display_name:body.display_name});

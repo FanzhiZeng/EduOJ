@@ -187,7 +187,8 @@ describe("Account profile, password rotation, role menus and /status QA (afe7a08
       "fetch",
       vi.fn(async (url: string) => {
         if (url.endsWith("/me")) return ok(me);
-        if (url.endsWith("/courses") || url.includes("/admin/users?")) return ok([]);
+        if (url.endsWith("/courses")) return ok([]);
+        if (url.includes("/admin/users?")) return ok({page:1,page_size:20,total:0,items:[]});
         if (url.endsWith("/admin/password") || url.endsWith("/me/password")) {
           endpoints.push(url);
           return ok(null);

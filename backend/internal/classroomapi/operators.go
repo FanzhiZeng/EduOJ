@@ -2,28 +2,12 @@ package classroomapi
 
 import (
 	"net/http"
-	"strings"
 )
 
 // Membership assignment and account deactivation both affect the invariant
 // that every active course has an active teacher. Serialize these rare writes.
 const rosterLock = "SELECT pg_advisory_xact_lock(10837294)"
 
-func (s *Server) users(w http.ResponseWriter, r *http.Request, u user) {
-	if u.GlobalRole != "admin" {
-		fail(w, 403, "需要全局管理员权限")
-		return
-	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len(q) > 160 {
-		fail(w, 400, "查询过长")
-		return
-	}
-	s.queryJSON(w, r, `SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY id),'[]') FROM (
-      SELECT id,username,display_name,is_active,global_role,password_version FROM users
-      WHERE $1='' OR strpos(lower(username),lower($1))>0 OR strpos(lower(email),lower($1))>0
-      ORDER BY id LIMIT 100) v`, q)
-}
 func (s *Server) setUserActive(w http.ResponseWriter, r *http.Request, u user) {
 	if u.GlobalRole != "admin" {
 		fail(w, 403, "需要全局管理员权限")

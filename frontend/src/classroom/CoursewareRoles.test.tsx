@@ -281,8 +281,8 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
       if (input === "/api/v1/courses") {
         return Promise.resolve(jsonResponse([]));
       }
-      if (input === "/api/v1/admin/users?q=") {
-        return Promise.resolve(jsonResponse([{ id: 1, username: "eduoj_admin", display_name: "平台管理员", is_active: true, global_role: "admin" }]));
+      if (input.startsWith("/api/v1/admin/users?")) {
+        return Promise.resolve(jsonResponse({page:1,page_size:20,total:1,items:[{ id: 1, username: "eduoj_admin", display_name: "平台管理员", is_active: true, global_role: "admin" }]}));
       }
       if (input === "/api/v1/admin/password" && init?.method === "POST") {
         passwordChanged = true;

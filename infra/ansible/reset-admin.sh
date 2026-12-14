@@ -12,8 +12,10 @@ state="$HOME/.config/eduoj/m2a"
 binary="$repo/backend/bin/eduoj-admin-reset"
 test -x "$binary" || { echo "请先构建 eduoj-admin-reset。" >&2; exit 1; }
 umask 077
-# Verify sudo privileges without running project code as root or caching a ticket.
+mkdir -p -- "$state"
+# Require fresh validation, then explicitly invalidate this terminal's ticket.
 /usr/bin/sudo -k -v
+/usr/bin/sudo -k
 exec 9>"$state/admin-delivery.lock"
 flock -n 9 || { echo "另一个管理员凭据操作正在进行。" >&2; exit 1; }
 EDUOJ_BOOTSTRAP_DIR="$state" python3 - "$binary" <<'PY'

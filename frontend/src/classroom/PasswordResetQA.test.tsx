@@ -54,7 +54,7 @@ describe("Password reset and forced rotation QA (eb242e8)", () => {
       vi.fn(async (input: string, init?: RequestInit) => {
         const method = init?.method ?? "GET";
         if (method === "GET" && input.startsWith("/api/v1/admin/users")) {
-          return ok([
+          return ok({page:1,page_size:20,total:4,items:[
             admin,
             {
               id: 2,
@@ -80,7 +80,7 @@ describe("Password reset and forced rotation QA (eb242e8)", () => {
               is_active: false,
               password_version: 3,
             },
-          ]);
+          ]});
         }
         if (method === "POST" && input === "/api/v1/admin/users/7/reset-password") {
           resetAttempt++;
@@ -141,6 +141,8 @@ describe("Password reset and forced rotation QA (eb242e8)", () => {
 
     const receiptInput = (await screen.findByDisplayValue("qa-temp-secret-32-chars-fixture!")) as HTMLInputElement;
     expect(receiptInput.readOnly).toBe(true);
+    fireEvent(document.querySelector("dialog.reset-dialog")!, new Event("cancel", { cancelable: true }));
+    expect(screen.getByDisplayValue("qa-temp-secret-32-chars-fixture!")).toBe(receiptInput);
     expect(sentPayloads[0].body).toEqual({ current_password: "operator-secret-1", password_version: 9 });
     expect(sentPayloads[2].body).toEqual({ current_password: "operator-secret-3", password_version: 10 });
 

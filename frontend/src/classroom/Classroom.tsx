@@ -1,3 +1,4 @@
+import { useLoad } from "./useLoad";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Grades } from "./Grades";
 import { MySubmissions } from "./MySubmissions";
@@ -25,19 +26,6 @@ import { canLeaveEditor, CourseOutline, LessonSteps, orderedLessons, type View }
 import type { Language } from "./api";
 import "./workspace.css";
 import "./teaching.css";
-
-function useLoad<T>(path: string, revision = 0) {
-  const [state, set] = useState<{key:string; data?:T; error?:string}>({key:""});
-  const key = path + ":" + revision;
-  useEffect(() => {
-    const controller = new AbortController();
-    api<T>(path,"GET",undefined,controller.signal).then(data => {
-      if (!controller.signal.aborted) set({key,data});
-    }).catch(e => { if (!controller.signal.aborted) set({key,error:explain(e)}); });
-    return () => controller.abort();
-  },[key,path]);
-  return state.key === key ? state : {key};
-}
 
 function Login({ success }: {success:(u:Account)=>void}) {
   const [signup, setSignup] = useState(false), [busy,setBusy] = useState(false), [error,setError] = useState("");

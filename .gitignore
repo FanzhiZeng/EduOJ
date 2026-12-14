@@ -6,4 +6,6 @@
 .env.local
 /docs/response.md
 /docs/comment.md
+/docs/response_full.md
+/docs/comment_full.md
 /.artifacts/

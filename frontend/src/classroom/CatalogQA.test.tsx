@@ -255,7 +255,7 @@ describe("Catalog and SiteHeader QA (Batch 1)", () => {
         if (url.endsWith("/courses")) {
           return reply(signedInAs?.global_role === "admin" ? courses : [courses[0]]);
         }
-        if (url.includes("/admin/users")) return reply([]);
+        if (url.includes("/admin/users?")) return reply({page:1,page_size:20,total:0,items:[]});
         if (url.endsWith("/admin/password") && init?.method === "POST") {
           signedInAs = null;
           return reply(null);

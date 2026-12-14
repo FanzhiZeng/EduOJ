@@ -19,7 +19,7 @@ it("confirms only an active user, clears operator input on rejection and discard
   const writes:unknown[]=[];
   const user={...admin,username:"student",id:7,global_role:"user",display_name:"Student",password_version:9};
   vi.stubGlobal("fetch",vi.fn(async(path:string,init:RequestInit)=>{
-    if(init.method==="GET")return ok([admin,user,{...user,id:8,username:"disabled",is_active:false}]);
+    if(init.method==="GET")return ok({items:[admin,user,{...user,id:8,username:"disabled",is_active:false}],page:1,page_size:20,total:3});
     writes.push([path,init.method,JSON.parse(String(init.body))]);
     if(writes.length===1)return new Response(JSON.stringify({message:"验证失败"}),{status:403});
     return ok({temporary_password:"ephemeral-fixture-only"});
@@ -28,7 +28,7 @@ it("confirms only an active user, clears operator input on rejection and discard
   fireEvent.click(await screen.findByRole("button",{name:"重置密码"}));
   fireEvent.click(btn("取消"));
   expect(writes).toHaveLength(0);
-  fireEvent.click(btn("重置密码"));
+  fireEvent.click(await screen.findByRole("button",{name:"重置密码"}));
   const submit=()=>{
     fireEvent.change(screen.getByLabelText("你的管理员密码"),{target:{value:"operator-fixture"}});
     fireEvent.click(btn("确认重置"));

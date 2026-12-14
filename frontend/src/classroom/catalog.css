@@ -190,10 +190,8 @@
   .classroom .account-page .panel {padding:16px}
 }
 
-.account-page .user-table th:last-child {width:38%}
 .user-actions,.reset-actions {display:flex;align-items:center;flex-wrap:wrap;gap:0 1.2rem}
 .classroom .account-page .user-actions button {margin:0;min-height:40px;white-space:nowrap}
-.classroom .user-actions button:last-child:not(:first-child) {color:#9b3432}
 .reset-dialog {width:min(28rem,calc(100vw - 2rem));max-height:90dvh;overscroll-behavior:contain;
   border:1px solid var(--rule);border-radius:15px;padding:clamp(16px,4vw,28px);
   color:var(--ink);box-shadow:0 16px 56px #101f3833;overflow-wrap:anywhere}
@@ -219,4 +217,66 @@
   .classroom .admin-page .panel {padding:0;border:0}
   .classroom .admin-title h1 {font-size:1.5rem}
   .classroom .admin-tabs button.quiet {font-size:.94rem}
+}
+
+/* Admin directory */
+.classroom .admin-page {max-width:960px}
+.directory .dir-heading,.dir-footer,.dir-paging,.dir-history li>div {
+  display:flex;align-items:center;justify-content:space-between;gap:.75rem
+}
+.directory .dir-heading h2 {margin:0}
+.classroom .dir-filters {
+  display:grid;grid-template-columns:minmax(0,1fr) 8rem 10.5rem auto;gap:.7rem;
+  margin-top:1.25rem;align-items:center
+}
+.classroom .directory :is(input[type=search],select) {
+  font:inherit;font-size:.94rem;color:var(--ink);background:white;border-color:#a9b6ca;
+  height:44px;padding:0 .65rem
+}
+.classroom .directory button {margin:0;min-height:40px}
+.classroom .directory :is(input,select):focus-visible {outline:2px solid var(--primary);outline-offset:2px}
+.classroom .directory .dir-filters button {min-height:44px;padding:.5rem 1.4rem}
+.classroom .directory .user-table {margin-block:1.3rem .8rem}
+.directory .user-table :is(th,td) {padding:.85rem .7rem;border-color:var(--rule)}
+.directory .user-table small {display:block;font-weight:400;margin-top:.18rem}
+.directory .user-table strong {font-weight:600}
+.directory .user-table thead th {background:#f5f7fb;color:var(--subtle);font-size:.88rem}
+.directory .user-table thead th:first-child {width:35%}
+.directory .user-table thead th:last-child {width:40%;text-align:right}
+.directory .user-actions {justify-content:flex-end;gap:0 1rem}
+.classroom .directory .user-actions .deactivate {color:#9b3432}
+.dir-state {display:inline-flex;align-items:center;gap:.45em;font-size:.9rem}
+.dir-state::before {content:"";height:.5em;width:.5em;border-radius:50%;background:currentColor}
+.dir-state.enabled {color:#127352}
+.dir-state.disabled,.dir-state.ended {color:var(--subtle)}
+.dir-state.pending,.directory .user-table .dir-pending {color:#8c5000}
+.dir-state.expired,.directory .user-table .dir-expired {color:#a12431}
+.classroom .account-page .dir-footer select {width:auto}
+.dir-footer {flex-wrap:wrap}
+.dir-paging {font-size:.925rem;gap:1rem;color:var(--subtle)}
+.dir-paging button:disabled {opacity:.55;cursor:default}
+.dir-empty {text-align:center;padding:1.8rem 0}
+.dir-history ol {list-style:none;padding:0}
+.dir-history li {padding:.85rem 0;border-bottom:1px solid var(--rule)}
+.dir-history strong {min-width:0}
+.dir-history .dir-state {flex-shrink:0}
+.dir-history small {display:block;margin-top:.35rem}
+@media(max-width:46rem) {
+  .classroom .dir-filters {grid-template-columns:1fr 1fr auto;gap:.55rem}
+  .dir-filters input[type=search] {grid-column:1/-1}
+  .classroom .directory .dir-filters button {padding:.5rem .9rem}
+  .classroom .directory select {font-size:.88rem;padding:0 .25rem}
+  .directory .user-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .directory .user-table,.directory .user-table tbody {display:block}
+  .directory .user-table tr {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(6rem,36%);
+    align-items:start;padding:.85rem 0 .2rem;border-bottom:1px solid var(--rule)
+  }
+  .directory .user-table tr:first-child {border-top:1px solid var(--rule)}
+  .directory .user-table :is(th,td) {border:0;padding:0}
+  .directory .user-table td {text-align:right}
+  .directory .user-table td:last-child {grid-column:1/-1}
+  .directory .user-actions {gap:0 1.2rem}
+  .classroom .directory .user-actions button {min-height:44px}
+  .dir-paging {gap:.6rem;font-size:.87rem}
 }
