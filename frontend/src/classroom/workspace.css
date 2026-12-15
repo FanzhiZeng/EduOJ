@@ -130,20 +130,27 @@ body:has(.outline-drawer[open]) {overflow:hidden}
 }
 .workspace .row-preview,.lesson-preview .preview-actions {justify-content:space-between}
 .lesson-preview {
-  width:min(800px,95vw);max-width:95vw;height:88dvh;max-height:92vh;
+  box-sizing:border-box;width:min(866px,95vw);max-width:95vw;height:88dvh;max-height:92vh;
   margin:auto;padding:0 clamp(14px,3vw,32px) 30px;
   border:1px solid var(--rule);border-radius:16px;background:white;color:var(--ink);overscroll-behavior:contain;
 }
 .lesson-preview::backdrop {background:#10274366}
 .lesson-preview .preview-head {position:sticky;top:0;background:white;padding:14px 0 0;z-index:4}
+.lesson-preview .preview-actions {padding-bottom:8px;gap:6px}
 .lesson-preview .preview-actions button {margin:0}
+.classroom .workspace .lesson-preview .preview-actions button {font-size:.88rem;padding:8px 12px;min-height:38px}
+.classroom .workspace .lesson-preview .preview-switch {margin-inline-start:auto}
+@media(max-width:440px){
+  .lesson-preview .preview-actions strong {flex-basis:100%}
+  .classroom .workspace .lesson-preview .preview-switch {margin-inline-start:0}
+}
 .lesson-preview .lesson-steps {position:static}
 .lesson-preview .lesson-heading {margin:.5em 0}
 @media(max-width:440px){
   .classroom .workspace .lesson-steps button {padding-inline:8px;font-size:.82rem}
   .workspace .lesson-steps {font-size:.78rem}
   .lesson-preview .preview-actions {font-size:.85rem}
-  .lesson-preview {width:100%;max-width:100%;height:100dvh;max-height:100dvh;border:none;border-radius:0}
+  .lesson-preview {width:100%;max-width:100%;height:100dvh;max-height:100dvh;border:none;border-radius:0;padding-top:10px}
 }
 
 .workspace .choice-answer fieldset {margin:0;padding:0;border:0}

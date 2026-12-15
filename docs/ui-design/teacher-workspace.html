@@ -663,6 +663,12 @@ function student(){
  const c=C(),author=preview.mode==='author',items=readerLessons(preview.mode);
  const n=items.findIndex(x=>x.id===preview.id),l=items[n];
  const heading=`<div class="row"><h1>${esc(c.name)}</h1>${tag()}</div>`;
+ const comparing=preview.mode==='lessonStudent';
+ const back=b("backToTeacher","返回教师预览","back","outline");
+ if(comparing&&!l){
+   const reason=!L(preview.id)?'新课时尚未保存，学生暂时看不到。':!c.live?'学习入口尚未开放。':'此课时对学生不可见。';
+   return `<main class="reader stack">${heading}<div class="row note"><span role="status">${reason}</span>${back}</div></main>`
+ }
  if(!l)return `<main class="reader stack">${heading}${!c.live?flow('学习入口尚未开放','<p>当前没有可以阅读的课时。</p>'):flow('暂时没有可见课时','<p>请等待教学团队开放课程内容。</p>')}</main>`;
  const qs=l.qs.filter(q=>author||q.visible);
  const reason=!c.live?'尚未开课':!l.visible?'课时已隐藏':!valid(l)?'所属章节已隐藏':!l.asset?'课件已隐藏':'';
@@ -672,7 +678,9 @@ function student(){
  return `<div class="reader-layout"><aside class="read-rail">${readerDirectory(items,l)}</aside>
  <main class="reader stack">
  ${heading}
- ${author?`<p class="note ${tips.length?'warnbox':''}">教师预览${tips.length?' · '+tips.join(' · '):''}。学生实际可见范围请在「学生预览」中查看。</p>`:preview.mode==='preview'?'<p class="note">学生预览 · 只读　'+(c.archived?'已归档，学生仅可复习，不可提交。':'仅展示学生可以查看的内容。')+'</p>':''}
+ ${author?`<div class="row note ${tips.length?'warnbox':''}"><span>教师预览${tips.length?' · '+tips.join(' · '):''}</span>${b("studentLesson","学生预览","eye","outline")}</div>`
+ :comparing?`<div class="row note"><span>仅显示学生可见的已保存内容。</span>${back}</div>`
+ :preview.mode==='preview'?'<p class="note">学生预览 · 只读　'+(c.archived?'已归档，学生仅可复习，不可提交。':'仅展示学生可以查看的内容。')+'</p>':''}
  <div class="row">${b("tocDrawer","目录","menu","mobile outline")}<b class="break">${esc(Ch(l.ch)?.name??'')}　 第 ${peers.indexOf(l)+1} / ${peers.length} 课时</b></div>
  ${readerBar(peers,peers.indexOf(l))}
  <article class="panel stack">
@@ -802,6 +810,15 @@ function dispatch(action){
  });
  if(a==='reset')return confirmAction('重置当前示例？','此示例中的修改将被清除，另一门示例课不受影响。','重置',()=>{reset(active);go('content')});
  if(a==='nav')return guard(()=>go(id));
+ if(a==='studentLesson'&&preview?.mode==='author'){
+    // Preserve the author's exact position without substituting another visible lesson.
+    preview={...preview,teacher:preview,mode:'lessonStudent',open:new Set([L(preview.id)?.ch])};
+    render();window.scrollTo(0,0);document.querySelector('[data-do=backToTeacher]')?.focus({preventScroll:true});return
+ }
+ if(a==='backToTeacher'&&preview?.teacher){
+    preview=preview.teacher;
+    render();window.scrollTo(0,0);document.querySelector('[data-do=studentLesson]')?.focus({preventScroll:true});return
+ }
  if(a==='exitPreview')return returnFromPreview();
  if(a==='tocDrawer')return show('目录',readerDirectory(readerLessons(preview.mode),readerLessons(preview.mode).find(x=>x.id===preview.id)),'',null,'nav-dialog');
  if(a==='toc'){

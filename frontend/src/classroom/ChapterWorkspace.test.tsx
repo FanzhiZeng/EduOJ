@@ -19,7 +19,7 @@ function example(role="teacher"):Detail{
     lessons:[lesson(2,"输出",1),lesson(1,"输入",1),lesson(3,"循环",2)],exercises:[],choices:[]};
 }
 type Write=(url:string,body:Record<string,unknown>)=>Response;
-async function open(data:Detail,write?:Write){
+async function open(data:Detail,write?:Write,studentView?:()=>Response|Promise<Response>){
  const fetcher=vi.fn(async(url:string,init:RequestInit)=>{
    if(init.method!=="GET"){
      if(!write)throw Error("Unexpected write");
@@ -28,7 +28,7 @@ async function open(data:Detail,write?:Write){
    if(url.endsWith("/me"))return json({id:7,display_name:"小林",global_role:"user"});
    if(url.endsWith("/courses"))return json([data]);
    if(url.endsWith("/courses/26"))return json(data);
-   if(url.endsWith("/courses/26?view=student"))return json({...data,role:"student"});
+   if(url.endsWith("/courses/26?view=student"))return studentView?studentView():json({...data,role:"student"});
    if(url.includes("/bank?"))return json({total:1,page:1,items:[{id:51,type:"single_choice",title:"题库题",ready:true,bank_revision:2}]});
    throw Error(url)
  });
@@ -124,4 +124,90 @@ it("keeps the lesson draft when binding a question and uses the fresh course rev
  fireEvent.click(button("保存课时"));
  await waitFor(()=>expect(writes).toHaveLength(2));
  expect(writes[1]).toEqual(["/api/v1/courses/26/lessons/1",expect.objectContaining({title:"草稿不丢失",course_revision:6,revision:1})]);
+});
+
+it("switches the current teacher preview to saved student content and back without losing the draft",async()=>{
+ const data=example();
+ const student={...data,role:"student",lessons:[lesson(1,"输入",1),lesson(3,"循环",2)]};
+ const fetcher=await open(data,undefined,()=>json(student));
+ fireEvent.click(await screen.findByRole("button",{name:"编辑课时 输入"}));
+ fireEvent.change(screen.getByLabelText("Markdown 正文"),{target:{value:"仅教师可见的草稿"}});
+ fireEvent.click(button("预览课时"));
+ const dlg=within(await screen.findByRole("dialog",{name:"教师课时预览"}));
+ expect(dlg.getByText("仅教师可见的草稿")).toBeTruthy();
+ fireEvent.click(dlg.getByRole("button",{name:"学生预览"}));
+ expect(dlg.queryByText("仅教师可见的草稿")).toBeNull();
+ expect(await dlg.findByText("正文1")).toBeTruthy();
+ expect(dlg.getByText("1 / 1")).toBeTruthy();
+ expect(dlg.getByRole("button",{name:"下一课时"}).matches(":disabled")).toBe(true);
+ fireEvent.click(dlg.getByRole("button",{name:"返回教师预览"}));
+ expect(dlg.getByText("仅教师可见的草稿")).toBeTruthy();
+ fireEvent.click(dlg.getByRole("button",{name:"返回编辑"}));
+ expect(screen.getByDisplayValue("仅教师可见的草稿")).toBeTruthy();
+ expect(fetcher.mock.calls.every(([,init])=>init.method==="GET")).toBe(true);
+});
+
+it("uses the paged lesson and never substitutes another lesson or stale data when access changes",async()=>{
+ const data=example();
+ let available=true;
+ await open(data,undefined,()=>json({...data,role:"student",lessons:available?data.lessons:[lesson(1,"输入",1)]}));
+ fireEvent.click((await screen.findAllByRole("button",{name:"预览"}))[0]);
+ const dlg=within(await screen.findByRole("dialog"));
+ fireEvent.click(dlg.getByRole("button",{name:"下一课时"}));
+ fireEvent.click(dlg.getByRole("button",{name:"学生预览"}));
+ expect(await dlg.findByText("正文2")).toBeTruthy();
+ fireEvent.click(dlg.getByRole("button",{name:"返回教师预览"}));
+ available=false;
+ fireEvent.click(dlg.getByRole("button",{name:"学生预览"}));
+ expect(dlg.queryByText("正文2")).toBeNull();
+ expect(await dlg.findByText("此课时对学生不可见。")).toBeTruthy();
+ expect(dlg.queryByText("正文1")).toBeNull();
+ expect(dlg.queryByRole("navigation")).toBeNull();
+});
+
+it("keeps a new lesson local when checking student visibility",async()=>{
+ const data=example();data.chapters=[];data.lessons=[];
+ const fetcher=await open(data);
+ fireEvent.click(await screen.findByRole("button",{name:"直接新增课时"}));
+ fireEvent.change(screen.getByLabelText("课时标题"),{target:{value:"不应进入学生预览"}});
+ fireEvent.click(button("预览课时"));
+ const dlg=within(await screen.findByRole("dialog"));
+ fireEvent.click(dlg.getByRole("button",{name:"学生预览"}));
+ expect(dlg.getByText(/新课时尚未保存/)).toBeTruthy();
+ expect(dlg.queryByText("不应进入学生预览")).toBeNull();
+ expect(fetcher.mock.calls.some(([url])=>url.includes("view=student"))).toBe(false);
+});
+
+it("keeps the student chapter number in scoped preview even after empty and hidden chapters",async()=>{
+ const data=example();
+ data.chapters=[chapter(4,"隐藏序章",false),chapter(3,"空章节"),chapter(1,"第一章 基础"),chapter(2,"条件与循环"),chapter(5,"Chapter 3 实战")];
+ data.lessons.push(lesson(4,"教师草稿",4),lesson(5,"实践",5),lesson(6,"条件",2),{...lesson(7,"旧课时",0),chapter_id:undefined});
+ const student={...data,role:"student",chapters:data.chapters.filter(c=>c.is_visible),lessons:data.lessons.filter(l=>l.chapter_id!==4)};
+ await open(data,undefined,()=>json(student));
+ fireEvent.click(await screen.findByRole("button",{name:"只看本章 条件与循环"}));
+ fireEvent.click(button("预览本章（学生视角）"));
+ expect(await screen.findByRole("button",{name:/第 2 章\s+条件与循环/})).toBeTruthy();
+ expect(document.querySelector(".chapter-path")?.textContent).toMatch(/第 2 章\s+条件与循环/);
+ expect(screen.queryByText("旧课时")).toBeNull();
+ expect(screen.getByText("1 / 2")).toBeTruthy();
+ fireEvent.click(button("下一课时"));
+ expect(button("下一课时").matches(":disabled")).toBe(true);
+});
+
+it("keeps a failed student load separate from the teacher draft and allows retry",async()=>{
+ const data=example();
+ let failed=true;
+ await open(data,undefined,()=>failed?json(null,503):json({...data,role:"student"}));
+ fireEvent.click(await screen.findByRole("button",{name:"编辑课时 输入"}));
+ fireEvent.change(screen.getByLabelText("Markdown 正文"),{target:{value:"断网前的草稿"}});
+ fireEvent.click(button("预览课时"));
+ const dlg=within(await screen.findByRole("dialog"));
+ fireEvent.click(dlg.getByRole("button",{name:"学生预览"}));
+ await dlg.findByRole("alert");
+ expect(dlg.queryByText("断网前的草稿")).toBeNull();
+ failed=false;
+ fireEvent.click(dlg.getByRole("button",{name:"重试"}));
+ expect(await dlg.findByText("正文1")).toBeTruthy();
+ fireEvent.click(dlg.getByRole("button",{name:"返回编辑"}));
+ expect(screen.getByDisplayValue("断网前的草稿")).toBeTruthy();
 });

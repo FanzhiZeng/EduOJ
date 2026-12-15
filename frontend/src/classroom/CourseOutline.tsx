@@ -35,7 +35,7 @@ export function chapterName(title:string,index:number){
 export function ChapterPath({data,lessons,lesson}:{
  data:Detail;lessons:Lesson[];lesson:Lesson;
 }){
- const groups=readingGroups(data,lessons).filter(g=>g.id!==0);
+ const groups=readingGroups(data,data.role==='student'?orderedLessons(data):lessons).filter(g=>g.id!==0);
  const index=groups.findIndex(g=>g.id===lesson.chapter_id);
  if(index<0)return null;
  return <div className="chapter-path"><strong>{chapterName(groups[index].title,index)}</strong></div>;
@@ -75,6 +75,8 @@ export function CourseOutline({data,lessons,current,view,staff,preview,choose}:P
     choose(next,id);
   }
   const groups=readingGroups(data,lessons);
+  // Keep the chapter number from the complete student directory in a scoped preview.
+  const numbers=new Map(readingGroups(data,orderedLessons(data)).filter(g=>g.id!==0).map((g,i)=>[g.id,i]));
   const numberedGroups=groups.filter(g=>g.id!==0);
   const [collapsed,setCollapsed]=useState<number[]>(()=>numberedGroups.filter(g=>g.id!==current?.chapter_id).map(g=>g.id));
   useEffect(()=>{
@@ -88,7 +90,7 @@ export function CourseOutline({data,lessons,current,view,staff,preview,choose}:P
       {groups.map(group=>{
         const here=group.id===(current?.chapter_id??0);
         const folded=group.id!==0&&collapsed.includes(group.id);
-        const numbered=numberedGroups.indexOf(group);
+        const numbered=numbers.get(group.id)??-1;
         const name=chapterName(group.title,numbered);
         return <div key={group.id} className={"reader-group"+(here?" current-group":"")}>
           {group.id!==0&&<button className="group-toggle" type="button" aria-expanded={!folded}

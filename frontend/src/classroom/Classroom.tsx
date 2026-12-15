@@ -110,40 +110,60 @@ function LessonMaterial({lesson:l, file, inspect=false}:{lesson:Lesson;file?:Fil
 // course selection, persist the draft or send it through the student endpoint.
 function LessonPreview({data,target,close}:{data:Detail;target:PreviewTarget;close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
-  const [id,setId]=useState(target.id);
-  const lessons=orderedLessons(target.draft?{...data,lessons:[
-    ...data.lessons.filter(item=>item.id!==target.id),target.draft
-  ]}:data);
+  const [teacherId,setTeacherId]=useState(target.id);
+  const [studentId,setStudentId]=useState<number>();
+  const [request,reload]=useState(0);
+  const student=studentId!==undefined;
+  const id=studentId??teacherId;
+  const unsaved=!!target.draft&&id===target.id&&!data.lessons.some(item=>item.id===id);
+  // A student preview uses only the saved, authorized projection. Keep the
+  // teacher's position and file selection separate, even while loading.
+  const view=useLoad<Detail>("/courses/"+data.id+"?view=student",request,student&&!unsaved);
+  const source=student ? (view.data?.role==="student"&&view.data.id===data.id?view.data:undefined) : data;
+  const lessons=!source?[]:orderedLessons(!student&&target.draft?{...source,lessons:[
+    ...source.lessons.filter(item=>item.id!==target.id),target.draft
+  ]}:source);
   const l=lessons.find(item=>item.id===id);
+  function switchView(){
+    if(student)setStudentId(undefined);
+    else {reload(n=>n+1);setStudentId(teacherId)}
+  }
   useLayoutEffect(()=>{
     const el=dialog.current!;
     el.showModal();
     return ()=>el.close();
   },[]);
-  useLayoutEffect(()=>{if(dialog.current)dialog.current.scrollTop=0},[id]);
-  return <dialog ref={dialog} className="lesson-preview" aria-label="教师课时预览"
+  useLayoutEffect(()=>{if(dialog.current)dialog.current.scrollTop=0},[id,student]);
+  return <dialog ref={dialog} className="lesson-preview" aria-label={student?"学生课时预览":"教师课时预览"}
     onCancel={e=>{e.preventDefault();close()}}>
     <div className="preview-head">
-      <div className="preview-actions"><strong>教师预览 · 只读</strong>
-        <button type="button" onClick={close}>{target.draft?"返回编辑":"返回课程"}</button>
+      <div className="preview-actions">
+        <strong>{student?"学生预览":"教师预览"} · 只读</strong>
+        <button className="preview-switch" type="button" onClick={switchView}>
+          {student?"返回教师预览":"学生预览"}
+        </button>
+        <button className="quiet" type="button" onClick={close}>{target.draft?"返回编辑":"返回课程"}</button>
       </div>
-      {l&&<LessonSteps lessons={lessons} index={lessons.indexOf(l)} onNavigate={setId}/>}
+      {l&&<LessonSteps lessons={lessons} index={lessons.indexOf(l)} onNavigate={student?setStudentId:setTeacherId}/>}
     </div>
-    {l?<article className="lesson" key={l.id}>
-      <small>含隐藏内容，学生可见范围以「查看学生视图」为准。</small>
-      <ChapterPath data={data} lessons={lessons} lesson={l}/>
+    {student&&unsaved?<p role="status">新课时尚未保存，学生暂时看不到。保存后可查看学生预览。</p>
+     :student&&view.refreshing?<p role="status">正在读取学生可见内容…</p>
+     :student&&!source?<p role="alert">{view.error||"无法读取学生预览。"} <button type="button" className="quiet" onClick={()=>reload(n=>n+1)}>重试</button></p>
+     :l&&source?<article className="lesson" key={(student?"student-":"teacher-")+l.id}>
+      <small>{student?"仅显示学生可见的已保存内容。":target.draft&&l.id===target.id?"草稿仅供教师查看，学生预览使用已保存版本。":"教师预览包含隐藏内容。"}</small>
+      <ChapterPath data={source} lessons={lessons} lesson={l}/>
       <h2 className="lesson-heading" aria-live="polite">{l.title||"未命名课时"}</h2>
-      <LessonMaterial lesson={l} file={l.id===target.id?target.file:undefined} inspect/>
-      {data.choices?.filter(q=>q.lesson_id===id).map(q=>
+      <LessonMaterial lesson={l} file={!student&&l.id===target.id?target.file:undefined} inspect={!student}/>
+      {source.choices?.filter(q=>q.lesson_id===id).map(q=>
         <Suspense key={q.id} fallback={<p>加载习题…</p>}>
           <ChoiceProblem item={q} draft={[]} onSelect={()=>{}} course={data.id} edit={false}
             preview answerable={false} refresh={()=>{}}/>
         </Suspense>)}
-      {data.exercises.filter(q=>q.lesson_id===id).map(q=>
+      {source.exercises.filter(q=>q.lesson_id===id).map(q=>
         <article className="problem" key={q.id}><h3>{q.title}</h3>
           <Suspense fallback={<p>读取题面…</p>}><Statement text={q.prompt_md} samples={q.samples}/></Suspense>
         </article>)}
-    </article>:<p role="status">此课时已不可用，请返回课程。</p>}
+    </article>:<p role="status">{student?(source?.learning_open===false?"学习入口尚未开放，学生暂时看不到此课时。":"此课时对学生不可见。"):"此课时已不可用，请返回课程。"}</p>}
   </dialog>
 }
 
