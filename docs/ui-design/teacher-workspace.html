@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>教师工作台 · EduOJ</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142643;--muted:#596c85;--line:#dee5f0;--faint:#f5f8fc;--blue:#1c53d8;--soft:#ecf2ff;--green:#09735a;--paper:#fff;font:15px/1.55 "Segoe UI","Microsoft YaHei UI","PingFang SC","Noto Sans SC",sans-serif;color:var(--ink);background:#f7f9fc}
+body,h1,h2,h3,p,fieldset{margin:0}
+body:has(dialog[open]){overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit;min-width:0}
+button,summary{cursor:pointer}
+button{border:0;background:none;display:inline-flex;justify-content:center;align-items:center;gap:7px;padding:8px 12px;min-height:38px;border-radius:8px;font-size:14px;font-weight:550;transition:background .13s,color .13s}
+button:hover{background:#eff3fb;color:var(--blue)}
+button:disabled{cursor:default;opacity:.55}
+button.primary{background:var(--blue);color:white;border:1px solid var(--blue);box-shadow:0 2px 3px #1648bf18;padding-inline:17px}
+.primary:hover{background:#103fac}
+.outline{background:white;border:1px solid #d2dcea;box-shadow:0 1px 2px #21386306}
+.outline:hover{background:var(--faint);border-color:#b8c9e9}
+.icon{padding:6px;min-width:34px;min-height:34px;color:var(--muted);flex:none}
+.link{color:var(--blue)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,[tabindex="-1"]:focus-visible{outline:3px solid #91b5ff;outline-offset:2px}
+[hidden]{display:none!important}
+svg{display:block}
+.i{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+.sm{width:15px;height:15px}
+h1,h2,h3,.break{overflow-wrap:anywhere}
+h1{font-size:28px;line-height:1.3;letter-spacing:-.7px}
+h2{font-size:18px} h3{font-size:16px}
+p,small,.muted{color:var(--muted)}
+small{font-size:13px}
+.row,.bar,.buttons,.inline,.tag,.lesson,.chaphead,.tabs,.brand,.file-name{display:flex;align-items:center;gap:10px;min-width:0}
+.row{justify-content:space-between;flex-wrap:wrap}
+.buttons{flex-wrap:wrap;gap:8px}
+.grow{flex:1;min-width:0}
+.stack{display:grid;gap:18px;min-width:0;align-content:start}
+.flexend{justify-content:flex-end}
+.line{border:0;border-top:1px solid var(--line);margin:18px 0}
+header{background:white;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.bar{height:68px;max-width:1536px;margin:auto;padding:0 clamp(24px,4vw,72px);gap:22px}
+.brand{font-weight:740;font-size:23px;color:#154dd9;letter-spacing:-.9px;gap:8px}
+.brand svg{width:32px}
+.bar-title{border-left:1px solid var(--line);padding-left:22px;font-size:16px;font-weight:600}
+.bar .outline{font-size:13px;min-height:34px;padding:6px 10px;color:#4c5f7c}
+.avatar{display:grid;place-items:center;width:35px;height:35px;color:#1547b8;border-radius:50%;background:#e5edff;font-weight:650}
+.identity{display:flex;align-items:center;gap:9px;font-weight:550;font-size:14px}
+.frame{max-width:1440px;margin:0 auto;display:grid;grid-template-columns:248px minmax(0,1fr);gap:clamp(32px,4vw,72px);padding:34px clamp(26px,5vw,86px) 96px}
+nav{align-self:start;position:sticky;top:96px;max-height:calc(100dvh - 112px);overflow:auto;padding:4px}
+.cover{aspect-ratio:500 / 226;border-radius:12px;overflow:hidden;position:relative;background:#daf4ed}
+.cover img,.cover svg{width:100%;height:100%;object-fit:cover}
+.course-card{margin:0 6px 24px}
+.course-card h2{margin:14px 0 9px;line-height:1.4;font-size:19px}
+.metadata{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.tag{font-size:12.5px;gap:6px;font-weight:550;line-height:22px;color:#70521b;background:#fff2d6;border-radius:6px;padding:1px 8px;width:fit-content}
+.tag.live{background:#e0f6ed;color:var(--green)}
+.tag.archived{background:#e6eaf2;color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block;flex-shrink:0}
+.nav-group{border-top:1px solid var(--line);padding:18px 0 15px;display:grid;gap:4px}
+.nav-group>small{font-size:12px;letter-spacing:.7px;padding:0 15px 7px;font-weight:600;color:#697b96}
+.nav-group button{justify-content:start;color:#445975;font-size:15px;font-weight:500;gap:13px;padding:11px 15px}
+.nav-group button:hover{background:#edf2fb}
+.nav-group [aria-current]{color:var(--blue);background:#e6eeff;font-weight:650}
+.nav-group .i{width:19px;height:19px}
+main{padding-top:5px;min-width:0}
+.title-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:space-between;margin-bottom:26px}
+.title-row h1+p{margin-top:7px;font-size:14px}
+.title-row .buttons{align-items:center}
+.title-row .buttons button{min-height:40px}
+.toolbar{margin-bottom:14px}
+.toolbar button{padding:8px 12px}
+.toolbar button.fold{padding-left:3px;color:var(--muted);font-weight:500;font-size:13px}
+.panel,.chapter{border:1px solid var(--line);border-radius:14px;background:white;box-shadow:0 2px 5px #243b6204;min-width:0}
+.panel{padding:clamp(16px,2vw,26px)}
+.chapter{margin-bottom:18px;overflow:hidden}
+.chaphead{padding:14px 16px;gap:12px;background:#fff}
+.chaphead.open{background:#f0f5ff80;border-bottom:1px solid var(--line)}
+.chaphead h2{flex:1;min-width:0}
+.fold-title{font-weight:650;font-size:17px;text-align:left;justify-content:start;width:100%;padding:2px;gap:12px;line-height:1.5}
+.fold-title:hover,.lesson-title:hover,.fold:hover{background:transparent}
+.chapnum{border-radius:8px;height:34px;min-width:36px;display:inline-grid;place-items:center;font:bold 14px/1.2 "Segoe UI",sans-serif;letter-spacing:.3px;color:var(--blue);background:#e5edff;flex:none}
+.chaphead .sm{color:var(--muted)}
+.chapcount{font-size:13px;color:var(--muted);font-weight:400;white-space:nowrap}
+.chap-switch{padding-left:16px;border-left:1px solid var(--line)}
+.switch{position:relative;display:inline-flex;width:32px;height:19px;background:#a5b2c6;border-radius:14px;flex:none}
+.switch:before{content:"";width:13px;height:13px;border-radius:50%;position:absolute;left:3px;top:3px;background:white;box-shadow:0 1px 3px #253a6c20}
+[aria-checked=true]>.switch,.toggle:checked+.switch{background:#285bda}
+[aria-checked=true]>.switch:before,.toggle:checked+.switch:before{left:16px}
+.lesson{padding:13px 20px 13px 48px;gap:12px;scroll-margin-top:90px}
+.lesson-box+.lesson-box,.append,.qrow+.qrow,.list-item+.list-item{border-top:1px solid #e7ecf4}
+.lesson:hover{background:#fbfcff}
+.lesson-title{padding:1px 0;flex:1;text-align:left;justify-content:start;gap:13px;font-weight:600;font-size:15px;line-height:1.55}
+.lesson-title .break{display:block}
+.lesson-title span:not(.fileicon){min-width:0}
+.lesson-title .break{min-width:0}
+.lesson-title small{white-space:normal}
+
+.lesson-title small{display:block;font-size:12.5px;font-weight:400;margin-top:3px}
+.fileicon{width:37px;height:39px;border-radius:9px;color:#2d61d2;background:#edf3ff;display:grid;place-items:center;flex:none}
+.fileicon .i{width:21px;height:21px}
+.fileicon.slides{background:#fff2e0;color:#ab570b}
+.fileicon.pdf{background:#ffedeb;color:#c54036}
+.fileicon.code{background:#e7f7f3;color:#087762}
+.fileicon.word{color:#5649c2;background:#f0eeff}
+.state{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#697b91;min-width:96px}
+.state.ok{color:var(--green)}
+.state.warn{color:#9e560e}
+.edit{font-size:13px;color:#314665;margin:0 2px;padding-inline:8px}
+.more{min-width:34px}
+.append{padding:7px 20px 7px 42px}
+.append button{font-size:13px}
+.lesson-detail{border-top:1px solid #e7ecf4;padding:12px 22px 16px 50px;background:#fafcff}
+.qrow,.list-item{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:13px 0;min-width:0;flex-wrap:wrap}
+.qrow small{display:block}
+.editor-grid .qrow{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;row-gap:4px}
+.editor-grid .qrow button{grid-column:2;grid-row:1/3}
+.editor-grid .qrow .grow>small{margin-top:4px}
+.editor-grid .qrow>small{color:var(--muted)}
+button,select,input{touch-action:manipulation}
+html{scroll-padding-top:76px}
+#modal-title{max-width:calc(100% - 46px)}
+#popup .choice{overflow-wrap:anywhere}
+#toast{overflow-wrap:anywhere}
+
+.qrow .break{font-weight:550}
+.note{background:#eef4ff;border-radius:9px;padding:13px 16px;color:#344f79;font-size:14px}
+.warnbox{background:#fff6e3;color:#8e5011}
+.empty{text-align:center;padding:clamp(45px,8vw,102px) 20px}
+.empty svg.art{width:164px;max-width:80%;margin:0 auto 22px}
+.empty h2{font-size:22px}
+.empty p{margin:9px auto 24px;font-size:14px}
+.empty .buttons{justify-content:center}
+.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+label.field{display:grid;gap:7px;font-weight:550;font-size:14px;min-width:0}
+.field :is(input,select,textarea),input.search{font:inherit;font-weight:400;border-radius:8px;background:#fff;border:1px solid #bdcbe0;padding:10px 12px;width:100%;max-width:100%;min-height:42px}
+textarea{resize:vertical;line-height:1.75!important}
+textarea.body{font-family:Consolas,"Microsoft YaHei",monospace;font-size:14px}
+label small{font-weight:400}
+label.check{position:relative;display:flex;gap:12px;align-items:center;font-size:14px;cursor:pointer}
+.toggle{position:absolute;opacity:0;width:32px;height:20px;margin:0}
+.toggle:focus-visible+.switch{outline:3px solid #91b5ff;outline-offset:3px}
+.editor-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr);gap:18px;align-items:start}
+.title-row .crumb{padding:0;min-height:30px;margin-bottom:8px}
+.settings-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,40%);gap:26px}
+.tabs{gap:3px;padding:4px;border-radius:9px;background:#eef2f9;width:fit-content;flex-wrap:wrap}
+.tabs button{min-height:31px;font-size:13px;padding:5px 10px}
+.tabs [aria-pressed=true]{background:white;box-shadow:0 1px 3px #1a2e5214;color:var(--blue)}
+.prose{line-height:1.85;overflow-wrap:anywhere}
+.prose h2,.prose h3{margin:1em 0 .5em}
+.prose p{color:#293d5a;margin:.6em 0}
+.prose pre,.codeblock{white-space:pre-wrap;background:#172944;padding:16px;color:#e6f0ff;border-radius:10px;overflow-wrap:anywhere}
+dialog{border:1px solid var(--line);color:inherit;padding:0;border-radius:16px;max-height:88dvh;width:min(500px,94vw);max-width:94vw;box-shadow:0 20px 100px #112e582e}
+dialog::backdrop{background:#12284b55}
+dialog.wide{width:min(690px,94vw)}
+dialog .dialog-head,dialog footer{position:sticky;top:0;background:white;padding:15px 22px;border-bottom:1px solid var(--line);z-index:1}
+dialog footer{bottom:0;top:auto;border-top:1px solid var(--line);border-bottom:0}
+.dialog-body{padding:20px 22px;overflow-wrap:anywhere}
+.dialog-body p{font-size:14px}
+.dialog-body p+p{margin-top:12px}
+.choice{width:100%;justify-content:flex-start;text-align:left;gap:12px;padding:12px 10px;min-height:46px}
+.choice span{display:block}
+.choice small{font-weight:400}
+.choice.active{background:var(--soft);color:var(--blue)}
+.nomore{padding:12px 0}
+#toast{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:22px;max-width:90vw;width:max-content;color:white;background:#182e4c;border-radius:10px;box-shadow:0 4px 25px #132c5433;padding:11px 20px;pointer-events:none}
+#toast:empty{display:none}
+.mobile{display:none}
+.reader{max-width:960px;margin:28px auto;padding-inline:20px}
+.reader .tabs{margin-block:20px}
+.reader .prose{min-height:220px}
+.nav-dialog{margin:0;height:100dvh;max-height:100dvh;border-radius:0;width:min(86vw,330px)}
+.nav-dialog nav{position:static;max-height:none}
+@media(max-width:1120px){
+ .frame{grid-template-columns:210px minmax(0,1fr);gap:25px;padding:26px 3.4vw}
+ .lesson{padding-left:22px;gap:6px}.chaphead{gap:7px}
+ .state{min-width:80px}
+ .editor-grid,.settings-grid{grid-template-columns:minmax(0,1fr)}
+ .settings-grid .cover{max-width:370px}
+}
+@media(max-width:900px){
+ .mobile{display:inline-flex}.desktop,.frame>nav{display:none}
+ .frame{display:block;padding:20px 4vw 70px}
+ .bar{height:60px;padding:0 4vw;gap:12px}
+ .title-row{margin-bottom:18px;gap:13px}
+ .mobile-course{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px;font-size:14px}
+ .mobile-course b{overflow-wrap:anywhere}
+ .bar-title{font-size:14px;padding-left:14px}
+ h1{font-size:24px}
+ .lesson-detail{padding:12px 16px}
+ .toolbar button.fold .i{display:none}
+ .toolbar button.fold{padding-inline:0}
+ .toolbar button{gap:4px}
+ .qrow>small{overflow-wrap:anywhere}
+ .panel{overflow-wrap:anywhere}
+}
+@media(max-width:640px){
+ .bar .bar-title,.identity .who,.identity .avatar,.bar .sampleicon,.lesson .edit,.chaphead .chapcount,.lesson-title>.i{display:none}
+ .bar{gap:7px}.brand{font-size:20px}.brand svg{width:25px}
+ .bar .identity:empty,.identity{display:none}
+ .bar .outline{padding-inline:8px}
+ .bar .icon{padding:3px;min-width:28px}
+ .lesson{padding:13px 10px;display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:5px 6px}
+ .lesson-title{gap:8px;font-size:14px;display:flex}
+ .lesson-title .fileicon{height:32px;width:30px}
+ .lesson .state{grid-row:2;margin-left:38px;font-size:12px}
+ .lesson .more{grid-area:1/2/3/3}
+ .lesson-title small{font-size:12px}
+ .chaphead{padding:11px 9px;gap:4px}
+ .chap-switch{padding:4px 0 4px 5px;min-width:40px;min-height:38px;font-size:12px;gap:4px;border:0}
+ .chap-switch .switch{display:none}
+ .chap-switch[aria-checked=false]{color:#6b7b92}
+ .chap-switch[aria-checked=true]{color:#1657ce}.chaphead .fold-title{font-size:15px;gap:7px}
+ .chapnum{min-width:28px;height:29px;font-size:13px}
+ .append{padding:6px 10px}
+ .toolbar{gap:6px}.toolbar .buttons{gap:4px}
+ .toolbar button,.buttons button{font-size:13px;padding-inline:9px}
+ .toolbar button.fold{font-size:12px}
+ .toolbar button .i{width:15px}
+ .fields{grid-template-columns:1fr}
+ .qrow .grow,.list-item .grow{flex-basis:100%}
+ .empty{padding-inline:12px}
+ .empty .buttons{gap:6px}
+ .empty h2{font-size:20px}
+ .panel{border-radius:12px}
+ .dialog-body,dialog .dialog-head,dialog footer{padding:14px}
+ .reader{padding-inline:12px}
+ dialog .inline{flex-wrap:wrap}
+ .reader .inline{display:grid}
+ .reader select{max-width:100%}
+}
+@media(min-width:901px){.mobile-course{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header id="header"></header><div id="app"></div>
+<dialog id="modal" aria-labelledby="modal-title"></dialog>
+<div id="toast" role="status"></div>
+<template id="art"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 226">
+ <rect width="500" height="226" fill="#daf4ed"/>
+ <circle cx="251" cy="113" r="92" fill="#b6e9de"/>
+ <path d="M-22 95C47 32 56 124 134 88M354 158Q414 119 443 142T535 123" stroke="#63b8a7" fill="none" stroke-width="1.5" stroke-dasharray="4 6"/>
+ <g transform="translate(248 110) rotate(7)" stroke="#0e4147" stroke-width="2">
+  <rect x="-90" y="-53" width="194" height="130" rx="13" fill="#7dd1bc" stroke="none"/>
+  <rect x="-95" y="-61" width="194" height="130" rx="12" fill="#2e9b8c"/>
+  <rect x="-100" y="-68" width="194" height="130" rx="11" fill="#133e46"/>
+  <path d="M-100-40v-17q0-11 12-11H82q12 0 12 11v17Z" fill="#fafffd"/>
+  <g stroke="none"><circle cx="-83" cy="-54" r="4" fill="#fa8760"/><circle cx="-69" cy="-54" r="4" fill="#ffbf44"/><circle cx="-55" cy="-54" r="4" fill="#39b59b"/></g>
+  <path d="m-73-8 12 11-12 11m20 0h18" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" stroke="#91f4d6"/>
+  <g stroke-width="5" stroke-linecap="round"><path d="M-14-12h31M-14 20h50" stroke="#fff"/><path d="M28-12h32M-2 4h47" stroke="#83c6ba"/></g>
+ </g>
+ <g transform="translate(323 137) rotate(-8)" stroke="#0e4147" stroke-width="2">
+  <rect width="71" height="49" y="4" rx="9" fill="#f1991b"/>
+  <rect width="71" height="49" rx="9" fill="#ffd05e"/>
+  <path d="m21 16-9 9 9 9m29-18 9 9-9 9m-10-23-9 28" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+ </g>
+ <path d="M113 133q1 15 16 16-14 1-16 17-1-16-16-17 15-1 16-16M395 39q1 11 12 12-11 1-12 13-1-12-12-13 11-1 12-12" fill="#18967e"/>
+ <circle cx="117" cy="48" r="6" stroke="#63b8a7" stroke-width="2" fill="none"/><circle cx="428" cy="111" r="4" fill="#239780"/>
+</svg></template>
+<template id="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+ <g fill="#1854de"><path d="M2 8Q10 6 16 12V31Q10 25 2 27Z"/><path d="M20 12Q26 6 34 8V27Q26 25 20 31Z"/><path d="M20 7Q25 2 31 2V5Q25 5 20 9Z"/></g>
+</svg></template>
+<script>
+'use strict';
+if('scrollRestoration' in history)history.scrollRestoration='manual';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const paths={
+ book:'M12 6C9 4 5 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-3-1-7-1-10 1v14',
+ people:'M3 20v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2 M9.5 3a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7 M16 4a3 3 0 0 1 0 6m1 4q4 1 4 6',
+ grades:'M3 3v18h18 M8 16v-5m5 5V5m5 11V8',
+ review:'M8 4H5v17h14V4h-3 M8 2h8v5H8z M8 14l3 3 5-6',
+ info:'M4 4h16v16H4z M8 9h8M8 14h5',
+ settings:'M3 7h4m4 0h10M3 17h10m4 0h4 M7 5h4v4H7z M13 15h4v4h-4z',
+ rule:'M6 3h12v18H6z M9 7h6m-6 4h.1m3 0h.1m3 0h.1M9 15h.1m3 0h.1m3 0h.1',
+ add:'M12 5v14M5 12h14',down:'M6 9l6 6 6-6',right:'M9 6l6 6-6 6',back:'M20 12H4m7-7-7 7 7 7',
+ fold:'M5 3h14M5 21h14M9 7l3 3 3-3M9 17l3-3 3 3',unfold:'M5 3h14M5 21h14M9 10l3-3 3 3M9 14l3 3 3-3',
+ eye:'M2 12Q12-4 22 12Q12 28 2 12 M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+ hide:'M3 3l18 18 M8 5Q16 1 22 12l-3 4M5 7l-3 5q6 10 14 7 M10 10a3 3 0 0 0 4 4',
+ lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3M12 15v2',
+ globe:'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0 M2 12h20 M12 2q-9 10 0 20 9-10 0-20',
+ edit:'M15 5l4 4M4 20l5-1L21 7l-4-4L5 15z',
+ dots:'M5 12h.01M12 12h.01M19 12h.01',
+ doc:'M6 2h8l5 5v15H5V2h1 M13 3v6h6M9 13h6M9 17h4',
+ code:'M8 7l-6 5 6 5m8-10 6 5-6 5M14 4l-4 16',
+ slides:'M3 4h18v13H3zM12 17v5m-5 0 5-4 5 4 M9 8l6 3-6 3z',
+ menu:'M3 6h18M3 12h18M3 18h18',check:'M4 12l5 5L20 6',close:'M6 6l12 12M6 18 18 6',
+ bank:'M3 5l9-3 9 3-9 4zM3 11l9 4 9-4M3 17l9 4 9-4',
+ upload:'M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6',
+ play:'M6 4l13 8-13 8z',pause:'M8 5v14M16 5v14',reset:'M3 4v6h6M4 10a8 8 0 1 1 2 8',
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'
+};
+const i=(name,s='')=>name?`<svg aria-hidden="true" viewBox="0 0 24 24" class="i ${s}"><path d="${paths[name]}" stroke-width="${name==='dots'?3.6:1.8}"/></svg>`:'';
+const b=(a,label,icon='',cl='',attr='')=>`<button type="button" class="${cl}" data-do="${a}" ${attr}>${i(icon)}${esc(label)}</button>`;
+const more=(a,t)=>b(a,'','dots','icon more',`aria-label="${esc(t)}的更多操作" aria-haspopup="dialog"`);
+const group=(...xs)=>'<div class="buttons">'+xs.join('')+'</div>';
+const opt=(v,label,selected)=>`<option value="${v}" ${v==selected?'selected':''}>${esc(label)}</option>`;
+const field=(name,label,value,attrs='')=>`<label class="field">${label}<input name="${name}" value="${esc(value)}" ${attrs}></label>`;
+const toggle=(name,label,value,disabled=false)=>`<label class="check"><input class="toggle" type="checkbox" name="${name}" ${value?'checked':''} ${disabled?'disabled':''}><span class="switch"></span>${label}</label>`;
+const flow=(label,body)=>`<section class="panel stack"><h2>${label}</h2>${body}</section>`;
+const labels={doc:'Markdown',slides:'幻灯片',pdf:'PDF',word:'Word',code:'编程实践'};
+const iconFile=k=>`<span class="fileicon ${k}">${i(['pdf','word'].includes(k)?'doc':k)}</span>`;
+const bank=[
+ ['输出第一行文字','编程题',2,'输出 Hello, Python!，注意大小写和标点。'],
+ ['合法的变量名','单选题',1,'在 total_score、2score、class 三个名字中，哪个可以作为变量名？'],
+ ['两数之和','编程题',3,'读入两个用空格分隔的整数，输出它们的和。'],
+ ['基本数据类型','多选题',2,'选择属于 Python 内置数值类型的选项。'],
+ ['奇偶判断','编程题',4,'读入整数 n，若为偶数则输出 even，否则输出 odd。'],
+ ['累加求和','编程题',1,'给定正整数 n，计算从 1 到 n 的整数之和。'],
+ ['循环的执行顺序','单选题',1,'range(1, 5) 中最后一个整数是多少？'],
+ ['字符串切片','单选题',3,'对字符串 Python 取前两个字符，结果是什么？'],
+ ['找出最大值','编程题',1,'在给定的非空整数列表中找出最大值。'],
+ ['圆的面积','编程题',2,'已知半径 r，计算圆的面积。允许 10⁻⁶ 的绝对或相对误差。'],
+ ['温度转换','编程题',1,'将摄氏温度转换为华氏温度。'],
+ ['真假值与逻辑运算','多选题',1,'哪些表达式的结果为 True？']
+];
+const question=(idx,visible=false,graded=false)=>({idx,visible,graded,points:graded?20:10});
+function lesson(id,ch,title,kind,body,questions,visible=true,asset=true){
+ return {id,ch,title,kind,body,visible,asset,order:id*10,qs:questions.map(n=>question(n,true,[2,4,5].includes(n)))};
+}
+function sample(empty){
+ return {name:'Python 语言入门',live:!empty,archived:false,public:false,join:'手动添加',cover:'',
+ desc:'从第一行 Python 代码开始，练习变量、条件判断与循环。每节课都有可以直接运行的例子和随堂习题。',
+ chapters:empty?[]:[{id:1,name:'初识 Python',visible:true},{id:2,name:'条件判断与循环',visible:true},{id:3,name:'序列与数据处理',visible:false}],
+ lessons:empty?[]:[
+ lesson(1,1,'搭建开发环境与第一个程序','doc','## 认识 Python\n在交互式解释器中输入下面的代码，观察括号里的文字如何显示在屏幕上。\n\n    print("Hello, Python!")\n\n## 动手试试\n把引号中的文字换成你的名字，运行后观察输出。',[0]),
+ lesson(2,1,'变量与基本数据类型','slides','## 变量可以指向不同类型的值\n    name = "Lin"\n    score = 98\n    passed = True\n\n用 type() 查看这三个值的类型。',[1,3]),
+ lesson(3,1,'输入、输出与类型转换','code','## 读取两个整数\ninput() 返回字符串。用 split() 分隔输入，再将每一项转换成整数。\n\n    a, b = map(int, input().split())\n    print(a + b)\n\n试着输入 2 5，检查输出是否为 7。',[2,10]),
+ lesson(4,2,'用 if 语句做判断','doc','## 判断奇偶\n取余运算可以帮助我们判断一个整数能否被 2 整除。\n\n    if n % 2 == 0:\n        print("even")',[4,11]),
+ lesson(5,2,'for 循环与 range','pdf','## 范围和步长\nrange(1, 5) 从 1 开始，在 5 之前停止。',[6]),
+ lesson(6,2,'练习：从 1 累加到 n','code','## 累加器\n从零开始，用循环逐项累加。',[5],false,false),
+ lesson(7,3,'字符串索引与切片','doc','## 切片\n    text = "Python"\n    print(text[:2])',[7]),
+ lesson(8,3,'列表与常用操作','slides','## 处理一组数字\n使用列表保存一周的气温，计算其中的最高值。',[8]),
+ lesson(9,3,'综合练习：圆的面积','code','## 计算面积\n从标准输入读取半径，输出面积。',[9],false,false)
+ ]};
+}
+function state(empty){return {course:sample(empty),expanded:new Set([1,2]),details:new Set(),page:'content',scroll:0}}
+const examples=[state(false),state(true)],modal=$('modal');
+let active=0,role='教师',nextId=12,edit=null,info=null,preview=null,dirty=false,dialogAction=null,timer;
+const S=()=>examples[active],C=()=>S().course,staff=()=>role!=='助教',writable=()=>!C().archived;
+const L=id=>C().lessons.find(x=>x.id===+id),Ch=id=>C().chapters.find(x=>x.id===+id);
+const ordered=ch=>C().lessons.filter(l=>l.ch===ch).sort((a,b)=>a.order-b.order||a.id-b.id);
+const allGroups=()=>[...(ordered(0).length?[{id:0,name:'未分章',visible:true}]:[]),...C().chapters];
+const valid=l=>l.visible&&(!l.ch||Ch(l.ch)?.visible);
+const visible=()=>allGroups().flatMap(ch=>ordered(ch.id)).filter(valid);
+const cover=src=>`<div class="cover">${src?`<img alt="课程封面" src="${esc(src)}">`:$('art').innerHTML}</div>`;
+function toast(text){clearTimeout(timer);$('toast').textContent=text;timer=setTimeout(()=>$('toast').textContent='',3200)}
+function show(title,body,ok='',action=null,cl=''){
+ modal.onchange=null;
+ if(modal.open)modal.close();
+ dialogAction=action;modal.className=cl;
+ modal.innerHTML=`<form id="popup"><div class="row dialog-head"><h2 id="modal-title">${esc(title)}</h2>${b('cancel','','close','icon','aria-label="关闭"')}</div>
+ <div class="dialog-body">${body}</div>${ok?`<footer class="buttons flexend">${b('cancel','取消','','outline')}<button type="submit" class="primary">${ok}</button></footer>`:''}</form>`;
+ modal.showModal();
+ const input=modal.querySelector('input:not([type=checkbox]),textarea');if(input)input.focus();
+}
+modal.addEventListener('submit',e=>{
+ e.preventDefault();const form=e.target;const f=new FormData(form);
+ if(!form.reportValidity())return;
+ const fn=dialogAction;modal.close();if(fn)fn(f);
+});
+function confirmAction(title,text,ok,fn){show(title,'<p>'+esc(text)+'</p>',ok,fn)}
+function guard(fn){
+ if(!dirty)return fn();
+ confirmAction('还有未保存的修改','离开将丢弃本次修改。你也可以取消并继续编辑。','放弃并离开',()=>{dirty=false;fn()})
+}
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}});
+function tag(){
+ const c=C();
+ return `<span class="tag ${c.archived?'archived':c.live?'live':''}"><span class="dot"></span>${c.archived?'已归档':c.live?'授课中':'未开课'}</span>`
+}
+const navs=[['教学管理',['content','课程内容','book'],['members','课程成员','people'],['grades','成绩簿','grades'],['review','提交审阅','review']],['课程设置',['info','基本信息','info'],['enroll','选课与展示','settings'],['rules','计分规则','rule']]];
+function sidebar(){
+ return `<nav aria-label="教学工作台"><div class="course-card">${cover(C().cover)}
+ <h2>${esc(C().name)}</h2>
+ <div class="metadata">${tag()}<span class="inline">${i(C().public?'globe':'lock','sm')}${C().public?'公开课':'私有课'}</span></div></div>${navs.map(([section,...items])=>`<div class="nav-group"><small>${section}</small>${items.map(([id,text,ico])=>b('nav:'+id,text,ico,'',(S().page===id||(S().page==='edit'&&id==='content'))?'aria-current="page"':'')).join('')}</div>`).join('')}</nav>`
+}
+function render(focus){
+ const c=C(),p=S().page;
+ document.title=(preview?'学生预览':p==='edit'?'编辑课时':navs.flatMap(x=>x.slice(1)).find(x=>x[0]===p)?.[1])+' · '+c.name;
+ $('header').innerHTML=`<div class="bar">${preview?'':b('drawer','','menu','icon mobile','aria-label="课程导航"')}<div class="brand">${$('logo').innerHTML}EduOJ</div>
+ <span class="bar-title">${preview?'学生预览 · 只读':'教学工作台'}</span><div class="grow"></div>
+ ${preview?b('exitPreview','返回教学工作台','back','outline'):`<button type="button" data-do="demo" class="outline">${i('grid','sampleicon')}切换示例 ${i('down','sm')}</button>
+ <div class="identity"><span class="avatar">林</span><span class="who">${role==='教师'?'林老师':role==='助教'?'林助教':'平台管理员'}</span></div>`}</div>`;
+ $('app').innerHTML=preview?student():`<div class="frame">${sidebar()}<main><div class="mobile-course"><b>${esc(c.name)}</b>${tag()}<small>${role}</small></div>
+ ${p==='content'?content():p==='edit'?editor():p==='info'?settings():secondary(p)}</main></div>`;
+ if(focus)locate(focus);
+}
+function locate(id){const el=$(id);if(el){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest',behavior:'instant'})}}
+function go(p){S().page=p;edit=null;info=null;dirty=false;render();window.scrollTo(0,0);document.querySelector('h1')?.focus({preventScroll:true})}
+function title(name,sub,actions=''){return `<div class="title-row"><div><h1 tabindex="-1">${esc(name)}</h1>${sub?`<p>${esc(sub)}</p>`:''}</div>${actions}</div>`}
+function totals(){
+ const lessons=visible(),qs=lessons.flatMap(l=>l.qs.filter(x=>x.visible));
+ return {lessons:lessons.length,assets:lessons.filter(l=>l.asset&&l.body.trim()).length,qs:qs.length,points:qs.filter(x=>x.graded).reduce((s,x)=>s+x.points,0)}
+}
+function status(l){
+ const ok=valid(l)&&C().live,reason=!l.visible?'已隐藏':l.ch&&!Ch(l.ch).visible?'章节已隐藏':!C().live?'开课后可见':'学生可见';
+ return `<span class="state ${ok?'ok':''}">${ok?'<span class="dot"></span>':i('hide','sm')}${reason}</span>`
+}
+function content(){
+ const c=C(),empty=!c.chapters.length&&!c.lessons.length;
+ const groups=allGroups(),open=groups.every(ch=>S().expanded.has(ch.id));
+ const actions=group(b("preview","学生预览","eye","outline"),staff()&&writable()?b('access',c.live?'关闭学习入口':'开始授课',c.live?'pause':'play','outline'):'');
+ const summary=empty?'0 个章节　·　0 个课时':c.chapters.length+' 个章节　·　'+c.lessons.length+' 个课时　·　'+c.lessons.reduce((a,l)=>a+l.qs.length,0)+' 道习题';
+ return title('课程内容',summary,actions)+(c.archived?'<p class="note" style="margin-bottom:20px">课程已归档，内容仅供查看。</p>':'')+
+ (empty?`<section class="panel empty"><svg class="art" viewBox="0 0 184 126" fill="none" aria-hidden="true">
+ <ellipse cx="92" cy="67" rx="86" ry="54" fill="#eff5ff"/>
+ <g stroke="#668dea" stroke-width="2" stroke-linejoin="round"><rect x="41" y="24" width="86" height="85" rx="8" transform="rotate(-10 41 24)" fill="#cedeFF"/><rect x="56" y="14" width="82" height="96" rx="7" fill="white"/>
+ <path d="M72 34h50M72 46h35M72 58h45M72 70h20" stroke-width="4" stroke-linecap="round"/>
+ <circle cx="129" cy="89" r="23" fill="#1f55d5" stroke="none"/><path d="M119 89h20M129 79v20" stroke="white" stroke-linecap="round" stroke-width="3"/>
+ <path d="M25 64h12m-6-6v12m120-30h14m-7-7v14"/></g></svg>
+ <h2>从第一节课开始</h2><p>直接创建课时，或先添加章节来组织教学内容。</p>
+ ${writable()?group(b('new:0','新增课时','add','primary'),b('chapter:0','添加章节','add','outline')):''}</section>`:
+ `<div class="row toolbar">${b('toggleall',open?'全部收起':'全部展开',open?'fold':'unfold','fold')}
+ ${writable()?group(b('chapter:0','添加章节','add','outline'),b('new:0','新增课时','add','primary')):''}</div>
+ ${groups.map(chapter).join('')}`)
+}
+function chapter(ch){
+ const open=S().expanded.has(ch.id),lessons=ordered(ch.id);
+ return `<section class="chapter"><div class="chaphead ${open?'open':''}"><h2>
+ <button class="fold-title" id="ch${ch.id}" data-do="fold:${ch.id}" aria-expanded="${open}">
+ ${i(open?'down':'right','sm')}<span class="chapnum">${ch.id?String(C().chapters.indexOf(ch)+1).padStart(2,'0'):'—'}</span>
+ <span class="break">${esc(ch.name)}</span></button></h2>
+ <span class="chapcount">${lessons.length} 个课时</span>
+ ${ch.id&&writable()?`<button role="switch" aria-checked="${ch.visible}" aria-label="${esc(ch.name)}章节可见" class="chap-switch" data-do="chvis:${ch.id}"><span class="switch"></span>${ch.visible?'可见':'隐藏'}</button>${more('chmenu:'+ch.id,ch.name)}`:!ch.visible?'<small>已隐藏</small>':''}
+ </div>${open?lessons.map(lessonRow).join('')+(writable()?`<div class="append">${b('new:'+ch.id,ch.id?'在本章新增课时':'新增未分章课时','add','link')}</div>`:lessons.length?'':'<p class="panel">暂无课时</p>'):''}</section>`
+}
+function lessonRow(l){
+ const open=S().details.has(l.id);
+ return `<div class="lesson-box"><div class="lesson"><button class="lesson-title" id="l${l.id}" aria-expanded="${open}" data-do="lesson:${l.id}">
+ ${iconFile(l.kind)}<span><span class="break">${esc(l.title)}</span><small>${labels[l.kind]}　·　${l.qs.length} 道习题</small></span>${i(open?'down':'right','sm')}</button>
+ ${status(l)}${writable()?b('edit:'+l.id,'编辑','edit','edit'):''}${more('lmenu:'+l.id,l.title)}</div>
+ ${open?`<div class="lesson-detail"><div class="row"><small>课时${l.visible?'可见':'隐藏'}　·　课件${l.asset?'可见':'隐藏'}</small>${writable()?b('bank:'+l.id,'从题库添加','bank','link'):''}</div>
+ ${qList(l)}${b('read:'+l.id,'查看课件','doc','link')}</div>`:''}</div>`
+}
+function qList(l){
+ return l.qs.map((q,n)=>{const [name,kind,v]=bank[q.idx];return `<div class="qrow"><div class="grow"><div class="break">${esc(name)}</div><small>${kind} · v${v} · ${q.graded?'计分作业':'练习'} · ${q.points} 分</small></div>
+ <small>${!q.visible?'题目隐藏':!l.visible?'课时隐藏':!valid(l)?'章节隐藏':C().live?'学生可见':'开课后可见'}</small>
+ ${writable()?b('qvis:'+l.id+':'+n,q.visible?'隐藏':'显示',q.visible?'hide':'eye','outline'):''}</div>`}).join('')||'<p class="nomore">还没有习题</p>'
+}
+function prose(text){
+ return '<div class="prose">'+text.split('\n').map(line=>line.startsWith('    ')?'<pre>'+esc(line.slice(4))+'</pre>':line.startsWith('## ')?'<h2>'+esc(line.slice(3))+'</h2>':line.startsWith('# ')?'<h2>'+esc(line.slice(2))+'</h2>':line?'<p>'+esc(line)+'</p>':'').join('')+'</div>';
+}
+function lastOrder(ch){return Math.max(0,...ordered(ch).map(l=>l.order))+10}
+function startEdit(l,ch=0){
+ S().scroll=window.scrollY; S().page='edit';
+ edit=l?structuredClone(l):lesson(nextId++,ch,'','doc','',[],false,false);
+ if(!l)edit.order=lastOrder(ch);
+ edit.original=!!l;dirty=false;render();window.scrollTo(0,0);$('editForm').elements.title.focus({preventScroll:true})
+}
+function editor(){
+ const l=edit;
+ return `<div class="title-row"><div>${b('back','课程内容','back','crumb link')}<h1>${l.original?'编辑课时':'新增课时'}</h1></div>
+ ${group(b('back','取消','','outline'),b('save','保存课时','check','primary'))}</div>
+ <form id="editForm" class="stack">
+ <div class="editor-grid">
+ <div class="stack">
+ ${flow('课时信息',field('title','课时名称',l.title,'maxlength="100" required placeholder="输入课时名称"')+`<div class="fields">
+ <label class="field">所属章节<select name="ch">${opt(0,'未分章',l.ch)}${C().chapters.map(ch=>opt(ch.id,ch.name,l.ch)).join('')}</select></label>
+ ${field('order','排序号',l.order,'type="number" min="0" max="999999" required')}</div>`)}
+ <section class="panel stack">
+ <div class="row"><h2>课件内容</h2>${b('editPreview','编辑预览','eye','link')}</div>
+ <label class="field">课件类型<select name="kind">${Object.keys(labels).map(k=>opt(k,labels[k],l.kind)).join('')}</select></label>
+ <label class="field">正文<textarea name="body" class="body" rows="9" maxlength="16000" placeholder="输入课件内容，使用 ## 设置小标题">${esc(l.body)}</textarea></label>
+ <small>原型展示文字节选，文件型课件仅模拟类型与内容预览。</small>
+ </section></div>
+ <aside class="stack">${flow('学生可见范围',toggle('visible','课时可见',l.visible)+toggle('asset','课件可见',l.asset)+`<p class="note" id="scope">${scopeText()}</p>`)}
+ ${flow('随堂习题',b('bank:'+l.id,'从题库添加','bank','outline')+`<div id="editQs">${qList(l)}</div><small>随课时一起保存。新引用的题目默认隐藏，作为练习。</small>`)}
+ </aside></div>
+ <div class="buttons flexend">${b('back','取消','','outline')}${b('save','保存课时','check','primary')}</div></form>`;
+}
+function scopeText(){
+ if(!edit.visible)return '课时已隐藏，学生看不到本节课件和习题。';
+ if(!valid(edit))return '所属章节已隐藏。章节恢复可见后，本课时才会显示。';
+ if(!edit.asset)return '仅隐藏课件，已显示的习题仍可作答。';
+ return C().live?'学生可以查看课件与已显示的习题。':'开始授课后，学生才能查看这节课。';
+}
+function returnList(id){
+ const y=S().scroll;edit=null;dirty=false;S().page='content';
+ if(L(id))S().expanded.add(L(id).ch);
+ render();window.scrollTo(0,y);if(id)locate('l'+id)
+}
+function impact(l){return l&&valid(l)?l.qs.filter(q=>q.graded&&q.visible).reduce((a,q)=>a+q.points,0):0}
+function acceptChange(diff,fn){
+ if(!diff)return fn();
+ confirmAction('确认计分变化',diff>0?'恢复显示后，将按已有最高有效分计回成绩。课程计分满分增加 '+diff+' 分。':'隐藏后，相关作业暂不计入总分，历史记录保留。课程计分满分减少 '+(-diff)+' 分。','确认修改',fn);
+}
+function saveLesson(){
+ const f=$('editForm');if(!f.reportValidity())return;
+ const l=edit,old=L(l.id);
+ if(!l.title.trim()){f.elements.title.focus();toast('请填写课时名称');return}
+ acceptChange(impact(l)-impact(old),()=>{
+   if(old)Object.assign(old,l);else C().lessons.push(l);
+   returnList(l.id);toast('课时已保存')
+ })
+}
+function currentLesson(id){return edit&&edit.id===+id?edit:L(id)}
+function addQuestions(l){
+ if(!l.title.trim()){toast('请先填写课时名称');$('editForm').elements.title.focus();return}
+ const selected=new Set();
+ const list=()=>bank.map(([name,kind,v,desc],n)=>{
+  const has=l.qs.some(q=>q.idx===n);
+  return `<div class="list-item" data-test="${esc(name+kind)}"><label class="inline grow"><input type="checkbox" data-pick="${n}" ${has?'disabled checked':''}><span class="break">${esc(name)} <small>${kind} · v${v} ${has?'· 已添加':''}</small></span></label>
+  <details style="flex-basis:100%"><summary class="muted">预览题面</summary><p>${esc(desc)}</p></details></div>`}).join('');
+ show('从题库添加',`<div class="stack"><p class="note">${esc(C().name)}　/　${esc(l.title)}</p><input id="query" class="search" type="search" aria-label="搜索题库" placeholder="按题名或题型搜索">
+ <div>${list()}<p hidden id="noMatch">没有匹配的题目</p></div></div>`,'确认引用',()=>{
+  selected.forEach(n=>l.qs.push(question(n)));
+  refreshQs(l);
+  toast(edit?'已加入编辑草稿，保存课时后生效':'已添加为隐藏练习')
+ },'wide');
+ const ok=$('popup').querySelector('[type=submit]');
+ ok.disabled=true;
+ $('query').oninput=e=>{
+  let shown=0;modal.querySelectorAll('[data-test]').forEach(el=>{el.hidden=!el.dataset.test.toLowerCase().includes(e.target.value.trim().toLowerCase());if(!el.hidden)shown++});
+  $('noMatch').hidden=!!shown;
+ };
+ modal.onchange=e=>{
+  if(e.target.dataset.pick===undefined)return;
+  const n=+e.target.dataset.pick;
+  if(e.target.checked)selected.add(n);else selected.delete(n);
+  ok.disabled=!selected.size;
+  ok.textContent='确认引用'+(selected.size?'（'+selected.size+'）':'')
+ }
+}
+function refreshQs(l){
+ if(edit){dirty=true;$('editQs').innerHTML=qList(l)}
+ else{S().expanded.add(l.ch);S().details.add(l.id);render('l'+l.id)}
+}
+function startPreview(){
+ const s=S();
+ preview={scroll:window.scrollY,id:visible().find(x=>s.details.has(x.id))?.id??visible()[0]?.id};
+ render();window.scrollTo(0,0)
+}
+function student(){
+ const c=C(),items=visible(),l=L(preview.id);
+ return `<main class="reader stack"><div class="row"><h1>${esc(c.name)}</h1>${tag()}</div>
+ <p class="note">学生预览 · 只读　仅展示学生可以查看的内容。</p>
+ ${!c.live?flow('学习入口尚未开放','<p>当前没有可以阅读的课时。</p>'):!items.length?flow('暂时没有可见课时','<p>请等待教学团队开放课程内容。</p>'):
+ `<label class="field">切换课时<select id="readLesson">${items.map(x=>opt(x.id,(Ch(x.ch)?.name??'未分章')+' / '+x.title,l.id)).join('')}</select></label>
+ ${flow(esc(l.title),l.asset&&l.body.trim()?prose(l.body):'<p>本课件暂未开放</p>')}
+ ${l.qs.some(q=>q.visible)?flow('随堂习题',l.qs.filter(q=>q.visible).map(q=>`<div><h3>${esc(bank[q.idx][0])} <small>${bank[q.idx][1]} · ${q.points} 分</small></h3><p>${esc(bank[q.idx][3])}</p></div>`).join('')):''}`}</main>`
+}
+function settings(){
+ const c=C();
+ if(c.archived)return title('基本信息','已归档的课程仅供查看。')+flow(esc(c.name),`<p class="break">${esc(c.desc)}</p>${staff()?b('archive','解除归档','reset','outline'):''}`);
+ info??={...c};
+ return title('基本信息','设置课程在首页的展示内容。')+
+ `<form id="infoForm" class="panel stack"><div class="settings-grid">
+ <div class="stack">${field('name','课程名称',info.name,'maxlength="100" required')}
+ <label class="field">课程简介<textarea name="desc" rows="7" maxlength="1500">${esc(info.desc)}</textarea></label>
+ <div class="stack"><h3>课程封面</h3><div class="buttons">
+ ${b('upload','上传封面','upload','outline')}${b('clearCover','恢复默认','reset','link',info.cover?'':'disabled')}</div>
+ <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+ <small>PNG、JPEG 或 WebP，最大 5 MiB。仅在本页预览，不上传服务器。</small>
+ <p id="fileError" role="alert" class="muted"></p></div>
+ </div>
+ <div class="stack"><h3>首页预览</h3><article class="panel stack">
+ <div id="coverBox">${cover(info.cover)}</div>
+ <div><h2 id="cardName">${esc(info.name)}</h2><p class="break" id="cardDesc">${esc(info.desc)}</p></div></article></div></div>
+ <div class="buttons flexend">${b('cancelInfo','取消','','outline')}${b('saveInfo','保存修改','check','primary')}</div></form>`+
+ (staff()?`<div class="panel row" style="margin-top:20px"><div class="grow"><h3>归档课程</h3><p>停止招生与提交，保留已有成绩。</p></div>${b('archive','归档课程','','outline')}</div>`:'')
+}
+let loading=false;
+function setCover(src){
+ dirty=true;info.cover=src;$('coverBox').innerHTML=cover(src);$('fileError').textContent='';document.querySelector('[data-do=clearCover]').disabled=!src
+}
+async function upload(file){
+ if(!file||!info)return;
+ const target=info,err=$('fileError');
+ if(file.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type)){err.textContent='请选择 5 MiB 以内的 PNG、JPEG 或 WebP 图片。';return}
+ if(loading)return;
+ const url=URL.createObjectURL(file);loading=true;
+ try{
+  const image=new Image();image.src=url;await image.decode();
+  if(info!==target||S().page!=='info'){URL.revokeObjectURL(url);return}
+  setCover(url)
+ }catch{URL.revokeObjectURL(url);err.textContent='图片无法读取，请换一个文件。'}
+ finally{loading=false}
+}
+function secondary(page){
+ const c=C();
+ const shell=(t,sub,body)=>title(t,sub)+`<div class="panel">${body}</div>`;
+ if(page==='enroll')return shell('选课与展示','选择哪些人能发现课程，以及如何加入。',`<form id="joinForm" class="stack">
+ <label class="field">展示范围<select name="public" ${writable()?'':'disabled'}>${opt(0,'私有课',+c.public)}${opt(1,'公开课',+c.public)}</select></label>
+ <label class="field">加入方式<select name="join" ${writable()?'':'disabled'}>${['手动添加','凭码加入','自助选课'].map(m=>opt(m,m,c.join)).join('')}</select></label>
+ <small>私有课程不支持自助选课。修改加入方式不会改变学习入口。</small>
+ ${writable()?group(b('saveJoin','保存修改','check','primary')):''}</form>`);
+ if(page==='rules')return shell('计分规则','仅统计实际可见的计分作业。',`<p class="note">当前计分满分 ${totals().points} 分。${staff()?'':'助教仅可调整练习题满分。'}</p>`+
+ c.lessons.flatMap(l=>l.qs.map((q,n)=>`<div class="list-item"><div class="grow"><b class="break">${esc(bank[q.idx][0])}</b><br><small class="break">${esc(l.title)} · ${q.graded?(q.visible&&valid(l)?'计分作业':'暂不计分'):'练习'} · ${q.points} 分</small></div>${writable()&&(staff()||!q.graded)?b('rule:'+l.id+':'+n,'调整','edit','outline'):''}</div>`)).join('')||'<p>本课暂无习题。</p>');
+ if(page==='members')return shell('课程成员','本地示例名单',`<div class="row"><h2>教学团队与学生</h2>${writable()?b('member','添加学生','add','outline'):''}</div>`+S().members.map(([name,type])=>`<div class="list-item"><span class="break">${esc(name)}</span><small>${type}</small></div>`).join(''));
+ if(page==='grades')return shell('成绩簿','示例数据 · 在籍学生共 '+S().members.filter(x=>x[1]==='学生').length+' 人',group(b('nav:rules','计分规则','rule','outline'),b('myTrials','查看我的试答成绩','','link'))+
+ `<div class="line"></div><p>课程计分满分　<b>${totals().points} 分</b></p><p class="nomore">暂无正式作答记录。</p>`);
+ return shell('提交审阅','教师与助教的试答不计入学生成绩。',`<div class="tabs">${b('reviewTab:0','全班编程审阅','','','aria-pressed="'+(!S().mine)+'"')}${b('reviewTab:1','我的试答记录','','','aria-pressed="'+!!S().mine+'"')}</div><p class="nomore">${S().mine?'暂无本人选择题或编程题试答记录。':'暂无学生编程提交。'}</p>`)
+}
+function demo(){
+ const option=(action,label,detail,yes)=>`<button type="button" data-do="${action}" class="choice ${yes?'active':''}" aria-pressed="${yes}">${i(yes?'check':'right')}<span>${label}<small>${detail}</small></span></button>`;
+ show('切换示例',`<div class="stack"><div><h3>课程场景</h3>${option('sample:0','已有课程','查看章节、课时和习题',!active&&S().page==='content')}${option('sample:1','新建课程','从空课开始备课',!!active&&S().page==='content')}${option('jump:edit','编辑课时','编辑正文、选择习题、移动课时',S().page==='edit')}${option('jump:settings','课程封面','设置基本信息与首页封面',S().page==='info')}</div>
+ <div><h3>管理身份</h3>${group(...['教师','助教','管理员'].map((x,n)=>b('role:'+n,x,'',role===x?'primary':'outline')))}</div>
+ <p>这是离线原型。所有修改只在当前页面保留，刷新后重置。</p>${b('reset','重置当前示例','reset','outline')}</div>`)
+}
+function chapterEdit(id){
+ const ch=Ch(id);
+ show(ch?'编辑章节':'添加章节',`<div class="stack">${field('name','章节名称',ch?.name,'required maxlength="80" placeholder="例如：函数与模块"')}
+ ${field('order','排序号',ch?.order??(ch?ch.id*10:Math.max(0,...C().chapters.map(x=>x.order??x.id*10))+10),'required type="number" min="0" max="999999"')}
+ ${toggle('visible','章节可见',ch?.visible)}<small>隐藏章节会保留每个课时和习题的可见设置。</small></div>`,ch?'保存章节':'添加章节',f=>{
+   const name=f.get('name').trim();if(!name)return toast('章节名称不能为空');
+   const visible=f.has('visible');
+   const change=ch&&ch.visible!==visible?chapterPoints(ch)*(visible?1:-1):0;
+   acceptChange(change,()=>{
+    const k=ch?ch.id:nextId++;
+    const order=+f.get('order');
+    if(!ch)C().chapters.push({id:k,name,visible,order});else Object.assign(ch,{name,visible,order});
+    C().chapters.sort((x,y)=>(x.order??x.id*10)-(y.order??y.id*10)||x.id-y.id);
+    S().expanded.add(k);render('ch'+k);toast(ch?'章节已保存':'已添加章节')
+   })
+ })
+}
+function chapterPoints(ch){return ordered(ch.id).filter(l=>l.visible).flatMap(l=>l.qs.filter(q=>q.graded&&q.visible)).reduce((x,q)=>x+q.points,0)}
+function toggleChapter(ch){
+ acceptChange(chapterPoints(ch)*(ch.visible?-1:1),()=>{ch.visible=!ch.visible;render('ch'+ch.id);toast(ch.visible?'章节已显示，下级设置已保留':'章节已隐藏，下级设置已保留')})
+}
+function toggleLesson(l){
+ const diff=impact({...l,visible:!l.visible})-impact(l);
+ acceptChange(diff,()=>{l.visible=!l.visible;render('l'+l.id);toast(!l.visible?'课时已隐藏':valid(l)?'课时已设为可见':'当前章节隐藏，学生仍不可见')})
+}
+function setRule(l,q){
+ const form=`<div class="stack">${staff()?toggle('graded','计入课程总分',q.graded):'<small>仅可调整练习分值</small>'}
+ ${field('points','满分',q.points,'type="number" required min="1" max="100000"')}<p>变更用途或分值可能改变全班总分。保留学生原有作答和历史得分。</p></div>`;
+ show(bank[q.idx][0],form,'确认修改',f=>{
+   q.points=+f.get('points');if(staff())q.graded=f.has('graded');render();toast('本课计分规则已更新')
+ })
+}
+function access(){
+ const c=C(),t=totals();
+ const stats='开课后学生将看到 '+t.lessons+' 个课时、'+t.assets+' 份课件、'+t.qs+' 道习题。';
+ show(c.live?'关闭学习入口？':'开始授课？',c.live?'<p>学生将暂时无法阅读与作答，已计入的成绩不变。</p>':`<div class="stack"><p>${stats}</p>${!t.lessons||!(t.assets+t.qs)?'<p class="note warnbox">目前没有可供学习的内容。你仍然可以先开课。</p>':''}<small>开课不会自动显示隐藏内容，也不会改变选课方式。</small></div>`,
+ c.live?'确认关闭':'确认开课',()=>{c.live=!c.live;render();toast(c.live?'已开始授课':'学习入口已关闭')})
+}
+function reset(n){
+ examples[n]=state(n===1);
+ examples[n].members=[['林老师','教师'],...(n?[]:[['陈宁','助教'],['周晴','学生'],['程言','学生'],['苏悦','学生']])];
+}
+function dispatch(action){
+ const [a,id,z]=action.split(':'),s=S(),c=C(),l=currentLesson(id),ch=Ch(id);
+ if(modal.open)modal.close();
+ if(a==='cancel')return;
+ if(a==='demo')return demo();
+ if(a==='drawer')return show('课程导航',sidebar(),'',null,'nav-dialog');
+ if(a==='jump')return guard(()=>{
+   if(id==='settings'){go('info');return}
+   active=0;
+   if(!writable()){go('content');toast('请先在基本信息中解除归档');return}
+   info=null;startEdit(L(3))
+ });
+ if(a==='sample'||a==='role')return guard(()=>{
+   if(a==='sample')active=+id;
+   else role=['教师','助教','管理员'][+id];
+   go('content')
+ });
+ if(a==='reset')return confirmAction('重置当前示例？','此示例中的修改将被清除，另一门示例课不受影响。','重置',()=>{reset(active);go('content')});
+ if(a==='nav')return guard(()=>go(id));
+ if(a==='exitPreview'){const pos=preview.scroll;preview=null;render();window.scrollTo(0,pos);document.querySelector('[data-do=preview]')?.focus({preventScroll:true});return}
+ if(a==='preview')return startPreview();
+ if(a==='toggleall'){
+   const groups=allGroups();s.expanded=groups.every(x=>s.expanded.has(x.id))?new Set():new Set(groups.map(x=>x.id));render();return
+ }
+ if(a==='fold'||a==='lesson'){
+   const set=a==='fold'?s.expanded:s.details;
+   if(set.has(+id))set.delete(+id);else set.add(+id);
+   render((a==='fold'?'ch':'l')+id);return
+ }
+ if(a==='read')return show(l.title,prose(l.body)||'<p>暂无内容</p>','',null,'wide');
+ if(a==='lmenu')return show(l.title,
+  b('read:'+id,'查看课件','doc','choice')+
+  (writable()?b('edit:'+id,'编辑课时','edit','choice')+b('bank:'+id,'从题库添加','bank','choice')+
+  b('lvis:'+id,l.visible?'隐藏课时':'显示课时',l.visible?'hide':'eye','choice')+
+  b('avis:'+id,l.asset?'仅隐藏课件':'显示课件',l.asset?'hide':'eye','choice')+
+  '<small>仅隐藏课件不影响习题，隐藏课时则两者都不可见。</small>':'<p>已归档，仅可查看。</p>'));
+ if(a==='reviewTab'||a==='myTrials'){s.mine=a==='myTrials'||id==='1';go('review');return}
+ if(a==='archive'&&staff())return guard(()=>confirmAction(c.archived?'解除归档？':'归档课程？',c.archived?'恢复归档前的学习入口，加入方式改为手动添加，旧邀请码失效。':'将停止招生和提交，保留课程内容与历史成绩。',c.archived?'解除归档':'确认归档',()=>{
+   c.archived=!c.archived;c.join='手动添加';go('content');toast(c.archived?'课程已归档':'课程已恢复')
+ }));
+ if(!writable())return;
+ switch(a){
+ case 'access':if(staff())access();break;
+ case 'chmenu':show(ch.name,b('new:'+id,'在本章新增课时','add','choice')+b('chapter:'+id,'编辑章节','edit','choice')+b('chvis:'+id,ch.visible?'隐藏章节':'显示章节',ch.visible?'hide':'eye','choice'));break;
+ case 'chapter':chapterEdit(id);break;
+ case 'chvis':toggleChapter(ch);break;
+ case 'lvis':toggleLesson(l);break;
+ case 'avis':l.asset=!l.asset;render('l'+id);toast(l.asset?'课件已设为可见':'课件已隐藏，习题不受影响');break;
+ case 'new':startEdit(null,+id);break;
+ case 'edit':startEdit(l);break;
+ case 'back':guard(()=>returnList(edit.original?edit.id:null));break;
+ case 'save':saveLesson();break;
+ case 'editPreview':show('编辑预览 · 非学生实际可见效果','<h2>'+esc(edit.title||'未命名课时')+'</h2>'+prose(edit.body),'',null,'wide');break;
+ case 'bank':addQuestions(l);break;
+ case 'qvis':{
+   const q=l.qs[+z],diff=q.graded&&valid(l)?q.points*(q.visible?-1:1):0;
+   const change=()=>{q.visible=!q.visible;refreshQs(l);toast(edit?'修改将在保存课时后生效':q.visible?'习题已设为可见':'习题已隐藏')};
+   if(edit)change();else acceptChange(diff,change);break
+ }
+ case 'upload':$('file').click();break;
+ case 'clearCover':setCover('');break;
+ case 'cancelInfo':guard(()=>go('info'));break;
+ case 'saveInfo':
+   if(loading)return toast('正在读取封面，请稍候');
+   if(!$('infoForm').reportValidity())return;
+   if(!info.name.trim())return toast('请填写课程名称');
+   c.name=info.name.trim();c.desc=info.desc;c.cover=info.cover;go('info');toast('课程信息已保存到本地示例');break;
+ case 'saveJoin':{
+   const f=new FormData($('joinForm'));
+   c.public=!!+f.get('public');c.join=f.get('join');
+   if(!c.public&&c.join==='自助选课')c.join='手动添加';
+   go('enroll');toast('选课与展示设置已保存');break
+ }
+ case 'rule':if(staff()||!l.qs[+z].graded)setRule(l,l.qs[+z]);break;
+ case 'member':show('添加学生',field('user','用户名或邮箱','','required maxlength="70"')+'<p>仅添加到示例班级，不发送通知。</p>','添加',f=>{
+   const name=f.get('user').trim();if(!name||s.members.some(m=>m[0]===name))return toast('请填写未在名单中的用户');
+   s.members.push([name,'学生']);render();toast('已添加至本地名单')
+ });break
+ }
+}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-do]');if(el)dispatch(el.dataset.do)});
+document.addEventListener('input',e=>{
+ const t=e.target,f=t.form;
+ if(!f||!t.name)return;
+ if(f.id==='editForm'){
+  dirty=true;
+  edit[t.name]=t.type==='checkbox'?t.checked:['order','ch'].includes(t.name)?+t.value:t.value;
+  if(t.name==='ch'){edit.order=lastOrder(+t.value);f.elements.order.value=edit.order}
+  $('scope').textContent=scopeText();$('editQs').innerHTML=qList(edit)
+ }
+ if(f.id==='infoForm'){
+  dirty=true;info[t.name]=t.value;
+  $('cardName').textContent=info.name||'未命名课程';$('cardDesc').textContent=info.desc
+ }
+ if(f.id==='joinForm'){
+   dirty=true;if(f.elements.public.value==='0'&&f.elements.join.value==='自助选课'){f.elements.join.value='手动添加';toast('私有课已改为手动添加学生')}
+ }
+});
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.id==='readLesson'){preview.id=+t.value;render('readLesson')}
+ if(t.id==='file'){const file=t.files[0];t.value='';upload(file)}
+});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='editForm')saveLesson();if(e.target.id==='infoForm')dispatch('saveInfo')});
+reset(0);reset(1);
+const route=location.hash.slice(1);
+if(route==='empty')active=1;
+if(route==='assistant')role='助教';
+if(route==='archived')C().archived=true;
+if(route==='settings')S().page='info';
+if(route==='edit')startEdit(L(3));else render();
+</script>
+</body>
+</html>
