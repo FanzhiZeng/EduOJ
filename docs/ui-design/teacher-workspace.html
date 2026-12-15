@@ -450,7 +450,7 @@ function content(){
  const focused=Ch(S().focusChapter);
  const actions=group(b("preview",focused?"预览本章（学生视角）":"学生预览","eye","outline"),staff()&&writable()?b('access',c.live?'关闭学习入口':'开始授课',c.live?'pause':'play','outline'):'');
  const summary=empty?'0 个章节　·　0 个课时':c.chapters.length+' 个章节　·　'+c.lessons.length+' 个课时　·　'+c.lessons.reduce((a,l)=>a+l.qs.length,0)+' 道习题';
- return (focused?b('unfocus','全部章节','back','link'):'')+title(focused?.name??'课程内容',focused?'本章内容':summary,actions)+(c.archived?'<p class="note" style="margin-bottom:20px">课程已归档，内容仅供查看。</p>':'')+
+ return (focused?b('unfocus','返回全部章节','back','link'):'')+title(focused?.name??'课程内容',focused?'本章内容':summary,actions)+(c.archived?'<p class="note" style="margin-bottom:20px">课程已归档，内容仅供查看。</p>':'')+
  (empty?`<section class="panel empty"><svg class="art" viewBox="0 0 184 126" fill="none" aria-hidden="true">
  <ellipse cx="92" cy="67" rx="86" ry="54" fill="#eff5ff"/>
  <g stroke="#668dea" stroke-width="2" stroke-linejoin="round"><rect x="41" y="24" width="86" height="85" rx="8" transform="rotate(-10 41 24)" fill="#cedeFF"/><rect x="56" y="14" width="82" height="96" rx="7" fill="white"/>
@@ -470,7 +470,7 @@ function chapter(ch){
  ${i(open?'down':'right','sm')}<span class="chapnum">${ch.id?String(C().chapters.indexOf(ch)+1).padStart(2,'0'):'—'}</span>
  <span class="break">${esc(ch.name)}</span></button></h2>
  <span class="chapcount">${C().live?lessons.filter(valid).length:0}/${lessons.length} 课时可见 · ${lessons.reduce((n,l)=>n+l.qs.length,0)} 题</span>
- ${focus||!ch.id?'':b('focus:'+ch.id,'聚焦本章','','link focus-chapter')}
+ ${focus||!ch.id?'':b('focus:'+ch.id,'只看本章','','link focus-chapter')}
  ${ch.id&&writable()?`<button role="switch" aria-checked="${ch.visible}" aria-label="${esc(ch.name)}章节可见" class="chap-switch" data-do="chvis:${ch.id}"><span class="switch"></span>${ch.visible?'可见':'隐藏'}</button>${more('chmenu:'+ch.id,ch.name)}`:!ch.visible?'<small>已隐藏</small>':''}
  </div>${open?lessons.map(lessonRow).join('')+(writable()&&ch.id?`<div class="append">${b('new:'+ch.id,'在本章新增课时','add','link')}</div>`:lessons.length?'':'<p class="panel">暂无课时</p>'):''}</section>`
 }

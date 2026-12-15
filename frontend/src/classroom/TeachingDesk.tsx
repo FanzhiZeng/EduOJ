@@ -235,9 +235,9 @@ export function TeachingDesk(props:Props){
          {focused?"本章内容":c.title}
        </button></h3>
        <small className="dt-tally">{visible}/{items.length} 课时可见 · {tasks.length} 题{focused?" · 计分满分 "+points+" 分":""}</small>
-       {!focused&&!!c.id&&<button className="quiet dt-zoom" aria-label={"聚焦本章 "+c.title} onClick={()=>{
+       {!focused&&!!c.id&&<button className="quiet dt-zoom" aria-label={"只看本章 "+c.title} onClick={()=>{
          if(leave()){setReasonText("");update({...state,focusedChapter:c.id,focus:"desk-start"})}
-       }}>聚焦本章</button>}
+       }}>只看本章</button>}
        {!!c.id&&(!archived?<><button role="switch" className="quiet dt-switch" aria-checked={c.is_visible} aria-label={c.title+"章节可见"} disabled={busy}
          onClick={()=>{if(leave())void writeChapter({...c,is_visible:!c.is_visible})}}><i/>{c.is_visible?"可见":"隐藏"}</button>
          <button className="quiet dt-icon" aria-label={"编辑章节 "+c.title} disabled={busy} onClick={()=>{if(leave()){setError("");setChapter(c)}}}><Glyph name="edit"/></button></>:
@@ -255,7 +255,7 @@ export function TeachingDesk(props:Props){
      {focused&&<button className="quiet dt-back" onClick={()=>{
        if(!leave())return;
        setReasonText("");update({...state,focusedChapter:undefined,expanded:Array.from(new Set([...expanded,focused.id])),focus:"chapter-"+focused.id})
-     }}><Glyph name="back"/>全部章节</button>}
+     }}><Glyph name="back"/>返回全部章节</button>}
      {header}
      {focused&&reasonText&&<p className="dt-note" role="status">{reasonText}</p>}
      {!archived&&!learning&&!empty&&<p className="dt-note">尚未开课。开始授课不会自动显示隐藏内容。</p>}

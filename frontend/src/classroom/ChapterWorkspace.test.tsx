@@ -72,7 +72,7 @@ it("stops paging at both chapter boundaries and restores only an authorized read
 it("focuses a chapter, appends to it and never redirects hidden chapter preview to another chapter",async()=>{
  const data=example();data.chapters![1].is_visible=false;
  const fetcher=await open(data);
- fireEvent.click(await screen.findByRole("button",{name:/聚焦本章 Chapter/}));
+ fireEvent.click(await screen.findByRole("button",{name:/只看本章 Chapter/}));
  expect(screen.queryByText("输入")).toBeNull();
  fireEvent.click(button("预览本章（学生视角）"));
  expect(screen.getByText(/本章已隐藏/)).toBeTruthy();
@@ -80,7 +80,7 @@ it("focuses a chapter, appends to it and never redirects hidden chapter preview 
  fireEvent.click(button("在本章新增课时"));
  expect((screen.getByLabelText("所属章节") as HTMLSelectElement).value).toBe("2");
  expect((screen.getByLabelText("课时排序号") as HTMLInputElement).value).toBe("40");
- fireEvent.click(button("取消"));fireEvent.click(button("全部章节"));
+ fireEvent.click(button("取消"));fireEvent.click(button("返回全部章节"));
  expect(button("输入")).toBeTruthy();
 });
 
