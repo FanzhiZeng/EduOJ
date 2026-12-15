@@ -91,7 +91,61 @@ function Submission({ course,exercise, archived, canEdit, user, refresh,courseRe
   </article>;
 }
 
+type Lesson=Detail["lessons"][number];
+type PreviewTarget={id:number; draft?:Lesson; file?:File};
+
+function LessonMaterial({lesson:l, file, inspect=false}:{lesson:Lesson;file?:File;inspect?:boolean}){
+  if(l.asset_id||file) return <Suspense fallback={<p>加载阅读器…</p>}>
+    <FileReaderView key={l.id+":"+l.asset_id} id={l.asset_id??0} lesson={l.id} kind={l.content_type??"docx"}
+      name={file?.name??l.filename??"课件"} localFile={file} autoPreview={inspect}/>
+  </Suspense>;
+  if(l.content_type==="slide_md" && l.content_md)return <Suspense fallback={<p>加载演示…</p>}><Slides key={l.id} text={l.content_md}/></Suspense>;
+  if(l.content_md)return <Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>;
+  return <p>{inspect?"还没有课件内容。":l.asset_visible===false?"本课件暂未开放。":"加入课程后可阅读。"}</p>;
+}
+
+// Keep the editor mounted under a modal. Paging a draft must never change the
+// course selection, persist the draft or send it through the student endpoint.
+function LessonPreview({data,target,close}:{data:Detail;target:PreviewTarget;close:()=>void}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [id,setId]=useState(target.id);
+  const lessons=orderedLessons(target.draft?{...data,lessons:[
+    ...data.lessons.filter(item=>item.id!==target.id),target.draft
+  ]}:data);
+  const l=lessons.find(item=>item.id===id);
+  useLayoutEffect(()=>{
+    const el=dialog.current!;
+    el.showModal();
+    return ()=>el.close();
+  },[]);
+  useLayoutEffect(()=>{if(dialog.current)dialog.current.scrollTop=0},[id]);
+  return <dialog ref={dialog} className="lesson-preview" aria-label="教师课时预览"
+    onCancel={e=>{e.preventDefault();close()}}>
+    <div className="preview-head">
+      <div className="preview-actions"><strong>教师预览 · 只读</strong>
+        <button type="button" onClick={close}>{target.draft?"返回编辑":"返回课程"}</button>
+      </div>
+      {l&&<LessonSteps lessons={lessons} index={lessons.indexOf(l)} onNavigate={setId}/>}
+    </div>
+    {l?<article className="lesson" key={l.id}>
+      <small>含隐藏内容，学生可见范围以「查看学生视图」为准。</small>
+      <h2 className="lesson-heading" aria-live="polite">{l.title||"未命名课时"}</h2>
+      <LessonMaterial lesson={l} file={l.id===target.id?target.file:undefined} inspect/>
+      {data.choices?.filter(q=>q.lesson_id===id).map(q=>
+        <Suspense key={q.id} fallback={<p>加载习题…</p>}>
+          <ChoiceProblem item={q} draft={[]} onSelect={()=>{}} course={data.id} edit={false}
+            preview answerable={false} refresh={()=>{}}/>
+        </Suspense>)}
+      {data.exercises.filter(q=>q.lesson_id===id).map(q=>
+        <article className="problem" key={q.id}><h3>{q.title}</h3>
+          <Suspense fallback={<p>读取题面…</p>}><Statement text={q.prompt_md} samples={q.samples}/></Suspense>
+        </article>)}
+    </article>:<p role="status">此课时已不可用，请返回课程。</p>}
+  </dialog>
+}
+
 type LessonEditorProps = {
+  inspect:(target:PreviewTarget)=>void;
   course:number;
   courseRevision?:number;
   chapters?:Detail["chapters"];
@@ -105,7 +159,7 @@ function LessonEditor(props:LessonEditorProps){
   return <LessonForm {...props} close={()=>setOpen(false)}/>;
 }
 
-function LessonForm({course,courseRevision,lesson,chapters,done,close}:LessonEditorProps & {close:()=>void}){
+function LessonForm({course,courseRevision,lesson,chapters,done,close,inspect}:LessonEditorProps & {close:()=>void}){
   const [error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [title,setTitle]=useState(lesson?.title??""),[markdown,setMarkdown]=useState(lesson?.content_md??"");
   const [visible,setVisible]=useState(lesson?.is_visible??false);
@@ -116,6 +170,7 @@ function LessonForm({course,courseRevision,lesson,chapters,done,close}:LessonEdi
   const textKind=kind==="markdown"||kind==="slide_md";
   async function save(event:FormEvent){
     event.preventDefault();setBusy(true);setError("");
+    const openAfterSave=(event.nativeEvent as SubmitEvent).submitter?.getAttribute("value")==="preview";
     const fields=new FormData(event.currentTarget as HTMLFormElement);
     const path="/courses/"+course+"/lessons"+(lesson?"/"+lesson.id:"");
     try{
@@ -131,7 +186,19 @@ function LessonForm({course,courseRevision,lesson,chapters,done,close}:LessonEdi
       const saved=await api<{id:number}>(path,lesson?"PUT":"POST",{title,content_md:textKind?markdown:"",is_visible:visible,asset_visible:material,course_revision:courseRevision,revision:lesson?.revision??0,
         content_type:kind,asset_id:assetId,is_free_preview:preview,chapter_id:Number(fields.get("chapter"))||null,sort_order:Number(fields.get("order"))});
       close();done(saved?.id);
+      if(openAfterSave&&saved?.id)inspect({id:saved.id});
     }catch(e){setError(explain(e));}finally{setBusy(false);}
+  }
+  function previewDraft(form:HTMLFormElement){
+    if(file&&(!file.name.toLowerCase().endsWith(extension)||file.size>30*1024*1024)){
+      setError("请选择 30 MiB 以内的 "+extension+" 文件");return;
+    }
+    const fields=new FormData(form);
+    const id=lesson?.id??Number.MAX_SAFE_INTEGER;
+    inspect({id,file,draft:{id,title,content_type:kind,content_md:textKind?markdown:null,
+      revision:lesson?.revision??0,is_visible:visible,asset_visible:material,asset_id:asset??undefined,
+      filename:file?.name??lesson?.filename,chapter_id:Number(fields.get("chapter"))||undefined,
+      sort_order:Number(fields.get("order"))}});
   }
   const key=lesson?.id??"new";
   return <form method="post" aria-label="编辑课时内容" onSubmit={save}>
@@ -146,7 +213,12 @@ function LessonForm({course,courseRevision,lesson,chapters,done,close}:LessonEdi
     <label><input type="checkbox" checked={visible} onChange={e=>setVisible(e.target.checked)}/> 课时可见</label>
     <label><input type="checkbox" checked={material} onChange={e=>setMaterial(e.target.checked)}/> 课件可见</label>
     <small>隐藏课件保留本课时的习题。隐藏课时会同时隐藏其下的课件和习题。</small>
-    {error&&<p role="alert">{error} <button type="button" className="quiet" onClick={()=>{close();done()}}>刷新课程</button></p>}<div><button disabled={busy}>保存课时</button> <button className="quiet" type="button" disabled={busy} onClick={close}>取消</button></div>
+    {error&&<p role="alert">{error} <button type="button" className="quiet" onClick={()=>{close();done()}}>刷新课程</button></p>}<div className="lesson-form-actions">
+      <button disabled={busy}>保存课时</button>
+      <button disabled={busy} value="preview">保存并预览</button>
+      <button className="quiet" type="button" disabled={busy} onClick={e=>previewDraft(e.currentTarget.form!)}>预览课时</button>
+      <button className="quiet" type="button" disabled={busy} onClick={close}>取消</button>
+    </div>
   </form>;
 }
 
@@ -178,6 +250,7 @@ function CoursePage({ course, user, back, slot, fromAdmin=false }: {
     try { return Number(sessionStorage.getItem(positionKey)) || undefined; }
     catch { return undefined; }
   });
+  const [inspection,inspect]=useState<PreviewTarget>();
   const [previewLesson,setPreviewLesson] = useState<number>();
   const [answers,setAnswers] = useState<Record<string,number[]>>({});
   const [runs,setRuns] = useState<Record<number,number>>({});
@@ -268,6 +341,7 @@ function CoursePage({ course, user, back, slot, fromAdmin=false }: {
     {slot && createPortal(heading,slot)}
     {error && <p role="alert">{error} <button className="quiet" onClick={()=>setRevision(n=>n+1)}>重试</button></p>}
     {!data&&!error&&<p role="status">正在读取课程…</p>}
+    {staff&&data&&inspection&&<LessonPreview target={inspection} data={data} close={()=>inspect(undefined)}/>}
     {preview&&<div className="preview-bar"><strong>学生视图 · 只读</strong>
       <button onClick={()=>setPreview(false)}>返回教学工作台</button>
       <p>按在籍学生的权限显示课件和题目。预览中不加载个人记录、测试点或提交工具。</p>
@@ -300,14 +374,17 @@ function CoursePage({ course, user, back, slot, fromAdmin=false }: {
       {tab==="lessons"&&data.lessons.length===0&&(staff||learning)&&<p className="course-empty">{canEdit?"还没有课时，可先编排章节或直接新增课时。":"暂无可查看的课时。"}</p>}
       {tab==="lessons" && canEdit && <div className="authoring" key={"tools-"+current?.id}>
         <Chapters course={data} refresh={()=>saved()}/>
-        <LessonEditor courseRevision={data.revision} course={course} chapters={data.chapters} done={saved}/>
+        <LessonEditor inspect={inspect} courseRevision={data.revision} course={course} chapters={data.chapters} done={saved}/>
       </div>}
       {!staff&&!archived&&data.role==="guest" && user.id!==0 && data.enrollment_mode==="invite"&&<JoinCode joined={()=>setRevision(n=>n+1)}/>}
       {tab==="history"?<MySubmissions key={course} course={course}/>:tab==="review"&&staff?<Review course={data}/>:tab==="manage"&&staff?<ManageCourse manageMembers={manageMembers} course={data} notice={managementNotice} refresh={refreshManagement} back={back}/>:tab==="grades"?<Grades course={course} staff={staff} plan={canEdit?{detail:data,teacher:manageMembers,refresh:()=>setRevision(n=>n+1)}:undefined}/>:l && <div className="lesson" key={l.id} data-active-lesson={l.id}>
         <h2 className="lesson-heading" tabIndex={-1}>{l.title}</h2>
-        {staff&&<p className="meta">{lessonStatus(data,l)}</p>}
-        {canEdit && <LessonEditor courseRevision={data.revision} key={l.revision} course={course} chapters={data.chapters} lesson={l} done={saved}/>}
-        {l.asset_id?<Suspense fallback={<p>加载阅读器…</p>}><FileReaderView lesson={l.id} key={l.asset_id} id={l.asset_id} kind={l.content_type??"docx"} name={l.filename??"课件"}/></Suspense>:l.content_type==="slide_md" && l.content_md?<Suspense fallback={<p>加载演示…</p>}><Slides text={l.content_md}/></Suspense>:l.content_md?<Markdown skipHtml>{l.content_md.replace(/^# [^\n]+\n/,"")}</Markdown>:<p>{l.asset_visible===false?"本课件暂未开放。":"加入课程后可阅读。"}</p>}
+        <LessonSteps lessons={lessons} index={lessons.indexOf(l)}
+          onNavigate={id=>{if(canLeaveEditor())choose("lessons",id)}}/>
+        {staff&&<div className="row-preview"><p className="meta">{lessonStatus(data,l)}</p>
+          <button type="button" className="quiet" onClick={()=>inspect({id:l.id})}>预览已保存课时</button></div>}
+        {canEdit && <LessonEditor inspect={inspect} courseRevision={data.revision} key={l.revision} course={course} chapters={data.chapters} lesson={l} done={saved}/>}
+        <LessonMaterial lesson={l}/>
         <Suspense fallback={null}>{canEdit && <BankPicker title={l.title} where={{course,lesson:l.id,courseRevision:data.revision!}} done={()=>setRevision(n=>n+1)}/>}
           {data.choices?.filter(e=>e.lesson_id===l.id).map(e=><ChoiceProblem
             key={e.id+"-"+e.revision} item={e}
@@ -317,7 +394,6 @@ function CoursePage({ course, user, back, slot, fromAdmin=false }: {
           preview={preview} courseRevision={data.revision} key={e.id}
           sid={preview?undefined:runs[e.id]} setSid={id=>setRuns(old=>({...old,[e.id]:id}))}
           language={languages[e.id]} onLanguage={value=>setLanguages(old=>({...old,[e.id]:value}))} exercise={e} archived={archived} canEdit={canEdit} user={user.id} refresh={()=>setRevision(n=>n+1)}/>)}
-        <LessonSteps lessons={lessons} index={lessons.indexOf(l)} choose={choose}/>
       </div>}
       </div>
     </div>}

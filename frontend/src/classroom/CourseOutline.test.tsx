@@ -1,4 +1,4 @@
-import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
+import {cleanup,fireEvent,render,screen,waitFor,within} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {Classroom} from "./Classroom";
 import {forgetSession, type Detail} from "./api";
@@ -50,13 +50,13 @@ it("renders only the selected lesson and remembers answers, language and an in-f
   fireEvent.click(await screen.findByRole("radio",{name:"A · 甲"}));
   expect(document.querySelectorAll(".lesson")).toHaveLength(1);
   expect(screen.queryByText("正文2")).toBeNull();
-  fireEvent.click(btn("下一课 →"));
+  fireEvent.click(btn("下一课时"));
   expect(document.activeElement?.textContent).toBe("代码课");
   const language=await screen.findByLabelText("提交语言");
   fireEvent.change(language,{target:{value:"cpp"}});
   fireEvent.click(btn("提交判题"));
   expect(await screen.findByText(/Judging/)).toBeTruthy();
-  fireEvent.click(btn("← 上一课"));
+  fireEvent.click(btn("上一课时"));
   expect((await screen.findByRole("radio",{name:"A · 甲"}) as HTMLInputElement).checked).toBe(true);
   expect(screen.queryByText("正文2")).toBeNull();
   fireEvent.click(btn("代码课"));
@@ -185,4 +185,57 @@ it("keeps a failed testcase edit dirty and clears only the form saved successful
   expect(screen.getByLabelText("起始代码").closest("form")?.dataset.edited).toBe("true");
   fireEvent.click(btn("保存语言与模板"));
   await waitFor(()=>expect(document.querySelector("form[data-edited]")).toBeNull());
+});
+
+it("lets teachers page through a draft without losing edits or writing to the course",async()=>{
+  HTMLDialogElement.prototype.showModal??=function(){this.open=true};
+  HTMLDialogElement.prototype.close??=function(){this.open=false};
+  const {fetcher}=await open("teacher");
+  fireEvent.click(await screen.findByRole("button",{name:"编辑课时"}));
+  fireEvent.change(screen.getByLabelText("课时标题"),{target:{value:"新标题"}});
+  fireEvent.change(screen.getByLabelText("Markdown 正文"),{target:{value:"**预览草稿**"}});
+  fireEvent.click(btn("预览课时"));
+  const preview=within(await screen.findByRole("dialog",{name:"教师课时预览"}));
+  expect(preview.getByText("预览草稿").tagName).toBe("STRONG");
+  expect(preview.getByRole("button",{name:"上一课时"}).matches(":disabled")).toBe(true);
+  fireEvent.click(preview.getByRole("button",{name:"下一课时"}));
+  expect(preview.getByText("正文2")).toBeTruthy();
+  expect(preview.getByRole("button",{name:"下一课时"}).matches(":disabled")).toBe(true);
+  expect(preview.queryByText("测试点")).toBeNull();
+  fireEvent.click(preview.getByRole("button",{name:"上一课时"}));
+  expect(preview.getByText("新标题")).toBeTruthy();
+  fireEvent.click(preview.getByText("返回编辑"));
+  expect(screen.getByDisplayValue("**预览草稿**")).toBeTruthy();
+  expect(fetcher.mock.calls.every(([,init])=>init.method==="GET")).toBe(true);
+});
+
+it("opens the exact saved lesson after a successful save and uses the server response",async()=>{
+  HTMLDialogElement.prototype.showModal??=function(){this.open=true};
+  HTMLDialogElement.prototype.close??=function(){this.open=false};
+  const {fetcher,data}=await open("teacher");
+  fireEvent.click(await screen.findByRole("button",{name:"代码课"}));
+  fireEvent.click(btn("编辑课时"));
+  fireEvent.change(screen.getByLabelText("Markdown 正文"),{target:{value:"修改后的正文"}});
+  data.lessons[0].content_md="服务器保存的正文";
+  fireEvent.click(btn("保存并预览"));
+  const preview=within(await screen.findByRole("dialog",{name:"教师课时预览"}));
+  expect(preview.getByText("服务器保存的正文")).toBeTruthy();
+  fireEvent.click(preview.getByRole("button",{name:"返回课程"}));
+  expect(screen.queryByLabelText("课时标题")).toBeNull();
+  expect(fetcher.mock.calls.filter(([,init])=>init.method==="PUT")).toHaveLength(1);
+});
+
+it("uses the student projection for paging and returns to the original teacher selection",async()=>{
+  const {data}=await open("teacher");
+  fireEvent.click(await screen.findByRole("button",{name:"代码课"}));
+  const original=data.lessons;
+  data.lessons=data.lessons.filter(item=>item.id===1);
+  fireEvent.click(btn("查看学生视图"));
+  await screen.findByText("正文1");
+  expect(screen.queryByText("正文2")).toBeNull();
+  expect(screen.queryByRole("button",{name:"预览已保存课时"})).toBeNull();
+  for(const name of ["上一课时","下一课时"])expect(btn(name).matches(":disabled")).toBe(true);
+  data.lessons=original;
+  fireEvent.click(btn("返回教学工作台"));
+  await screen.findByText("正文2");
 });

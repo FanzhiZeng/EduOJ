@@ -149,6 +149,7 @@ label.check{position:relative;display:flex;gap:12px;align-items:center;font-size
 .prose{line-height:1.85;overflow-wrap:anywhere}
 .prose h2,.prose h3{margin:1em 0 .5em}
 .prose p{color:#293d5a;margin:.6em 0}
+.prose :not(pre)>code{padding:2px 6px;border-radius:4px;background:#eef3fc;color:#214c9a}
 .prose pre,.codeblock{white-space:pre-wrap;background:#172944;padding:16px;color:#e6f0ff;border-radius:10px;overflow-wrap:anywhere}
 dialog{border:1px solid var(--line);color:inherit;padding:0;border-radius:16px;max-height:88dvh;width:min(500px,94vw);max-width:94vw;box-shadow:0 20px 100px #112e582e}
 dialog::backdrop{background:#12284b55}
@@ -231,6 +232,32 @@ dialog footer{bottom:0;top:auto;border-top:1px solid var(--line);border-bottom:0
 }
 @media(min-width:901px){.mobile-course{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.reader #readLesson{width:100%;min-width:0;max-width:100%;background:white;border:1px solid #d0daea;border-radius:9px;padding:12px}
+.reader .pager{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;top:68px;z-index:2;gap:8px;background:#f7f9fc;padding:10px 0;max-height:none;overflow:visible;margin:-10px 0}
+.reader .pager button{justify-self:start;padding:10px 15px}
+.reader .pager button:last-child{justify-self:end}
+.reader .pager button:disabled{background:#edf1f7;color:#64758c;border-color:#d2dcea;box-shadow:none;opacity:.8}
+.reader .pager span{font-size:14px;font-variant-numeric:tabular-nums;color:var(--muted)}
+#lessonHeading{font-size:24px;margin-top:5px;outline:none;scroll-margin-top:150px}
+.reader .prose h2:first-child{margin-top:0}
+.lesson .preview-row{color:var(--blue);font-size:13px;padding-inline:6px}
+.editor-ops{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:900px){.reader .pager{top:60px}.editor-ops{gap:5px}}
+@media(max-width:640px){
+ .lesson .preview-row{grid-area:1/2/3/3}
+ .lesson .preview-row .i{display:none}
+ .lesson .more{grid-area:1/3/3/4}
+ .lesson{grid-template-columns:minmax(0,1fr) auto 32px}
+ .lesson .lesson-title{overflow-wrap:anywhere}
+ .reader .pager button,.editor-ops button{font-size:13px;padding:9px 10px;min-height:42px}
+ .reader .pager span{font-size:13px}
+ .reader .pager{gap:5px}
+ .reader .stack,.reader .panel{min-width:0}
+ .editor-ops .i{display:none}
+ .chap-switch{border:1px solid #d6dfef;border-radius:6px;padding-inline:5px}
+ #lessonHeading{font-size:21px}
+}
+@media(max-width:370px){.editor-ops button{padding-inline:6px;font-size:12px}.reader .pager button{gap:4px;padding-inline:8px}}
 </style>
 </head>
 <body>
@@ -267,6 +294,7 @@ if('scrollRestoration' in history)history.scrollRestoration='manual';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
+ forward:'M4 12h16m-7-7 7 7-7 7',
  book:'M12 6C9 4 5 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-3-1-7-1-10 1v14',
  people:'M3 20v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2 M9.5 3a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7 M16 4a3 3 0 0 1 0 6m1 4q4 1 4 6',
  grades:'M3 3v18h18 M8 16v-5m5 5V5m5 11V8',
@@ -376,12 +404,13 @@ function sidebar(){
  <h2>${esc(C().name)}</h2>
  <div class="metadata">${tag()}<span class="inline">${i(C().public?'globe':'lock','sm')}${C().public?'公开课':'私有课'}</span></div></div>${navs.map(([section,...items])=>`<div class="nav-group"><small>${section}</small>${items.map(([id,text,ico])=>b('nav:'+id,text,ico,'',(S().page===id||(S().page==='edit'&&id==='content'))?'aria-current="page"':'')).join('')}</div>`).join('')}</nav>`
 }
+function readerName(){return preview.mode==='author'?'课时预览':preview.mode==='read'?'学生阅读':'学生预览 · 只读'}
 function render(focus){
  const c=C(),p=S().page;
- document.title=(preview?'学生预览':p==='edit'?'编辑课时':navs.flatMap(x=>x.slice(1)).find(x=>x[0]===p)?.[1])+' · '+c.name;
+ document.title=(preview?readerName():p==='edit'?'编辑课时':navs.flatMap(x=>x.slice(1)).find(x=>x[0]===p)?.[1])+' · '+c.name;
  $('header').innerHTML=`<div class="bar">${preview?'':b('drawer','','menu','icon mobile','aria-label="课程导航"')}<div class="brand">${$('logo').innerHTML}EduOJ</div>
- <span class="bar-title">${preview?'学生预览 · 只读':'教学工作台'}</span><div class="grow"></div>
- ${preview?b('exitPreview','返回教学工作台','back','outline'):`<button type="button" data-do="demo" class="outline">${i('grid','sampleicon')}切换示例 ${i('down','sm')}</button>
+ <span class="bar-title">${preview?readerName():'教学工作台'}</span><div class="grow"></div>
+ ${preview?b('exitPreview',edit?'返回编辑':preview.mode==='read'?'返回示例':'返回教学工作台','back','outline'):`<button type="button" data-do="demo" class="outline">${i('grid','sampleicon')}切换示例 ${i('down','sm')}</button>
  <div class="identity"><span class="avatar">林</span><span class="who">${role==='教师'?'林老师':role==='助教'?'林助教':'平台管理员'}</span></div>`}</div>`;
  $('app').innerHTML=preview?student():`<div class="frame">${sidebar()}<main><div class="mobile-course"><b>${esc(c.name)}</b>${tag()}<small>${role}</small></div>
  ${p==='content'?content():p==='edit'?editor():p==='info'?settings():secondary(p)}</main></div>`;
@@ -430,9 +459,9 @@ function lessonRow(l){
  const open=S().details.has(l.id);
  return `<div class="lesson-box"><div class="lesson"><button class="lesson-title" id="l${l.id}" aria-expanded="${open}" data-do="lesson:${l.id}">
  ${iconFile(l.kind)}<span><span class="break">${esc(l.title)}</span><small>${labels[l.kind]}　·　${l.qs.length} 道习题</small></span>${i(open?'down':'right','sm')}</button>
- ${status(l)}${writable()?b('edit:'+l.id,'编辑','edit','edit'):''}${more('lmenu:'+l.id,l.title)}</div>
+ ${status(l)}${b('read:'+l.id,'预览','eye','preview-row','title="预览本课时"')}${writable()?b('edit:'+l.id,'编辑','edit','edit'):''}${more('lmenu:'+l.id,l.title)}</div>
  ${open?`<div class="lesson-detail"><div class="row"><small>课时${l.visible?'可见':'隐藏'}　·　课件${l.asset?'可见':'隐藏'}</small>${writable()?b('bank:'+l.id,'从题库添加','bank','link'):''}</div>
- ${qList(l)}${b('read:'+l.id,'查看课件','doc','link')}</div>`:''}</div>`
+ ${qList(l)}</div>`:''}</div>`
 }
 function qList(l){
  return l.qs.map((q,n)=>{const [name,kind,v]=bank[q.idx];return `<div class="qrow"><div class="grow"><div class="break">${esc(name)}</div><small>${kind} · v${v} · ${q.graded?'计分作业':'练习'} · ${q.points} 分</small></div>
@@ -440,19 +469,43 @@ function qList(l){
  ${writable()?b('qvis:'+l.id+':'+n,q.visible?'隐藏':'显示',q.visible?'hide':'eye','outline'):''}</div>`}).join('')||'<p class="nomore">还没有习题</p>'
 }
 function prose(text){
- return '<div class="prose">'+text.split('\n').map(line=>line.startsWith('    ')?'<pre>'+esc(line.slice(4))+'</pre>':line.startsWith('## ')?'<h2>'+esc(line.slice(3))+'</h2>':line.startsWith('# ')?'<h2>'+esc(line.slice(2))+'</h2>':line?'<p>'+esc(line)+'</p>':'').join('')+'</div>';
+ // A small offline Markdown subset. Treat user input as text before formatting.
+ const inline=line=>esc(line).replace(/\x60([^\x60]+)\x60|\*\*(.+?)\*\*/g,(_,code,bold)=>
+    code?'<code>'+code+'</code>':'<strong>'+bold+'</strong>');
+ const html=[],lines=text.split(/\r?\n/);
+ let list='',block=[],fence=false;
+ function finishList(){if(list)html.push('</'+list+'>');list=''}
+ function finishCode(){if(block.length)html.push('<pre><code>'+esc(block.join('\n'))+'</code></pre>');block=[]}
+ for(const line of lines){
+   if(/^\x60{3}/.test(line)){finishList();finishCode();fence=!fence;continue}
+   if(fence||line.startsWith('    ')){finishList();block.push(fence?line:line.slice(4));continue}
+   finishCode();
+   const bullet=line.match(/^(?:([-*+])|\d+\.)\s+(.+)/);
+   if(bullet){
+     const type=bullet[1]?'ul':'ol';
+     if(type!==list){finishList();list=type;html.push('<'+type+'>')}
+     html.push('<li>'+inline(bullet[2])+'</li>');continue
+   }
+   finishList();
+   const heading=line.match(/^(#{1,6})\s+(.+)/);
+   if(heading){const tag=heading[1].length<3?'h2':'h3';html.push('<'+tag+'>'+inline(heading[2])+'</'+tag+'>')}
+   else if(line.trim()==='---')html.push('<hr class="line">');
+   else if(line.trim())html.push('<p>'+inline(line)+'</p>');
+ }
+ finishCode();finishList();
+ return '<div class="prose">'+html.join('')+'</div>'
 }
 function lastOrder(ch){return Math.max(0,...ordered(ch).map(l=>l.order))+10}
 function startEdit(l,ch=0){
  S().scroll=window.scrollY; S().page='edit';
  edit=l?structuredClone(l):lesson(nextId++,ch,'','doc','',[],false,false);
  if(!l)edit.order=lastOrder(ch);
- edit.original=!!l;dirty=false;render();window.scrollTo(0,0);$('editForm').elements.title.focus({preventScroll:true})
+ edit.original=!!l;edit.manualOrder=false;dirty=false;render();window.scrollTo(0,0);$('editForm').elements.title.focus({preventScroll:true})
 }
 function editor(){
  const l=edit;
  return `<div class="title-row"><div>${b('back','课程内容','back','crumb link')}<h1>${l.original?'编辑课时':'新增课时'}</h1></div>
- ${group(b('back','取消','','outline'),b('save','保存课时','check','primary'))}</div>
+ <div class="editor-ops">${b('editPreview','预览课时','eye','outline')}${b('savePreview','保存并预览','','outline')}${b('save','保存课时','check','primary')}</div></div>
  <form id="editForm" class="stack">
  <div class="editor-grid">
  <div class="stack">
@@ -460,15 +513,15 @@ function editor(){
  <label class="field">所属章节<select name="ch">${opt(0,'未分章',l.ch)}${C().chapters.map(ch=>opt(ch.id,ch.name,l.ch)).join('')}</select></label>
  ${field('order','排序号',l.order,'type="number" min="0" max="999999" required')}</div>`)}
  <section class="panel stack">
- <div class="row"><h2>课件内容</h2>${b('editPreview','编辑预览','eye','link')}</div>
+ <div class="row"><h2>课件内容</h2></div>
  <label class="field">课件类型<select name="kind">${Object.keys(labels).map(k=>opt(k,labels[k],l.kind)).join('')}</select></label>
  <label class="field">正文<textarea name="body" class="body" rows="9" maxlength="16000" placeholder="输入课件内容，使用 ## 设置小标题">${esc(l.body)}</textarea></label>
- <small>原型展示文字节选，文件型课件仅模拟类型与内容预览。</small>
+ <small>原型支持常用 Markdown 格式，文件型课件用文字节选演示。</small>
  </section></div>
  <aside class="stack">${flow('学生可见范围',toggle('visible','课时可见',l.visible)+toggle('asset','课件可见',l.asset)+`<p class="note" id="scope">${scopeText()}</p>`)}
  ${flow('随堂习题',b('bank:'+l.id,'从题库添加','bank','outline')+`<div id="editQs">${qList(l)}</div><small>随课时一起保存。新引用的题目默认隐藏，作为练习。</small>`)}
  </aside></div>
- <div class="buttons flexend">${b('back','取消','','outline')}${b('save','保存课时','check','primary')}</div></form>`;
+ <div class="editor-ops flexend">${b('back','取消','','outline')}${b('savePreview','保存并预览','eye','outline')}${b('save','保存课时','check','primary')}</div></form>`;
 }
 function scopeText(){
  if(!edit.visible)return '课时已隐藏，学生看不到本节课件和习题。';
@@ -486,13 +539,15 @@ function acceptChange(diff,fn){
  if(!diff)return fn();
  confirmAction('确认计分变化',diff>0?'恢复显示后，将按已有最高有效分计回成绩。课程计分满分增加 '+diff+' 分。':'隐藏后，相关作业暂不计入总分，历史记录保留。课程计分满分减少 '+(-diff)+' 分。','确认修改',fn);
 }
-function saveLesson(){
+function saveLesson(andPreview=false){
  const f=$('editForm');if(!f.reportValidity())return;
  const l=edit,old=L(l.id);
  if(!l.title.trim()){f.elements.title.focus();toast('请填写课时名称');return}
  acceptChange(impact(l)-impact(old),()=>{
    if(old)Object.assign(old,l);else C().lessons.push(l);
-   returnList(l.id);toast('课时已保存')
+   returnList(l.id);
+   if(andPreview)startPreview('author',l.id,'read:'+l.id);
+   toast('课时已保存')
  })
 }
 function currentLesson(id){return edit&&edit.id===+id?edit:L(id)}
@@ -527,19 +582,69 @@ function refreshQs(l){
  if(edit){dirty=true;$('editQs').innerHTML=qList(l)}
  else{S().expanded.add(l.ch);S().details.add(l.id);render('l'+l.id)}
 }
-function startPreview(){
- const s=S();
- preview={scroll:window.scrollY,id:visible().find(x=>s.details.has(x.id))?.id??visible()[0]?.id};
- render();window.scrollTo(0,0)
+// Drafts belong only to author preview. The student route never reads edit.
+function readerLessons(mode){
+ if(mode!=='author')return C().live?visible():[];
+ const items=C().lessons.filter(l=>l.id!==edit?.id);
+ if(edit)items.push(edit);
+ const rank=new Map(C().chapters.map((ch,n)=>[ch.id,n+1]));
+ return items.sort((a,b)=>(rank.get(a.ch)??0)-(rank.get(b.ch)??0)||a.order-b.order||a.id-b.id)
+}
+function startPreview(mode='preview',requested,returnTo){
+ const items=readerLessons(mode);
+ const origin=document.activeElement?.dataset?.do;
+ const first=items.find(l=>l.id===requested)??items.find(l=>S().details.has(l.id))??items[0];
+ preview={mode,id:first?.id,scroll:window.scrollY,origin:returnTo||origin,editorScroll:$('editForm')?.elements.body.scrollTop||0};
+ render();window.scrollTo(0,0);
+ $('lessonHeading')?.focus({preventScroll:true})
+}
+function moveReader(id,focus){
+ const items=readerLessons(preview.mode);
+ if(!items.some(l=>l.id===id))return;
+ preview.id=id;
+ render();window.scrollTo(0,0);
+ const target=document.querySelector('[data-do="'+focus+'"]:not(:disabled)')??$('lessonHeading');
+ target?.focus({preventScroll:true})
+}
+function returnFromPreview(){
+ const {origin,scroll,editorScroll}=preview;
+ preview=null;render();
+ if(edit)$('editForm').elements.body.scrollTop=editorScroll;
+ window.scrollTo(0,scroll);
+ const target=[...document.querySelectorAll('[data-do]')].find(x=>x.dataset.do===origin&&x.offsetWidth);
+ (target??document.querySelector('[data-do=preview]'))?.focus({preventScroll:true})
+}
+function readerBar(items,n){
+ const step=(delta,label)=>{
+   const target=items[n+delta];
+   return `<button type="button" class="${delta<0?'outline':'primary'}" data-do="${delta<0?'prevLesson':'nextLesson'}" ${target?'title="'+esc(target.title||'未命名课时')+'"':'disabled'}>${delta<0?i('back','sm'):''}${label}${delta>0?i('forward','sm'):''}</button>`
+ };
+ return `<nav class="pager" aria-label="课时翻页">
+   ${step(-1,'上一课时')}
+   <span aria-live="polite" aria-atomic="true">${n+1} / ${items.length}</span>
+   ${step(1,'下一课时')}
+ </nav>`
 }
 function student(){
- const c=C(),items=visible(),l=L(preview.id);
- return `<main class="reader stack"><div class="row"><h1>${esc(c.name)}</h1>${tag()}</div>
- <p class="note">学生预览 · 只读　仅展示学生可以查看的内容。</p>
- ${!c.live?flow('学习入口尚未开放','<p>当前没有可以阅读的课时。</p>'):!items.length?flow('暂时没有可见课时','<p>请等待教学团队开放课程内容。</p>'):
- `<label class="field">切换课时<select id="readLesson">${items.map(x=>opt(x.id,(Ch(x.ch)?.name??'未分章')+' / '+x.title,l.id)).join('')}</select></label>
- ${flow(esc(l.title),l.asset&&l.body.trim()?prose(l.body):'<p>本课件暂未开放</p>')}
- ${l.qs.some(q=>q.visible)?flow('随堂习题',l.qs.filter(q=>q.visible).map(q=>`<div><h3>${esc(bank[q.idx][0])} <small>${bank[q.idx][1]} · ${q.points} 分</small></h3><p>${esc(bank[q.idx][3])}</p></div>`).join('')):''}`}</main>`
+ const c=C(),author=preview.mode==='author',items=readerLessons(preview.mode);
+ const n=items.findIndex(x=>x.id===preview.id),l=items[n];
+ const heading=`<div class="row"><h1>${esc(c.name)}</h1>${tag()}</div>`;
+ if(!l)return `<main class="reader stack">${heading}${!c.live?flow('学习入口尚未开放','<p>当前没有可以阅读的课时。</p>'):flow('暂时没有可见课时','<p>请等待教学团队开放课程内容。</p>')}</main>`;
+ const qs=l.qs.filter(q=>author||q.visible);
+ const reason=!c.live?'尚未开课':!l.visible?'课时已隐藏':!valid(l)?'所属章节已隐藏':!l.asset?'课件已隐藏':'';
+ const draft=l.id===edit?.id&&dirty;
+ const tips=[draft?'未保存的草稿':'',reason,author&&qs.some(q=>!q.visible)?'包含隐藏习题':''].filter(Boolean);
+ return `<main class="reader stack">
+ ${heading}
+ ${author?`<p class="note ${tips.length?'warnbox':''}">教师预览${tips.length?' · '+tips.join(' · '):''}。学生实际可见范围请在「学生预览」中查看。</p>`:preview.mode==='preview'?'<p class="note">学生预览 · 只读　仅展示学生可以查看的内容。</p>':''}
+ <select id="readLesson" aria-label="切换课时">${items.map(x=>opt(x.id,(Ch(x.ch)?.name??'未分章')+' / '+(x.title.trim()||'未命名课时'),l.id)).join('')}</select>
+ ${readerBar(items,n)}
+ <article class="panel stack">
+ <div><small>${esc(Ch(l.ch)?.name??'未分章')}　·　${labels[l.kind]}</small>
+ <h2 id="lessonHeading" aria-live="polite" tabindex="-1">${esc(l.title.trim()||'未命名课时')}</h2></div>
+ ${(author||l.asset)?(l.body.trim()?prose(l.body):'<p>还没有课件内容。</p>'):'<p>本课件暂未开放</p>'}
+ </article>
+ ${qs.length?flow('随堂习题',qs.map(q=>`<div><h3>${esc(bank[q.idx][0])} <small>${bank[q.idx][1]} · ${q.points} 分${author&&!q.visible?' · 已隐藏':''}</small></h3><p>${esc(bank[q.idx][3])}</p></div>`).join('')):''}</main>`
 }
 function settings(){
  const c=C();
@@ -595,7 +700,7 @@ function secondary(page){
 }
 function demo(){
  const option=(action,label,detail,yes)=>`<button type="button" data-do="${action}" class="choice ${yes?'active':''}" aria-pressed="${yes}">${i(yes?'check':'right')}<span>${label}<small>${detail}</small></span></button>`;
- show('切换示例',`<div class="stack"><div><h3>课程场景</h3>${option('sample:0','已有课程','查看章节、课时和习题',!active&&S().page==='content')}${option('sample:1','新建课程','从空课开始备课',!!active&&S().page==='content')}${option('jump:edit','编辑课时','编辑正文、选择习题、移动课时',S().page==='edit')}${option('jump:settings','课程封面','设置基本信息与首页封面',S().page==='info')}</div>
+ show('切换示例',`<div class="stack"><div><h3>课程场景</h3>${option('sample:0','已有课程','查看章节、课时和习题',!active&&S().page==='content')}${option('sample:1','新建课程','从空课开始备课',!!active&&S().page==='content')}${option('jump:edit','编辑课时','编辑正文、选择习题、移动课时',S().page==='edit')}${option('jump:student','学生阅读','按学生可见范围切换课时',false)}${option('jump:settings','课程封面','设置基本信息与首页封面',S().page==='info')}</div>
  <div><h3>管理身份</h3>${group(...['教师','助教','管理员'].map((x,n)=>b('role:'+n,x,'',role===x?'primary':'outline')))}</div>
  <p>这是离线原型。所有修改只在当前页面保留，刷新后重置。</p>${b('reset','重置当前示例','reset','outline')}</div>`)
 }
@@ -649,6 +754,7 @@ function dispatch(action){
  if(a==='drawer')return show('课程导航',sidebar(),'',null,'nav-dialog');
  if(a==='jump')return guard(()=>{
    if(id==='settings'){go('info');return}
+   if(id==='student'){go('content');startPreview('read',undefined,'demo');return}
    active=0;
    if(!writable()){go('content');toast('请先在基本信息中解除归档');return}
    info=null;startEdit(L(3))
@@ -660,7 +766,13 @@ function dispatch(action){
  });
  if(a==='reset')return confirmAction('重置当前示例？','此示例中的修改将被清除，另一门示例课不受影响。','重置',()=>{reset(active);go('content')});
  if(a==='nav')return guard(()=>go(id));
- if(a==='exitPreview'){const pos=preview.scroll;preview=null;render();window.scrollTo(0,pos);document.querySelector('[data-do=preview]')?.focus({preventScroll:true});return}
+ if(a==='exitPreview')return returnFromPreview();
+ if(a==='prevLesson'||a==='nextLesson'){
+   const items=readerLessons(preview.mode),index=items.findIndex(x=>x.id===preview.id);
+   const next=items[index+(a==='prevLesson'?-1:1)];
+   if(next)moveReader(next.id,a);
+   return
+ }
  if(a==='preview')return startPreview();
  if(a==='toggleall'){
    const groups=allGroups();s.expanded=groups.every(x=>s.expanded.has(x.id))?new Set():new Set(groups.map(x=>x.id));render();return
@@ -670,9 +782,9 @@ function dispatch(action){
    if(set.has(+id))set.delete(+id);else set.add(+id);
    render((a==='fold'?'ch':'l')+id);return
  }
- if(a==='read')return show(l.title,prose(l.body)||'<p>暂无内容</p>','',null,'wide');
+ if(a==='read')return startPreview('author',l.id,'read:'+l.id);
  if(a==='lmenu')return show(l.title,
-  b('read:'+id,'查看课件','doc','choice')+
+  b('read:'+id,'预览课时','eye','choice')+
   (writable()?b('edit:'+id,'编辑课时','edit','choice')+b('bank:'+id,'从题库添加','bank','choice')+
   b('lvis:'+id,l.visible?'隐藏课时':'显示课时',l.visible?'hide':'eye','choice')+
   b('avis:'+id,l.asset?'仅隐藏课件':'显示课件',l.asset?'hide':'eye','choice')+
@@ -693,7 +805,8 @@ function dispatch(action){
  case 'edit':startEdit(l);break;
  case 'back':guard(()=>returnList(edit.original?edit.id:null));break;
  case 'save':saveLesson();break;
- case 'editPreview':show('编辑预览 · 非学生实际可见效果','<h2>'+esc(edit.title||'未命名课时')+'</h2>'+prose(edit.body),'',null,'wide');break;
+ case 'savePreview':saveLesson(true);break;
+ case 'editPreview':startPreview('author',edit.id,'editPreview');break;
  case 'bank':addQuestions(l);break;
  case 'qvis':{
    const q=l.qs[+z],diff=q.graded&&valid(l)?q.points*(q.visible?-1:1):0;
@@ -728,7 +841,12 @@ document.addEventListener('input',e=>{
  if(f.id==='editForm'){
   dirty=true;
   edit[t.name]=t.type==='checkbox'?t.checked:['order','ch'].includes(t.name)?+t.value:t.value;
-  if(t.name==='ch'){edit.order=lastOrder(+t.value);f.elements.order.value=edit.order}
+  if(t.name==='order')edit.manualOrder=true;
+  if(t.name==='ch'&&!edit.manualOrder){
+   const original=L(edit.id);
+   edit.order=original?.ch===edit.ch?original.order:lastOrder(edit.ch);
+   f.elements.order.value=edit.order
+  }
   $('scope').textContent=scopeText();$('editQs').innerHTML=qList(edit)
  }
  if(f.id==='infoForm'){
@@ -741,7 +859,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const t=e.target;
- if(t.id==='readLesson'){preview.id=+t.value;render('readLesson')}
+ if(t.id==='readLesson'){moveReader(+t.value);$('readLesson').focus({preventScroll:true})}
  if(t.id==='file'){const file=t.files[0];t.value='';upload(file)}
 });
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='editForm')saveLesson();if(e.target.id==='infoForm')dispatch('saveInfo')});
@@ -751,7 +869,7 @@ if(route==='empty')active=1;
 if(route==='assistant')role='助教';
 if(route==='archived')C().archived=true;
 if(route==='settings')S().page='info';
-if(route==='edit')startEdit(L(3));else render();
+if(route==='edit')startEdit(L(3));else if(route==='student')startPreview('read',undefined,'demo');else render();
 </script>
 </body>
 </html>

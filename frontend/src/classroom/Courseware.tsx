@@ -88,13 +88,23 @@ function PDF({bytes}:{bytes:ArrayBuffer}){
     {error&&<p role="alert">{error}</p>}<div ref={host}/></div>;
 }
 
-export function FileLesson({id,lesson,kind,name}:{id:number;lesson:number;kind:Format;name:string}){
+export function FileLesson({id,lesson,kind,name,localFile,autoPreview=false}:{
+  id:number;lesson:number;kind:Format;name:string;localFile?:File;autoPreview?:boolean
+}){
   const [bytes,setBytes]=useState<ArrayBuffer>(),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const current=useRef<AbortController|null>(null);
-  useEffect(()=>()=>current.current?.abort(),[]);
+  useEffect(()=>{
+    if(autoPreview) void get(false);
+    return ()=>current.current?.abort();
+  },[autoPreview,id,lesson,localFile]);
   async function get(download:boolean){
     current.current?.abort();const ctl=new AbortController();current.current=ctl;setBusy(true);setError("");
     try{
+      if(localFile){
+        const data=await localFile.arrayBuffer();
+        if(!ctl.signal.aborted)setBytes(data);
+        return;
+      }
       const r=await binary("/lessons/"+lesson+"/asset?asset_id="+id,{},ctl.signal);
       if(download){
         const url=URL.createObjectURL(await r.blob());if(ctl.signal.aborted){URL.revokeObjectURL(url);return}
@@ -104,6 +114,6 @@ export function FileLesson({id,lesson,kind,name}:{id:number;lesson:number;kind:F
   }
   return <div className="reader"><p>{name}</p><div className="reader-tools">
     {bytes?<button onClick={()=>setBytes(undefined)}>关闭预览</button>:<button disabled={busy} onClick={()=>get(false)}>预览课件</button>}
-    <button disabled={busy} onClick={()=>get(true)}>下载原文件</button></div>
+    {!localFile&&<button disabled={busy} onClick={()=>get(true)}>下载原文件</button>}</div>
     {error&&<p role="alert">{error}</p>}{bytes&&(kind==="slide_pdf"?<PDF bytes={bytes}/>:<Office bytes={bytes} kind={kind}/>)}</div>;
 }

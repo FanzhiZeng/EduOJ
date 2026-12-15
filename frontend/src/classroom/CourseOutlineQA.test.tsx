@@ -166,7 +166,7 @@ describe("CourseOutline and single-lesson workspace QA (Batch 2)", () => {
     expect(screen.getByRole("button", { name: "课程内容" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "我的提交" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "成绩簿" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "下一课 →" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "下一课时" })).toBeNull();
 
     // Return home via header back button and open file course.
     fireEvent.click(screen.getByRole("button", { name: "← 全部课程" }));

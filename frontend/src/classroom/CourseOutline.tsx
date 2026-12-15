@@ -86,17 +86,16 @@ export function CourseOutline({data,lessons,current,view,staff,preview,choose}:P
   </div>;
 }
 
-export function LessonSteps({lessons,index,choose}:{
-  lessons: Lesson[]; index:number; choose:(view:View, lesson?:number)=>void;
+export function LessonSteps({lessons,index,onNavigate}:{
+  lessons: Lesson[]; index:number; onNavigate:(lesson:number)=>void;
 }) {
-  if (lessons.length<2 || index<0) return null;
+  if (index<0 || index>=lessons.length) return null;
+  const previous=lessons[index-1],next=lessons[index+1];
   return <nav className="lesson-steps" aria-label="切换课时">
-    {[-1,1].map(step=>{
-      const next = lessons[index+step];
-      return next && <button className={step===1?"quiet next-step":"quiet"} key={step} title={next.title}
-        onClick={()=>{if(canLeaveEditor()) choose("lessons",next.id);}}>
-        {step<0 ? "← 上一课" : "下一课 →"}
-      </button>;
-    })}
+    <button type="button" className="quiet" disabled={!previous} title={previous?.title}
+      onClick={()=>previous&&onNavigate(previous.id)}><span aria-hidden="true">← </span>上一课时</button>
+    <span aria-live="polite" aria-atomic="true">{index+1} / {lessons.length}</span>
+    <button type="button" disabled={!next} title={next?.title}
+      onClick={()=>next&&onNavigate(next.id)}>下一课时<span aria-hidden="true"> →</span></button>
   </nav>;
 }
