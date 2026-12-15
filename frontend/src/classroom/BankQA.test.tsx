@@ -299,6 +299,7 @@ describe("Question Bank & ProblemStudio QA (cff03e4)", () => {
     );
     const checkButtons = screen.getAllByRole("button", { name: "检查更新" });
     fireEvent.click(checkButtons[1]);
-    await screen.findByText(/资源不存在或不可访问/);
+    await screen.findByText(/无法访问原题，当前课程版本不受影响/);
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

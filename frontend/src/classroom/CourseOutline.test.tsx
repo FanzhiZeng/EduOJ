@@ -69,25 +69,28 @@ it("prompts on a dirty lesson, stays on save, and rejects a stale lesson id",asy
   sessionStorage.setItem("eduoj:lesson:1:15","9999");
   const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
   const {data}=await open("teacher");
+  fireEvent.click(await screen.findByRole("button",{name:"选项课"}));
   await screen.findByText("正文1");
   fireEvent.click(btn("代码课"));
-  fireEvent.click(btn("编辑课时"));
+  fireEvent.click(btn("编辑课时 代码课"));
   fireEvent.change(screen.getByLabelText("课时标题"),{target:{value:"改动"}});
-  fireEvent.click(btn("选项课"));
+  fireEvent.click(btn("返回课程内容"));
   expect(confirm).toHaveBeenCalledTimes(1);
   expect(screen.getByDisplayValue("改动")).toBeTruthy();
   fireEvent.click(btn("保存课时"));
   await waitFor(()=>expect(screen.queryByLabelText("课时标题")).toBeNull());
   expect(await screen.findByText("正文2")).toBeTruthy();
   data.lessons=data.lessons.filter(l=>l.id!==2);
-  fireEvent.click(btn("编辑课时"));
+  fireEvent.click(btn("编辑课时 代码课"));
   fireEvent.click(btn("保存课时"));
+  fireEvent.click(await screen.findByRole("button",{name:"选项课"}));
   expect(await screen.findByText("正文1")).toBeTruthy();
   expect(screen.queryByRole("button",{name:"代码课"})).toBeNull();
 });
 
 it("never shows staff draft selections in preview or after a revision change",async()=>{
   const {data}=await open("teacher");
+  fireEvent.click(await screen.findByRole("button",{name:"选项课"}));
   fireEvent.click(await screen.findByRole("radio",{name:"A · 甲"}));
   fireEvent.click(btn("查看学生视图"));
   const radio=await screen.findByRole("radio",{name:"A · 甲"}) as HTMLInputElement;
@@ -95,14 +98,14 @@ it("never shows staff draft selections in preview or after a revision change",as
   expect(radio.matches(":disabled")).toBe(true);
   data.choices![0].revision++;
   fireEvent.click(btn("返回教学工作台"));
-  await screen.findByText("编辑课时");
+  await screen.findByRole("button",{name:"编辑课时 选项课"});
   expect((await screen.findByRole("radio",{name:"A · 甲"}) as HTMLInputElement).checked).toBe(false);
 });
 
 it("protects unsaved changes when the header logo is used to exit",async()=>{
   const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
   await open("teacher");
-  fireEvent.click(await screen.findByRole("button",{name:"编辑课时"}));
+  fireEvent.click(await screen.findByRole("button",{name:"编辑课时 选项课"}));
   fireEvent.change(screen.getByLabelText("课时标题"),{target:{value:"留在本页"}});
   fireEvent.click(screen.getByRole("link",{name:"EduOJ"}));
   expect(screen.getByDisplayValue("留在本页")).toBeTruthy();
@@ -111,7 +114,7 @@ it("protects unsaved changes when the header logo is used to exit",async()=>{
   expect(await screen.findByRole("heading",{name:"我的课程"})).toBeTruthy();
 });
 
-it.each(["编辑课时","新增课时"])("discards the cancelled %s form, including visibility",async action=>{
+it.each(["编辑课时 选项课","直接新增课时"])("discards the cancelled %s form, including visibility",async action=>{
   await open("teacher");
   fireEvent.click(await screen.findByRole("button",{name:action}));
   const title=()=>screen.getByLabelText("课时标题") as HTMLInputElement;
@@ -119,6 +122,7 @@ it.each(["编辑课时","新增课时"])("discards the cancelled %s form, includ
   const saved=[title().value,visible().checked];
   fireEvent.change(title(),{target:{value:"取消的输入"}});
   fireEvent.click(visible());
+  vi.spyOn(window,"confirm").mockReturnValue(true);
   fireEvent.click(btn("取消"));
   fireEvent.click(btn(action));
   expect([title().value,visible().checked]).toEqual(saved);
@@ -127,6 +131,7 @@ it.each(["编辑课时","新增课时"])("discards the cancelled %s form, includ
 
 it("drops unsaved choice edits and added options when the editor closes", async()=>{
   await open("teacher");
+  fireEvent.click(await screen.findByRole("button",{name:"选项课"}));
   fireEvent.click(await screen.findByRole("button",{name:"编辑选择题"}));
   fireEvent.change(screen.getByLabelText("题目名称"),{target:{value:"误改"}});
   fireEvent.click(btn("添加选项"));
@@ -143,12 +148,13 @@ it("does not prompt when leaving read-only review filters", async()=>{
   fireEvent.change(screen.getByPlaceholderText("姓名或用户名"),{target:{value:"同学"}});
   fireEvent.click(btn("课程内容"));
   expect(confirm).not.toHaveBeenCalled();
+  fireEvent.click(btn("选项课"));
   expect(screen.getByText("正文1")).toBeTruthy();
 });
 
 it("drops the saved member flag after a successful TA enrollment", async()=>{
   await open("ta");
-  fireEvent.click(await screen.findByRole("button",{name:"选课与成员"}));
+  fireEvent.click(await screen.findByRole("button",{name:"课程成员"}));
   fireEvent.change(screen.getByLabelText("用户名或邮箱"),{target:{value:"student"}});
   expect(document.querySelector("form[data-edited]")).toBeTruthy();
   fireEvent.click(btn("添加学生"));
@@ -191,7 +197,7 @@ it("lets teachers page through a draft without losing edits or writing to the co
   HTMLDialogElement.prototype.showModal??=function(){this.open=true};
   HTMLDialogElement.prototype.close??=function(){this.open=false};
   const {fetcher}=await open("teacher");
-  fireEvent.click(await screen.findByRole("button",{name:"编辑课时"}));
+  fireEvent.click(await screen.findByRole("button",{name:"编辑课时 选项课"}));
   fireEvent.change(screen.getByLabelText("课时标题"),{target:{value:"新标题"}});
   fireEvent.change(screen.getByLabelText("Markdown 正文"),{target:{value:"**预览草稿**"}});
   fireEvent.click(btn("预览课时"));
@@ -214,7 +220,7 @@ it("opens the exact saved lesson after a successful save and uses the server res
   HTMLDialogElement.prototype.close??=function(){this.open=false};
   const {fetcher,data}=await open("teacher");
   fireEvent.click(await screen.findByRole("button",{name:"代码课"}));
-  fireEvent.click(btn("编辑课时"));
+  fireEvent.click(btn("编辑课时 代码课"));
   fireEvent.change(screen.getByLabelText("Markdown 正文"),{target:{value:"修改后的正文"}});
   data.lessons[0].content_md="服务器保存的正文";
   fireEvent.click(btn("保存并预览"));

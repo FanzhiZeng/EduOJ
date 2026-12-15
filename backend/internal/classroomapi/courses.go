@@ -28,7 +28,7 @@ func (s *Server) queryJSON(w http.ResponseWriter, r *http.Request, q string, arg
 }
 func (s *Server) courses(w http.ResponseWriter, r *http.Request, u user) {
 	s.queryJSON(w, r, `SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY v.id),'[]') FROM (
-      SELECT c.id,c.title,c.slug,c.description,c.status,c.visibility,c.revision,c.archived_at,c.learning_open,c.enrollment_mode,(c.join_code IS NOT NULL) invite_required,COALESCE(m.role,'guest') AS role
+      SELECT c.id,c.title,c.slug,c.description,c.status,c.visibility,c.revision,(c.cover_key IS NOT NULL) AS has_cover,c.archived_at,c.learning_open,c.enrollment_mode,(c.join_code IS NOT NULL) invite_required,COALESCE(m.role,'guest') AS role
       FROM courses c LEFT JOIN course_members m ON m.course_id=c.id AND m.user_id=$1
       WHERE c.deleted_at IS NULL AND ((c.archived_at IS NULL AND c.visibility='public') OR m.role IS NOT NULL OR $2='admin')
     ) v`, u.ID, u.GlobalRole)
@@ -44,7 +44,7 @@ func (s *Server) course(w http.ResponseWriter, r *http.Request, u user) {
       WHERE c.deleted_at IS NULL AND c.id=$2
         AND ((c.archived_at IS NULL AND c.visibility='public') OR m.role IS NOT NULL OR $3='admin')
         AND (NOT $4 OR $3='admin' OR m.role IN ('teacher','ta'))
-    ) SELECT jsonb_build_object('id',c.id,'title',c.title,'status',c.status,'role',c.role,'visibility',c.visibility,'description',c.description,
+    ) SELECT jsonb_build_object('id',c.id,'title',c.title,'status',c.status,'role',c.role,'visibility',c.visibility,'description',c.description,'has_cover',c.cover_key IS NOT NULL,
       'revision',c.revision,'archived_at',c.archived_at,'learning_open',c.learning_open,'enrollment_mode',c.enrollment_mode,
       'join_code',CASE WHEN c.staff THEN c.join_code END,'invite_required',c.join_code IS NOT NULL,
       'chapters',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',ch.id,'title',ch.title,'sort_order',ch.sort_order,'is_visible',ch.is_visible,'is_free_preview',ch.is_free_preview) ORDER BY ch.sort_order,ch.id)
@@ -197,6 +197,7 @@ func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
 		Asset          *int64 `json:"asset_id"`
 		Preview        bool   `json:"is_free_preview"`
 		Chapter        *int64 `json:"chapter_id"`
+		DefaultChapter bool   `json:"create_default_chapter"`
 		Order          int    `json:"sort_order"`
 	}
 	if !read(w, r, &b) {
@@ -239,7 +240,34 @@ func (s *Server) saveLesson(w http.ResponseWriter, r *http.Request, u user) {
 			return
 		}
 	}
-	if b.Chapter != nil {
+	// The quick-create path runs under the same course lock and transaction
+	// as the lesson. Old clients and historic ungrouped lessons remain supported.
+	if b.DefaultChapter {
+		if r.Method != "POST" || b.Chapter != nil || b.CourseRevision < 1 {
+			fail(w, 400, "只能在没有章节时直接新增课时")
+			return
+		}
+		var first int64
+		err = tx.QueryRowContext(ctx, `INSERT INTO chapters(course_id,title,sort_order,is_visible,is_free_preview)
+    SELECT c.id,'默认章节',10,false,false FROM courses c
+    WHERE c.id=$1 AND c.revision=$2 AND NOT EXISTS (SELECT 1 FROM chapters WHERE course_id=c.id)
+    RETURNING id`, course, b.CourseRevision).Scan(&first)
+		if errors.Is(err, sql.ErrNoRows) {
+			fail(w, 409, "课程已有更新，请刷新后选择目标章节")
+			return
+		}
+		if err == nil {
+			_, err = tx.ExecContext(ctx, "UPDATE courses SET revision=revision+1 WHERE id=$1", course)
+		}
+		if err == nil {
+			err = recordEvent(ctx, tx, u.ID, "chapter.create", course, "chapter", first)
+		}
+		if err != nil {
+			managementError(w, err)
+			return
+		}
+		b.Chapter = &first
+	} else if b.Chapter != nil {
 		var ok bool
 		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM chapters WHERE course_id=$1 AND id=$2)", course, b.Chapter).Scan(&ok)
 		if err != nil {

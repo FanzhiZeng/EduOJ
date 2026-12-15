@@ -35,7 +35,7 @@ def verify(browser, args):
     assert preview.value.json()["data"] == expected, "Student and preview payloads differ"
     expect(teacher.get_by_role("heading", name=args.course, exact=True)).to_be_visible()
     forbidden = ("保存设置", "新增课时", "编辑课时", "提交答案", "提交判题", "试答", "试答判题",
-                 "我的作答记录", "我的提交", "成绩簿", "选课与成员", "提交审阅", "开始授课", "关闭学习入口")
+                 "我的作答记录", "我的提交", "成绩簿", "课程成员", "添加章节", "直接新增课时", "在本章新增课时", "提交审阅", "开始授课", "关闭学习入口")
     # Compare the actual IDs, including inside the open mobile drawer.
     ids = [lesson["id"] for lesson in expected["lessons"]]
     for page in (teacher, student):
@@ -56,10 +56,26 @@ def verify(browser, args):
         expect(page.locator(".lesson")).to_have_count(min(1, len(ids)))
         for lesson_id in ids:
             drawer.click()
-            page.locator(f'[data-lesson-id="{lesson_id}"]').click()
+            entry = page.locator(f'[data-lesson-id="{lesson_id}"]')
+            group = page.locator(".reader-group").filter(has=entry)
+            toggle = group.locator(".group-toggle")
+            if toggle.count() and toggle.get_attribute("aria-expanded") == "false":
+                toggle.click()
+            siblings = group.locator("[data-lesson-id]").evaluate_all(
+                "items => items.map(item => Number(item.dataset.lessonId))")
+            entry.click()
             expect(page.locator(".lesson")).to_have_count(1)
             expect(page.locator(".lesson")).to_have_attribute("data-active-lesson", str(lesson_id))
             expect(page.locator(".lesson-heading")).to_be_focused()
+            position = siblings.index(lesson_id)
+            steps = page.get_by_role("navigation", name="切换课时")
+            expect(steps).to_contain_text(f"{position+1} / {len(siblings)}")
+            for label, boundary in (("上一课时", position == 0), ("下一课时", position == len(siblings)-1)):
+                button = steps.get_by_role("button", name=label, exact=True)
+                if boundary:
+                    expect(button).to_be_disabled()
+                else:
+                    expect(button).to_be_enabled()
             count = sum(x["lesson_id"] == lesson_id for x in expected["exercises"] + expected["choices"])
             expect(page.locator("article.problem")).to_have_count(count)
             if page == teacher:

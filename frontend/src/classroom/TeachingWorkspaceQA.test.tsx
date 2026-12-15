@@ -370,6 +370,7 @@ describe("Batch 3 teaching workspace QA (grades, review, roster and permissions)
 
     const { unmount } = render(<Classroom />);
     fireEvent.click(await screen.findByText("视图切换权限课"));
+    fireEvent.click(await screen.findByRole("button",{name:"准备课"}));
     expect(await screen.findByText("备课正文")).toBeTruthy();
 
     // TA does not see C11 "开始授课", does see "查看学生视图" on lessons tab.
@@ -387,9 +388,10 @@ describe("Batch 3 teaching workspace QA (grades, review, roster and permissions)
     activeDetail = makeCourse("teacher", true);
     render(<Classroom />);
     fireEvent.click(await screen.findByText("视图切换权限课"));
+    fireEvent.click(await screen.findByRole("button",{name:"准备课"}));
     expect(await screen.findByText("备课正文")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "选课与成员" }));
+    fireEvent.click(screen.getByRole("button", { name: "课程成员" }));
     expect(await screen.findByText("暂无课程成员。")).toBeTruthy();
-    expect(screen.getByText("已归档")).toBeTruthy();
+    expect(screen.getAllByText("已归档").length).toBeGreaterThan(0);
   });
 });

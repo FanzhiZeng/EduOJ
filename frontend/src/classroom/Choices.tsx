@@ -111,6 +111,7 @@ export function ChoiceProblem({item,course,courseRevision,edit,answerable,refres
       <ReferenceActions item={item} where={{course,lesson:item.lesson_id,courseRevision:courseRevision!}} refresh={refresh}/>
       <button className="quiet" disabled={busy} onClick={async()=>{
         setBusy(true);setError("");
+        if(item.purpose==="graded"&&!confirm(item.is_visible?"隐藏后此作业将暂不计入总分，确认继续？":"若上级可见，将按已有最高有效分恢复计分。继续？")){setBusy(false);return}
         try{await api("/exercises/"+item.id+"/visibility","PATCH",{is_visible:!item.is_visible,course_revision:courseRevision});refresh()}
         catch(e){setError(explain(e))}finally{setBusy(false)}
       }}>{item.is_visible?"隐藏选择题":"显示选择题"}</button>

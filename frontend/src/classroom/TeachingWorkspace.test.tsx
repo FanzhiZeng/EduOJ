@@ -138,13 +138,11 @@ it("keeps the successful settings receipt through a real course reload, but not 
   }));
   render(<Classroom/>);
   fireEvent.click(await screen.findByText(course.title));
-  fireEvent.click(await screen.findByRole("button",{name:"选课与成员"}));
-  fireEvent.click(screen.getByText("课程设置"));
+  fireEvent.click(await screen.findByRole("button",{name:"基本信息"}));
   fireEvent.change(screen.getByLabelText("课程名称"),{target:{value:"更新标题"}});
   fireEvent.click(button("保存设置"));
   await screen.findByRole("heading",{name:"更新标题"});
   expect(screen.getByText("课程设置已保存。")).toBeTruthy();
-  fireEvent.click(screen.getByText("课程设置"));
   fireEvent.change(screen.getByLabelText("课程名称"),{target:{value:"再改一次"}});
   expect(screen.queryByText("课程设置已保存。")).toBeNull();
 });

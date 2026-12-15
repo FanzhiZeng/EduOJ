@@ -41,9 +41,10 @@ func validEnrollment(visibility, mode string) bool {
 func (s *Server) courseSettings(w http.ResponseWriter, r *http.Request, u user) {
 	var b struct {
 		Title, Description, Visibility string
-		Mode                           string `json:"enrollment_mode"`
-		Rotate                         bool   `json:"rotate_code"`
-		Revision                       int64  `json:"revision"`
+		Cover                          *[]byte `json:"cover_jpeg"`
+		Mode                           string  `json:"enrollment_mode"`
+		Rotate                         bool    `json:"rotate_code"`
+		Revision                       int64   `json:"revision"`
 	}
 	if !read(w, r, &b) {
 		return
@@ -68,24 +69,57 @@ func (s *Server) courseSettings(w http.ResponseWriter, r *http.Request, u user) 
 			return
 		}
 	}
+	var oldCover, newCover string
+	// nil preserves the existing cover. Explicit empty bytes restore the default.
+	if b.Cover != nil {
+		err = tx.QueryRowContext(ctx, "SELECT coalesce(cover_key,'') FROM courses WHERE id=$1 AND revision=$2 FOR UPDATE", id(r), b.Revision).Scan(&oldCover)
+		if errors.Is(err, sql.ErrNoRows) {
+			fail(w, 409, "课程设置已变更，请刷新后核对")
+			return
+		}
+		if err != nil {
+			managementError(w, err)
+			return
+		}
+		if len(*b.Cover) > 0 {
+			img, e := cleanCover(*b.Cover)
+			if e != nil {
+				fail(w, 400, "封面格式或尺寸无效")
+				return
+			}
+			newCover, err = s.storeCover(img)
+			if err != nil {
+				fail(w, 503, "封面保存失败，请稍后重试")
+				return
+			}
+		}
+	}
 	var stored sql.NullString
 	var next int64
 	err = tx.QueryRowContext(ctx, `UPDATE courses SET title=$2,description=$3,visibility=$4,enrollment_mode=$5,
+ cover_key=CASE WHEN $9 THEN NULLIF($10::text,'') ELSE cover_key END,
  join_code=CASE WHEN $5<>'invite' THEN NULL WHEN $6 OR join_code IS NULL THEN $7 ELSE join_code END,
- revision=revision+1 WHERE id=$1 AND revision=$8 RETURNING join_code,revision`, id(r), b.Title, b.Description, b.Visibility, b.Mode, b.Rotate, code, b.Revision).Scan(&stored, &next)
+ revision=revision+1 WHERE id=$1 AND revision=$8 RETURNING join_code,revision`, id(r), b.Title, b.Description, b.Visibility, b.Mode, b.Rotate, code, b.Revision, b.Cover != nil, newCover).Scan(&stored, &next)
 	if errors.Is(err, sql.ErrNoRows) {
+		s.discardCover(newCover)
 		fail(w, 409, "课程设置已变更，请刷新后重试")
 		return
 	}
 	if err == nil {
 		err = auditCourse(ctx, tx, u.ID, id(r), "course.settings")
 	}
-	if err == nil {
-		err = tx.Commit()
-	}
 	if err != nil {
+		s.discardCover(newCover)
 		managementError(w, err)
 		return
+	}
+	// Don't remove either file if the commit acknowledgment was lost.
+	if err = tx.Commit(); err != nil {
+		managementError(w, err)
+		return
+	}
+	if oldCover != "" {
+		s.discardCover(oldCover)
 	}
 	reply(w, 200, map[string]any{"revision": next, "join_code": stored.String})
 }

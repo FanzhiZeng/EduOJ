@@ -224,6 +224,7 @@ describe("CourseOutline and single-lesson workspace QA (Batch 2)", () => {
     render(<Classroom />);
     fireEvent.click(await screen.findByText("隐藏课时预览测试"));
 
+    fireEvent.click(await screen.findByRole("button",{name:"公开课时"}));
     // Select checkboxes in lesson 1 (trial label is "试答"), then navigate to hidden lesson 2 (trial label is "试答判题").
     expect(await screen.findByRole("button", { name: "试答" })).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "A · 甲" }));
@@ -252,7 +253,7 @@ describe("CourseOutline and single-lesson workspace QA (Batch 2)", () => {
     expect((screen.getByRole("checkbox", { name: "C · 丙" }) as HTMLInputElement).checked).toBe(true);
   });
 
-  it("isolates saved lesson positions per user, lets admin self-join public self-enroll course, and keeps guest mode on header logo click", async () => {
+  it("isolates saved lesson positions per user, does not present student enrollment in admin workbench, and keeps guest mode on header logo click", async () => {
     // Pre-seed another user's position for course 50 to prove user-scoped isolation.
     sessionStorage.setItem("eduoj:lesson:99:50", "502");
 
@@ -306,19 +307,19 @@ describe("CourseOutline and single-lesson workspace QA (Batch 2)", () => {
     fireEvent.click(screen.getByRole("link", { name: "EduOJ" }));
     expect(await screen.findByRole("heading", { name: "公开课程" })).toBeTruthy();
 
-    // Return to login, sign in as admin -> does not inherit user 99's stored lesson 502, and can self-join per A03.
+    // Return to login, sign in as admin -> does not inherit user 99's stored lesson 502, and can directly manage the course without enrollment.
     fireEvent.click(screen.getByRole("button", { name: "返回登录" }));
     fireEvent.change(screen.getByLabelText("用户名或邮箱"), { target: { value: "admin" } });
     fireEvent.change(screen.getByLabelText("密码"), { target: { value: "AdminPass123456" } });
     fireEvent.click(screen.getByRole("button", { name: "登录" }));
     fireEvent.click(await screen.findByText("公开自助测试课"));
 
+    fireEvent.click(await screen.findByRole("button",{name:"导学课"}));
     expect(await screen.findByText("公开导学内容")).toBeTruthy();
     expect(sessionStorage.getItem("eduoj:lesson:1:50")).toBe("501");
 
-    const joinBtn = screen.getByRole("button", { name: "加入课程" });
-    fireEvent.click(joinBtn);
-    await waitFor(() => expect(joinedCalls).toBe(1));
+    expect(screen.getByRole("button",{name:"关闭学习入口"})).toBeTruthy();
+    expect(joinedCalls).toBe(0);
     await waitFor(() => expect(screen.queryByRole("button", { name: "加入课程" })).toBeNull());
   });
 });

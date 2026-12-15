@@ -206,3 +206,17 @@ body:has(.outline-drawer[open]) {overflow:hidden}
 .classroom .workspace .lesson p[role=alert] {color:#922d26}
 .workspace .lesson .choice-answer label:has(:disabled) {cursor:default}
 .workspace .lesson .choice-answer label:has(:focus-visible) {outline:2px solid var(--primary)}
+
+/* Chapters in the reading rail and the active lesson share one projection. */
+.course-outline .reader-group+.reader-group {margin-top:14px}
+.course-outline button.group-toggle {align-items:center;gap:6px;padding:9px 7px;min-height:42px}
+.course-outline .group-toggle strong {font-weight:650;padding:0;font-size:.92rem;color:var(--ink);flex:1;min-width:0}
+.classroom .workspace .group-toggle small {font-size:.76rem;flex:none}
+.course-outline .group-toggle svg {flex:none}
+.course-outline .current-group .group-toggle strong {color:var(--primary)}
+.course-outline .group-toggle+div {border-left:2px solid #e9eef8;margin-left:9px;padding-left:6px}
+.course-outline .current-group .group-toggle+div {border-color:#bbd1ff}
+.course-outline .group-toggle+div button span:first-child {white-space:nowrap;min-width:1.6rem}
+.chapter-path {margin:8px 0;line-height:1.6;font-size:.94rem;color:var(--primary);overflow-wrap:anywhere}
+.workspace .lesson-heading {scroll-margin-top:110px}
+.course-outline .reader-group button[hidden],.course-outline .reader-group div[hidden]{display:none}

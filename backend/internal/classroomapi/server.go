@@ -83,6 +83,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/v1/courses/{id}/learning-access", s.withUser(s.learningAccess))
 	mux.HandleFunc("POST /api/v1/courses/{id}/students", s.withUser(s.memberChange))
 
+	mux.HandleFunc("GET /api/v1/courses/{id}/cover", s.optionalUser(s.courseCover))
 	mux.HandleFunc("GET /api/v1/courses/{id}", s.optionalUser(s.course))
 	mux.HandleFunc("POST /api/v1/courses/{id}/lessons", s.withUser(s.saveLesson))
 	mux.HandleFunc("PUT /api/v1/courses/{id}/lessons/{lesson}", s.withUser(s.saveLesson))

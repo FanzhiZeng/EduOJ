@@ -59,9 +59,11 @@ def main():
         teacher,student,guest=browser.new_page(),browser.new_page(),browser.new_page()
         login(teacher,args.url,args.teacher,teacher_pw)
         teacher.get_by_role("button",name=re.compile(GUIDE)).click()
-        teacher.get_by_text("编排章节",exact=True).click()
-        chapters=teacher.get_by_role("combobox",name="选择章节",exact=True)
-        if not chapters.locator("option").filter(has_text=CHAPTER).count():
+        add=teacher.get_by_role("button",name="添加章节",exact=True)
+        expect(add).to_be_visible()
+        chapter=teacher.locator(".dt-chapter").filter(has=teacher.get_by_role("button",name="编辑章节 "+CHAPTER,exact=True))
+        if not chapter.count():
+            add.click()
             teacher.get_by_label("章节名称").fill(CHAPTER)
             teacher.get_by_label("章节可见",exact=True).check()
             with teacher.expect_response(lambda r: r.request.method == "GET" and re.search(r"/api/v1/courses/\d+$", r.url)) as reloaded:
@@ -70,9 +72,12 @@ def main():
             assert any(ch["title"] == CHAPTER and ch["is_visible"]
                        for ch in reloaded.value.json()["data"]["chapters"])
         for kind,title in TITLES.items():
-            expect(teacher.get_by_role("button",name="新增课时")).to_be_visible()
-            if teacher.get_by_role("button",name=title,exact=True).count(): continue
-            teacher.get_by_role("button",name="新增课时").click()
+            toggle=chapter.locator(".dt-chapter-head h3 button")
+            if toggle.get_attribute("aria-expanded")=="false":
+                toggle.click()
+            entry=chapter.get_by_role("button",name=title,exact=True)
+            if entry.count(): continue
+            chapter.get_by_role("button",name="在本章新增课时",exact=True).click()
             form=teacher.get_by_role("form",name="编辑课时内容")
             form.get_by_label("课时标题").fill(title)
             form.get_by_label("所属章节").select_option(label=CHAPTER)
@@ -85,7 +90,7 @@ def main():
             form.get_by_label("课时可见",exact=True).check()
             form.get_by_label("课件可见",exact=True).check()
             form.get_by_role("button",name="保存课时").click()
-            expect(lesson(teacher,title)).to_be_visible(timeout=15000)
+            expect(entry).to_be_visible(timeout=15000)
         login(student,args.url,args.student,student_pw)
         expect(student.locator(".course-card, .course-home [role=status]").first).to_be_visible()
         expect(student.get_by_text("正在读取课程…", exact=True)).to_have_count(0)
@@ -95,6 +100,9 @@ def main():
         join=student.get_by_role("button",name="加入课程",exact=True)
         expect(student.get_by_role("heading",name=GUIDE,exact=True)).to_be_visible()
         if join.count(): join.click()
+        group=student.locator(".group-toggle").filter(has_text=CHAPTER)
+        if group.get_attribute("aria-expanded")=="false":
+            group.click()
         guest.goto(args.url)
         for kind,title in TITLES.items():
             student.get_by_role("button",name=title,exact=True).click()
@@ -122,6 +130,9 @@ def main():
             section.get_by_role("button",name="关闭预览").click()
         guest.goto(args.url);guest.get_by_role("button",name="浏览公开课程").click()
         guest.get_by_role("button",name=re.compile(GUIDE)).click()
+        group=guest.locator(".group-toggle").filter(has_text=CHAPTER)
+        if group.get_attribute("aria-expanded")=="false":
+            group.click()
         guest.get_by_role("button",name=TITLES["slide_pdf"],exact=True).click()
         expect(lesson(guest,TITLES["slide_pdf"]).get_by_role("button",name="预览课件")).to_be_visible()
         locked=guest.get_by_role("button",name=TITLES["docx"],exact=True)

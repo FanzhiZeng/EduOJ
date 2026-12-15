@@ -1,6 +1,6 @@
 export type Account = { must_change_password?:boolean; id: number; username: string; display_name: string; global_role: string };
 export type Course = {
-  id:number; title:string; status:string; role:string; slug?:string; visibility?:"public"|"private";
+  id:number; title:string; status:string; role:string; slug?:string; has_cover?:boolean; visibility?:"public"|"private";
   revision?:number; archived_at?:string|null; learning_open?:boolean;
   enrollment_mode?:"manual"|"self"|"invite";
 };

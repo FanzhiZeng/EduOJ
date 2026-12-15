@@ -258,6 +258,23 @@ dialog footer{bottom:0;top:auto;border-top:1px solid var(--line);border-bottom:0
  #lessonHeading{font-size:21px}
 }
 @media(max-width:370px){.editor-ops button{padding-inline:6px;font-size:12px}.reader .pager button{gap:4px;padding-inline:8px}}
+.reader-layout{max-width:1280px;display:grid;grid-template-columns:260px minmax(0,1fr);margin:auto;padding-inline:3vw;gap:30px}
+.reader-layout .reader{width:100%;min-width:0;margin:26px 0}
+.read-rail{position:sticky;top:96px;align-self:start;max-height:calc(100dvh - 118px);overflow:auto}
+.chapter-directory{display:grid;gap:4px;padding:10px}
+.chapter-directory button{text-align:left;justify-content:flex-start;white-space:normal;overflow-wrap:anywhere}
+.toc-title{font-weight:650;margin-top:8px}
+.toc-entry{font-weight:400;color:var(--muted)}
+.toc-entry[aria-current]{background:#e6eeff;color:var(--blue)}
+.chaphead h2 button:disabled{opacity:1}
+@media(max-width:900px){.reader-layout{display:block}.read-rail{display:none}}
+@media(max-width:740px){
+ .chaphead{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
+ .chaphead .chapcount{display:block;grid-column:1/3;grid-row:2;font-size:12px;padding-left:5px}
+ .chaphead .focus-chapter{grid-column:3;grid-row:2;font-size:12px;padding:3px}
+ .chaphead .chap-switch{grid-column:2;grid-row:1}
+ .chaphead .more{grid-column:3;grid-row:1}
+}
 </style>
 </head>
 <body>
@@ -363,7 +380,7 @@ function sample(empty){
  lesson(9,3,'综合练习：圆的面积','code','## 计算面积\n从标准输入读取半径，输出面积。',[9],false,false)
  ]};
 }
-function state(empty){return {course:sample(empty),expanded:new Set([1,2]),details:new Set(),page:'content',scroll:0}}
+function state(empty){return {course:sample(empty),expanded:new Set([1]),focusChapter:null,details:new Set(),page:'content',scroll:0}}
 const examples=[state(false),state(true)],modal=$('modal');
 let active=0,role='教师',nextId=12,edit=null,info=null,preview=null,dirty=false,dialogAction=null,timer;
 const S=()=>examples[active],C=()=>S().course,staff=()=>role!=='助教',writable=()=>!C().archived;
@@ -430,30 +447,32 @@ function status(l){
 function content(){
  const c=C(),empty=!c.chapters.length&&!c.lessons.length;
  const groups=allGroups(),open=groups.every(ch=>S().expanded.has(ch.id));
- const actions=group(b("preview","学生预览","eye","outline"),staff()&&writable()?b('access',c.live?'关闭学习入口':'开始授课',c.live?'pause':'play','outline'):'');
+ const focused=Ch(S().focusChapter);
+ const actions=group(b("preview",focused?"预览本章（学生视角）":"学生预览","eye","outline"),staff()&&writable()?b('access',c.live?'关闭学习入口':'开始授课',c.live?'pause':'play','outline'):'');
  const summary=empty?'0 个章节　·　0 个课时':c.chapters.length+' 个章节　·　'+c.lessons.length+' 个课时　·　'+c.lessons.reduce((a,l)=>a+l.qs.length,0)+' 道习题';
- return title('课程内容',summary,actions)+(c.archived?'<p class="note" style="margin-bottom:20px">课程已归档，内容仅供查看。</p>':'')+
+ return (focused?b('unfocus','全部章节','back','link'):'')+title(focused?.name??'课程内容',focused?'本章内容':summary,actions)+(c.archived?'<p class="note" style="margin-bottom:20px">课程已归档，内容仅供查看。</p>':'')+
  (empty?`<section class="panel empty"><svg class="art" viewBox="0 0 184 126" fill="none" aria-hidden="true">
  <ellipse cx="92" cy="67" rx="86" ry="54" fill="#eff5ff"/>
  <g stroke="#668dea" stroke-width="2" stroke-linejoin="round"><rect x="41" y="24" width="86" height="85" rx="8" transform="rotate(-10 41 24)" fill="#cedeFF"/><rect x="56" y="14" width="82" height="96" rx="7" fill="white"/>
  <path d="M72 34h50M72 46h35M72 58h45M72 70h20" stroke-width="4" stroke-linecap="round"/>
  <circle cx="129" cy="89" r="23" fill="#1f55d5" stroke="none"/><path d="M119 89h20M129 79v20" stroke="white" stroke-linecap="round" stroke-width="3"/>
  <path d="M25 64h12m-6-6v12m120-30h14m-7-7v14"/></g></svg>
- <h2>从第一节课开始</h2><p>直接创建课时，或先添加章节来组织教学内容。</p>
- ${writable()?group(b('new:0','新增课时','add','primary'),b('chapter:0','添加章节','add','outline')):''}</section>`:
- `<div class="row toolbar">${b('toggleall',open?'全部收起':'全部展开',open?'fold':'unfold','fold')}
- ${writable()?group(b('chapter:0','添加章节','add','outline'),b('new:0','新增课时','add','primary')):''}</div>
- ${groups.map(chapter).join('')}`)
+ <h2>从第一章开始</h2><p>先添加章节来组织内容。直接新增课时会在保存时创建隐藏的默认章节。</p>
+ ${writable()?group(b('chapter:0','添加章节','add','primary'),b('new:0','直接新增课时','add','outline')):''}</section>`:
+ `<div class="row toolbar" ${focused?"hidden":""}>${b('toggleall',open?'全部收起':'全部展开',open?'fold':'unfold','fold')}
+ ${writable()?b('chapter:0','添加章节','add','primary'):''}</div>
+ ${(focused?[focused]:groups).map(chapter).join('')}`)
 }
 function chapter(ch){
- const open=S().expanded.has(ch.id),lessons=ordered(ch.id);
+ const focus=ch.id===S().focusChapter,open=focus||S().expanded.has(ch.id),lessons=ordered(ch.id);
  return `<section class="chapter"><div class="chaphead ${open?'open':''}"><h2>
- <button class="fold-title" id="ch${ch.id}" data-do="fold:${ch.id}" aria-expanded="${open}">
+ <button class="fold-title" id="ch${ch.id}" data-do="fold:${ch.id}" ${focus?"disabled":""} aria-expanded="${open}">
  ${i(open?'down':'right','sm')}<span class="chapnum">${ch.id?String(C().chapters.indexOf(ch)+1).padStart(2,'0'):'—'}</span>
  <span class="break">${esc(ch.name)}</span></button></h2>
- <span class="chapcount">${lessons.length} 个课时</span>
+ <span class="chapcount">${C().live?lessons.filter(valid).length:0}/${lessons.length} 课时可见 · ${lessons.reduce((n,l)=>n+l.qs.length,0)} 题</span>
+ ${focus||!ch.id?'':b('focus:'+ch.id,'聚焦本章','','link focus-chapter')}
  ${ch.id&&writable()?`<button role="switch" aria-checked="${ch.visible}" aria-label="${esc(ch.name)}章节可见" class="chap-switch" data-do="chvis:${ch.id}"><span class="switch"></span>${ch.visible?'可见':'隐藏'}</button>${more('chmenu:'+ch.id,ch.name)}`:!ch.visible?'<small>已隐藏</small>':''}
- </div>${open?lessons.map(lessonRow).join('')+(writable()?`<div class="append">${b('new:'+ch.id,ch.id?'在本章新增课时':'新增未分章课时','add','link')}</div>`:lessons.length?'':'<p class="panel">暂无课时</p>'):''}</section>`
+ </div>${open?lessons.map(lessonRow).join('')+(writable()&&ch.id?`<div class="append">${b('new:'+ch.id,'在本章新增课时','add','link')}</div>`:lessons.length?'':'<p class="panel">暂无课时</p>'):''}</section>`
 }
 function lessonRow(l){
  const open=S().details.has(l.id);
@@ -510,7 +529,7 @@ function editor(){
  <div class="editor-grid">
  <div class="stack">
  ${flow('课时信息',field('title','课时名称',l.title,'maxlength="100" required placeholder="输入课时名称"')+`<div class="fields">
- <label class="field">所属章节<select name="ch">${opt(0,'未分章',l.ch)}${C().chapters.map(ch=>opt(ch.id,ch.name,l.ch)).join('')}</select></label>
+ <label class="field">所属章节<select name="ch">${!C().chapters.length?opt(0,'默认章节（保存时创建）',l.ch):l.original&&!L(l.id)?.ch?opt(0,'未分章',l.ch):''}${C().chapters.map(ch=>opt(ch.id,ch.name,l.ch)).join('')}</select></label>
  ${field('order','排序号',l.order,'type="number" min="0" max="999999" required')}</div>`)}
  <section class="panel stack">
  <div class="row"><h2>课件内容</h2></div>
@@ -544,6 +563,12 @@ function saveLesson(andPreview=false){
  const l=edit,old=L(l.id);
  if(!l.title.trim()){f.elements.title.focus();toast('请填写课时名称');return}
  acceptChange(impact(l)-impact(old),()=>{
+   if(!old&&!l.ch){
+     if(C().chapters.length)return toast('请选择所属章节');
+     l.ch=nextId++;
+     C().chapters.push({id:l.ch,name:'默认章节',visible:false,order:10});
+   }
+   if(S().focusChapter)S().focusChapter=l.ch;
    if(old)Object.assign(old,l);else C().lessons.push(l);
    returnList(l.id);
    if(andPreview)startPreview('author',l.id,'read:'+l.id);
@@ -584,7 +609,7 @@ function refreshQs(l){
 }
 // Drafts belong only to author preview. The student route never reads edit.
 function readerLessons(mode){
- if(mode!=='author')return C().live?visible():[];
+ if(mode!=='author')return C().live?visible().filter(l=>mode!=='preview'||!S().focusChapter||l.ch===S().focusChapter):[];
  const items=C().lessons.filter(l=>l.id!==edit?.id);
  if(edit)items.push(edit);
  const rank=new Map(C().chapters.map((ch,n)=>[ch.id,n+1]));
@@ -594,14 +619,14 @@ function startPreview(mode='preview',requested,returnTo){
  const items=readerLessons(mode);
  const origin=document.activeElement?.dataset?.do;
  const first=items.find(l=>l.id===requested)??items.find(l=>S().details.has(l.id))??items[0];
- preview={mode,id:first?.id,scroll:window.scrollY,origin:returnTo||origin,editorScroll:$('editForm')?.elements.body.scrollTop||0};
+ preview={mode,open:new Set([first?.ch]),id:first?.id,scroll:window.scrollY,origin:returnTo||origin,editorScroll:$('editForm')?.elements.body.scrollTop||0};
  render();window.scrollTo(0,0);
  $('lessonHeading')?.focus({preventScroll:true})
 }
 function moveReader(id,focus){
  const items=readerLessons(preview.mode);
  if(!items.some(l=>l.id===id))return;
- preview.id=id;
+ preview.id=id;preview.open.add(items.find(l=>l.id===id).ch);
  render();window.scrollTo(0,0);
  const target=document.querySelector('[data-do="'+focus+'"]:not(:disabled)')??$('lessonHeading');
  target?.focus({preventScroll:true})
@@ -625,6 +650,15 @@ function readerBar(items,n){
    ${step(1,'下一课时')}
  </nav>`
 }
+function readerDirectory(items,l){
+ const groups=Array.from(new Set(items.map(item=>item.ch)));
+ return '<div class="chapter-directory">'+groups.map(id=>{
+  const ch=Ch(id),open=!ch||preview.open.has(id);
+  const rows=items.filter(x=>x.ch===id);
+  const head=ch?b('toc:'+id,ch.name+' · '+rows.length+' 课时',open?'down':'right','toc-title','aria-expanded="'+open+'"'):'';
+  return head+(open?rows.map((item,j)=>b("jumpLesson:"+item.id,(j+1)+"　"+(item.title||"未命名课时"),"","toc-entry",item===l?'aria-current="step"':'')).join(''):'')
+ }).join('')+'</div>'
+}
 function student(){
  const c=C(),author=preview.mode==='author',items=readerLessons(preview.mode);
  const n=items.findIndex(x=>x.id===preview.id),l=items[n];
@@ -632,19 +666,21 @@ function student(){
  if(!l)return `<main class="reader stack">${heading}${!c.live?flow('学习入口尚未开放','<p>当前没有可以阅读的课时。</p>'):flow('暂时没有可见课时','<p>请等待教学团队开放课程内容。</p>')}</main>`;
  const qs=l.qs.filter(q=>author||q.visible);
  const reason=!c.live?'尚未开课':!l.visible?'课时已隐藏':!valid(l)?'所属章节已隐藏':!l.asset?'课件已隐藏':'';
- const draft=l.id===edit?.id&&dirty;
+ const draft=l.id===edit?.id&&(dirty||!edit.original);
  const tips=[draft?'未保存的草稿':'',reason,author&&qs.some(q=>!q.visible)?'包含隐藏习题':''].filter(Boolean);
- return `<main class="reader stack">
+ const peers=items.filter(x=>x.ch===l.ch);
+ return `<div class="reader-layout"><aside class="read-rail">${readerDirectory(items,l)}</aside>
+ <main class="reader stack">
  ${heading}
- ${author?`<p class="note ${tips.length?'warnbox':''}">教师预览${tips.length?' · '+tips.join(' · '):''}。学生实际可见范围请在「学生预览」中查看。</p>`:preview.mode==='preview'?'<p class="note">学生预览 · 只读　仅展示学生可以查看的内容。</p>':''}
- <select id="readLesson" aria-label="切换课时">${items.map(x=>opt(x.id,(Ch(x.ch)?.name??'未分章')+' / '+(x.title.trim()||'未命名课时'),l.id)).join('')}</select>
- ${readerBar(items,n)}
+ ${author?`<p class="note ${tips.length?'warnbox':''}">教师预览${tips.length?' · '+tips.join(' · '):''}。学生实际可见范围请在「学生预览」中查看。</p>`:preview.mode==='preview'?'<p class="note">学生预览 · 只读　'+(c.archived?'已归档，学生仅可复习，不可提交。':'仅展示学生可以查看的内容。')+'</p>':''}
+ <div class="row">${b("tocDrawer","目录","menu","mobile outline")}<b class="break">${esc(Ch(l.ch)?.name??'')}　 第 ${peers.indexOf(l)+1} / ${peers.length} 课时</b></div>
+ ${readerBar(peers,peers.indexOf(l))}
  <article class="panel stack">
  <div><small>${esc(Ch(l.ch)?.name??'未分章')}　·　${labels[l.kind]}</small>
  <h2 id="lessonHeading" aria-live="polite" tabindex="-1">${esc(l.title.trim()||'未命名课时')}</h2></div>
  ${(author||l.asset)?(l.body.trim()?prose(l.body):'<p>还没有课件内容。</p>'):'<p>本课件暂未开放</p>'}
  </article>
- ${qs.length?flow('随堂习题',qs.map(q=>`<div><h3>${esc(bank[q.idx][0])} <small>${bank[q.idx][1]} · ${q.points} 分${author&&!q.visible?' · 已隐藏':''}</small></h3><p>${esc(bank[q.idx][3])}</p></div>`).join('')):''}</main>`
+ ${qs.length?flow('随堂习题',qs.map(q=>`<div><h3>${esc(bank[q.idx][0])} <small>${bank[q.idx][1]} · ${q.points} 分${author&&!q.visible?' · 已隐藏':''}</small></h3><p>${esc(bank[q.idx][3])}</p></div>`).join('')):''}</main></div>`
 }
 function settings(){
  const c=C();
@@ -767,13 +803,29 @@ function dispatch(action){
  if(a==='reset')return confirmAction('重置当前示例？','此示例中的修改将被清除，另一门示例课不受影响。','重置',()=>{reset(active);go('content')});
  if(a==='nav')return guard(()=>go(id));
  if(a==='exitPreview')return returnFromPreview();
+ if(a==='tocDrawer')return show('目录',readerDirectory(readerLessons(preview.mode),readerLessons(preview.mode).find(x=>x.id===preview.id)),'',null,'nav-dialog');
+ if(a==='toc'){
+    if(preview.open.has(+id))preview.open.delete(+id);else preview.open.add(+id);
+    render();
+    if(window.matchMedia('(max-width:900px)').matches)dispatch('tocDrawer');
+    return
+ }
+ if(a==='jumpLesson')return moveReader(+id);
+ if(a==='focus'){s.focusChapter=+id;render();window.scrollTo(0,0);return}
+ if(a==='unfocus'){const orig=s.focusChapter;s.focusChapter=null;s.expanded.add(orig);render('ch'+orig);return}
  if(a==='prevLesson'||a==='nextLesson'){
    const items=readerLessons(preview.mode),index=items.findIndex(x=>x.id===preview.id);
    const next=items[index+(a==='prevLesson'?-1:1)];
-   if(next)moveReader(next.id,a);
+   if(next&&next.ch===items[index].ch)moveReader(next.id,a);
    return
  }
- if(a==='preview')return startPreview();
+ if(a==='preview'){
+    const group=Ch(s.focusChapter);
+    if(group&&(!c.live||!group.visible||!ordered(group.id).some(valid))){
+      toast(!c.live?'尚未开课':!group.visible?'本章已隐藏，学生暂不可见':'本章没有可见课时');return
+    }
+    return startPreview()
+ }
  if(a==='toggleall'){
    const groups=allGroups();s.expanded=groups.every(x=>s.expanded.has(x.id))?new Set():new Set(groups.map(x=>x.id));render();return
  }
@@ -859,7 +911,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const t=e.target;
- if(t.id==='readLesson'){moveReader(+t.value);$('readLesson').focus({preventScroll:true})}
+
  if(t.id==='file'){const file=t.files[0];t.value='';upload(file)}
 });
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='editForm')saveLesson();if(e.target.id==='infoForm')dispatch('saveInfo')});

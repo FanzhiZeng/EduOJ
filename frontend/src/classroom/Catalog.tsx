@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Account, Course } from "./api";
 import { canLeaveEditor } from "./CourseOutline";
+import {CourseCover} from "./CourseCover";
 import { JoinCode } from "./Management";
 
 type HeaderProps = {
@@ -81,9 +82,8 @@ export function SiteHeader({ user, guest, admin, boot, toggleGuest, toggleAdmin,
 function CourseCard({course, select}: {course:Course; select:(id:number)=>void}) {
   const archived = course.archived_at || course.status === "archived";
   const closed = !(course.learning_open ?? course.status === "published");
-  const code = /python|编程|代码|程序设计|javascript|c\+\+/i.test([course.slug, course.title].join(" "));
   return <button className="course-card" onClick={()=>select(course.id)}>
-    <img src={code ? "/terminal.svg" : "/book.svg"} alt="" width="500" height="226"/>
+    <CourseCover course={course}/>
     <span className="card-caption">
       <span>{course.title}</span>
       <svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24">

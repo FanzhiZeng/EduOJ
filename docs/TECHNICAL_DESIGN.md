@@ -1,5 +1,12 @@
 # EduOJ 技术架构与工程实施方案
 
+## 020 · 章节工作台与课程封面
+
+- 网页无章时向 `POST /api/v1/courses/{id}/lessons` 传 `create_default_chapter: true` 和 `course_revision`。服务端校验版本和无章前提，同一事务创建隐藏的默认章节、首课时并递增一次课程版本。冲突后重新读取目录，失败整体回滚。旧客户端仍可读取和维护未分章内容。
+- 教师工作台复用课程详情。学生视图使用服务端 `?view=student` 返回的授权内容，再限制本章范围。翻页与位置从同一章内课时列表派生。课时编辑保留原版本，引用习题后先刷新课程版本再开放保存。
+- 迁移 `020_course_cover.sql` 新增可空的 `courses.cover_key`。列表和详情返回 `has_cover`。课程设置 `PATCH /api/v1/courses/{id}` 可带 Base64 字段 `cover_jpeg`，省略保留，空串恢复默认。浏览器接收不超过 5 MiB 的 JPEG、PNG、WebP，居中裁为 1000 × 452。API 对输入 JPEG 限制 320 KiB 和像素尺寸，解码、重编码后以随机名存入共享课件目录的 `covers/`，成功提交后再清理旧封面。
+- `GET /api/v1/courses/{id}/cover` 允许未归档公开课、课程成员或平台管理员读取，已删除、无权访问或未设置返回 404。响应设为 private、no-store。浏览器不直接获取存储路径。
+
 ## 019 · 可编程 Checker
 
 - 登录后可读取 `GET /api/v1/checker/template`。作者通过 `POST /api/v1/checker/builds` 提交 `code`，按返回 ID 查询 `GET /api/v1/checker/builds/{id}`。限制每人每分钟 6 次、一个编译槽、源码 64 KiB。只保留当前槽的结果，完成后清空待编译源码。Worker 在普通判题队列空闲时领取任务，租约 35 秒，超时重领使用 attempt 防止旧结果覆盖新结果。排队 15 秒提示等待。创建满 90 秒且没有有效租约时，查询立即返回 SE，作者可发起新编译。Worker 每次领取前最多清理 32 条超时记录，清空临时源码并保留错误状态。已开工且租约有效的编译可继续执行。

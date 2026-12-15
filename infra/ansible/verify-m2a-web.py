@@ -77,13 +77,20 @@ def main():
             expect(teacher.get_by_role("heading", name=title, exact=True)).to_be_visible()
             opening = teacher.get_by_role("button", name="开始授课", exact=True)
             if opening.count():
+                teacher.once("dialog", lambda dialog: dialog.accept())
                 opening.click()
             expect(teacher.get_by_role("button", name="关闭学习入口", exact=True)).to_be_visible()
             if title == "EduOJ 使用教学":
-                expect(teacher.get_by_role("button",name="新增课时")).to_be_visible()
-                heading = teacher.get_by_role("heading",name="认识判题结果",exact=True)
-                if not teacher.get_by_role("button",name="认识判题结果",exact=True).count():
-                    teacher.get_by_role("button",name="新增课时").click()
+                expand = teacher.get_by_role("button", name="全部展开", exact=True)
+                if expand.count():
+                    expand.click()
+                heading = teacher.get_by_role("button",name="认识判题结果",exact=True)
+                if not heading.count():
+                    add = teacher.get_by_role("button", name="在本章新增课时", exact=True)
+                    if add.count():
+                        add.first.click()
+                    else:
+                        teacher.get_by_role("button", name="直接新增课时", exact=True).click()
                     teacher.get_by_label("课时标题").fill("认识判题结果")
                     teacher.get_by_label("Markdown 正文").fill("提交后先查看总判定，再查看每个测试点。\\n\\n- **AC** 表示通过。\\n- **WA** 表示答案与预期不同。\\n- 部分测试点通过时会得到部分分。\\n\\n修改代码后可以再次提交，成绩簿保留该题最高有效得分。")
                     teacher.get_by_label("课时可见",exact=True).check()

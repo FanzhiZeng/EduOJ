@@ -76,11 +76,12 @@ it("lets a TA preview an archived course read-only, hides teacher-only controls,
 
   render(<Classroom />);
   fireEvent.click(await screen.findByRole("button", { name: /归档课程/ }));
-  expect(await screen.findByText(/本课助教 · 私有课 · 停止招生/)).toBeTruthy();
-  expect(screen.getByText("已归档")).toBeTruthy();
+  expect(await screen.findByText(/本课助教 · 停止招生/)).toBeTruthy();
+  expect(screen.getByText("私有课")).toBeTruthy();
+  expect(screen.getAllByText("已归档").length).toBeGreaterThan(0);
   expect(screen.queryByRole("button", { name: "开始授课" })).toBeNull();
   expect(screen.queryByRole("button", { name: "关闭学习入口" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "新增课时" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /新增课时/ })).toBeNull();
 
   fireEvent.click(screen.getByRole("button", {name:"隐藏草稿"}));
   expect(screen.getByText("隐藏草稿内容")).toBeTruthy();
@@ -90,13 +91,13 @@ it("lets a TA preview an archived course read-only, hides teacher-only controls,
   expect(await screen.findByText("归档复习正文")).toBeTruthy();
   expect(screen.queryByText("隐藏草稿内容")).toBeNull();
   expect(screen.queryByRole("button", {name:"隐藏草稿"})).toBeNull();
-  expect(screen.queryByRole("button", { name: "选课与成员" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "课程成员" })).toBeNull();
 
   // Return to archived staff workbench -> staff tabs return, still read-only.
   fireEvent.click(screen.getByRole("button", { name: "返回教学工作台" }));
   expect(await screen.findByText("隐藏草稿内容")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "选课与成员" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "新增课时" })).toBeNull();
+  expect(screen.getByRole("button", { name: "课程成员" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /新增课时/ })).toBeNull();
 });
 
 it("displays trial badges, pending identity hints, and original max_score snapshots in Review", async () => {

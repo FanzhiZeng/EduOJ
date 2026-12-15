@@ -79,7 +79,7 @@ describe("Classroom", () => {
     });
     render(<Classroom />);
     fireEvent.click(await screen.findByText("示例课"));
-    const add = () => screen.findByRole("button", { name: "新增课时" });
+    const add = () => screen.findByRole("button", { name: "直接新增课时" });
     fireEvent.click(await add());
     fireEvent.change(screen.getByLabelText("课时标题"), { target: { value: "第一节" } });
     fireEvent.change(screen.getByLabelText("Markdown 正文"), { target: { value: "课堂练习" } });

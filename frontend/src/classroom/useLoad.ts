@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, explain } from "./api";
 
-export function useLoad<T>(path: string, revision = 0, active = true) {
+export function useLoad<T>(path: string, revision = 0, active = true, retainOnRefresh = false) {
   const [state, set] = useState<{key:string; data?:T; error?:string}>({key:""});
   const key = path + ":" + revision;
   useEffect(() => {
@@ -12,5 +12,9 @@ export function useLoad<T>(path: string, revision = 0, active = true) {
     }).catch(e => { if (!controller.signal.aborted) set({key,error:explain(e)}); });
     return () => controller.abort();
   },[key,path,active]);
-  return state.key === key ? state : {key};
+  // Preserve a mounted editor only for a refetch of the identical projection.
+  const refreshing = state.key !== key;
+  const samePath = state.key.slice(0,state.key.lastIndexOf(":")) === path;
+  if(!refreshing)return {...state,refreshing};
+  return {key,refreshing,data:retainOnRefresh&&samePath?state.data:undefined,error:undefined};
 }

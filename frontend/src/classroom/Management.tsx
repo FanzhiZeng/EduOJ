@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import {CoverPicker} from "./CourseCover";
 import { api, explain, type Detail } from "./api";
 export { UserManagement } from "./UserManagement";
 
@@ -53,9 +54,16 @@ function Enrollment({course}:{course?:Detail}){
   </>;
 }
 
-export function ManageCourse({course,refresh,back,manageMembers,notice=""}:{
-  course:Detail;manageMembers:boolean;refresh:(notice?:string)=>void;back:()=>void;notice?:string
+export function ManageCourse({course,refresh,back,manageMembers,notice="",section}:{
+  section?:"members"|"info"|"enroll";course:Detail;manageMembers:boolean;refresh:(notice?:string)=>void;back:()=>void;notice?:string
 }){
+  const [cover,setCover]=useState<string>();
+  const [coverLoading,setCoverLoading]=useState(false);
+  const [title,setTitle]=useState(course.title);
+  useEffect(()=>{setTitle(course.title);setCover(undefined);setCoverLoading(false)},[course.id,course.title,course.revision]);
+  const roster=!section||section==="members";
+  const basic=!section||section==="info";
+  const enrollment=!section||section==="enroll";
   const base="/courses/"+course.id;
   const archived=Boolean(course.archived_at)||course.status==="archived";
   const [members,setMembers]=useState<Member[]>(),[tick,setTick]=useState(0);
@@ -64,12 +72,13 @@ export function ManageCourse({course,refresh,back,manageMembers,notice=""}:{
   const visible=members?.filter(m=>(m.display_name+" "+m.username).toLowerCase().includes(text));
   const [msg,setMsg]=useState(notice),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   useEffect(()=>{
+    if(!roster)return;
     const c=new AbortController();
     api<Member[]>(base+"/members","GET",undefined,c.signal)
       .then(v=>{if(!c.signal.aborted)setMembers(v)})
       .catch(e=>{if(!c.signal.aborted)setError(explain(e))});
     return ()=>c.abort();
-  },[base,tick]);
+  },[base,tick,roster]);
 
   async function change(path:string,method:string,body:unknown,finish:(result:{added?:boolean})=>void){
     setBusy(true);setMsg("");setError("");
@@ -94,17 +103,20 @@ export function ManageCourse({course,refresh,back,manageMembers,notice=""}:{
   }
   function settings(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
+    if(coverLoading||busy)return;
     const data=new FormData(e.currentTarget);
-    void change("","PATCH",{...Object.fromEntries(data),rotate_code:data.has("rotate_code"),revision:course.revision},()=>refresh("课程设置已保存。"));
+    void change("","PATCH",{cover_jpeg:cover,title:course.title,description:course.description??"",visibility:course.visibility,enrollment_mode:course.enrollment_mode,
+      ...Object.fromEntries(data),rotate_code:data.has("rotate_code"),revision:course.revision},()=>refresh("课程设置已保存。"));
   }
   function toggleArchive(){
     const tip=archived?"确认解除归档？将恢复原学习入口，仅允许手动添加学生。旧邀请码不会恢复。":"归档后学生可复习和查分，不能再提交。停止招生并废止邀请码。确认归档？";
     if(window.confirm(tip))void change(archived?"/restore":"/archive","POST",{revision:course.revision},()=>refresh());
   }
   return <section className="panel course-admin" onChangeCapture={()=>setMsg("")}>
-    <h2>选课与成员</h2>
+    <h2>{section==="info"?"基本信息":section==="enroll"?"选课与展示":section?"课程成员":"选课与成员"}</h2>
     {error&&<p role="alert">{error} <button className="quiet" onClick={()=>refresh()}>刷新课程</button></p>}
     {msg&&<p role="status">{msg}</p>}
+    {roster&&<>
     {!archived&&<form className="member-add" aria-label="成员操作" onSubmit={saveMember} method="post">
       <label>用户名或邮箱<input name="login" required/></label>
       {manageMembers?<label>课程角色<select name="role">{Object.entries(names).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
@@ -128,16 +140,23 @@ export function ManageCourse({course,refresh,back,manageMembers,notice=""}:{
         </tr>)}</tbody>
       </table>
     </div>}
-    {!archived&&<details className="course-settings">
+    </>}
+    {archived&&!roster&&<p>{basic?course.description||"暂无简介":"归档期间停止招生，邀请码已失效。"}</p>}
+    {!archived&&(basic||enrollment)&&<details className="course-settings" open={!!section}>
       <summary>课程设置</summary>
-      <form key={course.revision} onSubmit={settings} aria-label="课程设置" method="post">
-        <label>课程名称<input name="title" defaultValue={course.title} required maxLength={160}/></label>
-        <label>简介<textarea name="description" defaultValue={course.description}/></label>
-        <Enrollment course={course}/>
-        <button disabled={busy}>保存设置</button>
+      <form key={course.revision} data-edited={cover!==undefined?"true":undefined} onSubmit={settings} aria-label="课程设置" method="post">
+        {basic&&<div className="dt-basic">
+          <div><label>课程名称<input name="title" value={title} onChange={e=>setTitle(e.target.value)} required maxLength={160}/></label>
+          <label>简介<textarea rows={6} name="description" defaultValue={course.description}/></label>
+          </div>
+          <CoverPicker course={{...course,title}} value={cover} loading={coverLoading} setLoading={setCoverLoading}
+            setValue={value=>{setCover(value);setMsg("");setError("")}}/>
+        </div>}
+        {enrollment&&<Enrollment course={course}/>}
+        <button disabled={busy||coverLoading}>保存设置</button>
       </form>
     </details>}
-    {manageMembers&&<details className="course-life">
+    {basic&&manageMembers&&<details className="course-life">
       <summary>{archived?"解除归档与删除":"归档与删除"}</summary>
       <div>
       <button className="quiet" disabled={busy} onClick={toggleArchive}>{archived?"解除归档":"归档课程"}</button>

@@ -31,7 +31,7 @@ it.each(["user","admin"])("renders a read-only student projection for %s and res
  expect(await screen.findByText("学生可读")).toBeTruthy();
  expect(await screen.findByText("选择题一")).toBeTruthy();
  expect(screen.getByText("编程题一")).toBeTruthy();
- for(const name of ["隐藏的正文","测试点","我的作答记录","提交判题","提交答案","我的提交","开始授课","关闭学习入口","选课与成员","编辑课时","成绩簿","提交审阅"]){
+ for(const name of ["隐藏的正文","测试点","我的作答记录","提交判题","提交答案","我的提交","开始授课","关闭学习入口","课程成员","编辑课时","成绩簿","提交审阅"]){
   expect(screen.queryByText(name)).toBeNull();
  }
  expect((screen.getAllByRole("radio")[0] as HTMLInputElement).matches(":disabled")).toBe(true);
@@ -54,7 +54,7 @@ it("recovers from a revoked role without retaining the old teacher workspace",as
  expect(await screen.findByRole("alert")).toBeTruthy();
  fireEvent.click(screen.getByText("返回教学工作台"));
  await waitFor(()=>expect(screen.getByText("尚未开课")).toBeTruthy());
- expect(screen.queryByText("选课与成员")).toBeNull();
+ expect(screen.queryByText("课程成员")).toBeNull();
  expect(screen.queryByText("隐藏的正文")).toBeNull();
  expect(screen.getByText("我的提交")).toBeTruthy();
 });

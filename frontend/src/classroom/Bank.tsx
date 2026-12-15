@@ -1,6 +1,6 @@
 import {lazy,Suspense,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {createPortal} from "react-dom";
-import {api,explain,type Choice,type Detail} from "./api";
+import {api,ApiError,explain,type Choice,type Detail} from "./api";
 import {Pages} from "./Pages";
 import {useLoad} from "./useLoad";
 import {Statement} from "./Statement";
@@ -26,7 +26,7 @@ function Icon({kind}:{kind:Kind}){
 function Modal({children,title,close,wide=false}:{children:ReactNode;title:string;close:()=>void;wide?:boolean}){
  const ref=useRef<HTMLDialogElement>(null);
  useLayoutEffect(()=>{const el=ref.current!;el.showModal();return ()=>el.close()},[]);
- return createPortal(<dialog aria-label={title} ref={ref} className={"bank-modal"+(wide?" bank-wide":"")}
+ return createPortal(<dialog aria-label={title} ref={ref} onSubmit={e=>e.stopPropagation()} className={"bank-modal"+(wide?" bank-wide":"")}
    onCancel={e=>{e.preventDefault();close()}}>
    <div className="bank-line"><h2>{title}</h2><button className="dismiss" aria-label="关闭" onClick={close}>×</button></div>
    {children}
@@ -130,7 +130,7 @@ export function ReferenceActions({where,item,refresh}:{where:Binding;item:{id:nu
    if(source.bank_revision===item.source_revision){setMessage("已是最新版本。");return}
    if(!confirm("更新至「"+source.title+"」v"+source.bank_revision+"？题面和判题设置会切换，测试点公开状态与备注按新版本加载。历史分数保留，不会自动重判。"))return;
    await bind(where,source.id,source.bank_revision,item.id);refresh();
-  }catch(e){setMessage(explain(e))}finally{setBusy(false)}
+  }catch(e){setMessage(e instanceof ApiError && [403,404].includes(e.status)?"无法访问原题，当前课程版本不受影响。":explain(e))}finally{setBusy(false)}
  }
  return <div className="ref-tools"><small>题库 #{item.source_id} · v{item.source_revision}</small>
    <button className="quiet" type="button" disabled={busy} onClick={update}>检查更新</button>
@@ -140,7 +140,7 @@ export function ReferenceActions({where,item,refresh}:{where:Binding;item:{id:nu
 type Mode="edit"|"share"|"preview";
 type Selection={kind:Kind;item?:Item;mode:Mode};
 
-function Library({where,done}:{where?:Binding;done:()=>void}){
+function Library({where,done,destination}:{where?:Binding;destination?:string;done:()=>void}){
  const [page,setPage]=useState(1),[query,setQuery]=useState(""),[q,search]=useState("");
  const [kind,setKind]=useState(""),[scope,setScope]=useState("");
  const [rev,refresh]=useState(0);
@@ -163,7 +163,7 @@ function Library({where,done}:{where?:Binding;done:()=>void}){
  }
  async function add(row:Row|Item){
    if(!where||busy||!row.ready)return;
-   if(!confirm("将「"+row.title+"」v"+row.bank_revision+" 引用到当前课时？默认隐藏，作为练习，不计入总分。"))return;
+   if(!confirm("将「"+row.title+"」v"+row.bank_revision+" 引用到"+(destination??"当前课时")+"？默认隐藏，作为练习，不计入总分。"))return;
    setBusy(true);setError("");
    try{await bind(where,row.id,row.bank_revision);done()}
    catch(e){setError(explain(e));select(undefined);reload()}finally{setBusy(false)}
@@ -239,11 +239,11 @@ export function Bank({back}:{back:()=>void}){
  </main>
 }
 
-export function BankPicker({where,title,done}:{where:Binding;title:string;done:()=>void}){
+export function BankPicker({where,title,done,courseTitle}:{where:Binding;title:string;courseTitle?:string;done:()=>void}){
  const [open,setOpen]=useState(false);
- return <><button className="quiet bank-picker" onClick={()=>setOpen(true)}>＋ 从题库添加</button>
+ return <><button type="button" className="quiet bank-picker" onClick={()=>setOpen(true)}>＋ 从题库添加</button>
   {open&&<Modal wide title={"添加到「"+title+"」"} close={()=>setOpen(false)}>
-    <Library where={where} done={()=>{setOpen(false);done()}}/>
+    <Library where={where} destination={(courseTitle?courseTitle+" / ":"")+title} done={()=>{setOpen(false);done()}}/>
   </Modal>}
  </>;
 }

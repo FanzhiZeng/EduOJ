@@ -39,7 +39,11 @@ it("sends the course revision for opening and lets a stale editor refresh",async
   vi.stubGlobal("fetch",fetcher);
   render(<Classroom/>);
   fireEvent.click(await screen.findByRole("button",{name:/编程实践/}));
+  const confirm=vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   fireEvent.click(await screen.findByRole("button",{name:"开始授课"}));
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("0 个课时、0 份课件、0 道习题"));
+  expect(seen).toBeUndefined();
+  fireEvent.click(screen.getByRole("button",{name:"开始授课"}));
   expect(await screen.findByRole("alert")).toBeTruthy();
   expect(seen).toEqual(["PATCH",{learning_open:true,revision:4}]);
   fireEvent.click(screen.getByText("刷新课程"));

@@ -80,13 +80,13 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
 
     expect(await screen.findByRole("button", { name: "开始授课" })).toBeTruthy();
     expect(screen.getByText(/不会自动显示隐藏内容/)).toBeTruthy();
-    expect(screen.getByText("编排章节")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "新增课时" })).toBeTruthy();
-    const manageTab = screen.getByRole("button", { name: "选课与成员" });
+    expect(screen.getByText("添加章节")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "在本章新增课时" })).toBeTruthy();
+    const manageTab = screen.getByRole("button", { name: "课程成员" });
     fireEvent.click(manageTab);
 
     expect(await screen.findByText("张老师")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "课程内容" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "课程内容" }).getAttribute("aria-current")).toBeNull();
     fireEvent.change(screen.getByLabelText("用户名或邮箱"), { target: { value: "ta_user" } });
     fireEvent.change(screen.getByLabelText("课程角色"), { target: { value: "ta" } });
     fireEvent.click(screen.getByRole("button", { name: "添加或更新成员" }));
@@ -116,13 +116,16 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     render(<Classroom />);
     fireEvent.click(await screen.findByRole("button", { name: /数据结构/ }));
 
-    expect(await screen.findByRole("button", { name: "新增课时" })).toBeTruthy();
-    expect(screen.getByText("编排章节")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "在本章新增课时" })).toBeTruthy();
+    expect(screen.getByText("添加章节")).toBeTruthy();
     expect(screen.getByRole("button", { name: "编辑课时" })).toBeTruthy();
     expect(screen.queryByRole("button",{name:"开始授课"})).toBeNull();
-    fireEvent.click(screen.getByRole("button", {name:"选课与成员"}));
+    fireEvent.click(screen.getByRole("button", {name:"课程成员"}));
     expect(await screen.findByText("张老师")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"选课与展示"}));
     expect(screen.getByRole("button",{name:"保存设置"})).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"课程成员"}));
+    await screen.findByText("张老师");
     expect(screen.queryByLabelText("课程角色")).toBeNull();
     fireEvent.change(screen.getByLabelText("用户名或邮箱"),{target:{value:"prof"}});
     fireEvent.click(screen.getByRole("button",{name:"添加学生"}));
@@ -194,9 +197,9 @@ describe("M2b roles, admin panel, and courseware recovery", () => {
     expect(screen.queryByText("PDF翻页练习.pdf")).toBeNull();
     fireEvent.click(screen.getByRole("button", {name:"翻阅 PDF 幻灯片"}));
     expect(await screen.findByText("PDF翻页练习.pdf")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "新增课时" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "选课与成员" })).toBeNull();
-    expect(screen.queryByText("编排章节")).toBeNull();
+    expect(screen.queryByRole("button", { name: /新增课时/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "课程成员" })).toBeNull();
+    expect(screen.queryByText("添加章节")).toBeNull();
 
     // Anonymous guest perspective
     cleanup();

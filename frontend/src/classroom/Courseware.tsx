@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { binary, explain } from "./api";
 
-export const formats = { markdown:"Markdown", slide_md:"Markdown 幻灯片", docx:"Word 文档", slide_pdf:"PDF 幻灯片", slide_pptx:"PowerPoint 幻灯片" } as const;
-export type Format = keyof typeof formats;
+import type {Format} from "./lessonFormats";
+export {formats,type Format} from "./lessonFormats";
 export function isFile(kind: Format) { return kind === "docx" || kind === "slide_pdf" || kind === "slide_pptx"; }
 
 import zipScript from "../../node_modules/jszip/dist/jszip.min.js?url";
